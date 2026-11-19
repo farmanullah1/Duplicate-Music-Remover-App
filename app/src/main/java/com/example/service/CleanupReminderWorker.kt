@@ -52,6 +52,11 @@ class CleanupReminderWorker(
 
             Result.success()
         } catch (e: Exception) {
+            (applicationContext as? SafaiApp)?.container?.diagnosticsLogger?.logError(
+                com.example.core.DiagnosticsSubsystem.WORKER,
+                "Cleanup reminder worker failed",
+                e
+            )
             Result.failure()
         }
     }

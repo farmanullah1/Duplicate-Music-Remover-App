@@ -1,6 +1,9 @@
 package com.example.ui.nav
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -10,21 +13,26 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.example.ui.audit.PhotoAuditScreen
 import com.example.ui.duplicates.CompareScreen
 import com.example.ui.duplicates.DuplicatesScreen
+import com.example.ui.folders.QuickFolderCleanerScreen
 import com.example.ui.home.HomeScreen
+import com.example.ui.inspector.ApkInspectorScreen
 import com.example.ui.junk.JunkScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.recyclebin.RecycleBinScreen
 import com.example.ui.screens.AiMusicStudioScreen
 import com.example.ui.settings.SettingsScreen
+import com.example.ui.social.SocialCleanerScreen
 import com.example.ui.storage.StorageScreen
-import com.example.ui.theme.Motion
+import com.example.ui.vault.PrivateVaultScreen
 import kotlinx.coroutines.launch
 
 @Composable
@@ -56,13 +64,37 @@ fun SafaiNavHost(
         }
     }
 
+    fun navigateToSettings() {
+        navController.navigate(Route.Settings.path) {
+            popUpTo(Route.Home.path) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        enterTransition = { fadeIn(tween(300)) + slideInHorizontally(tween(300, easing = Motion.Emphasized)) { it / 12 } },
-        exitTransition = { fadeOut(tween(200)) },
-        popEnterTransition = { fadeIn(tween(300)) },
-        popExitTransition = { fadeOut(tween(200)) + slideOutHorizontally(tween(300, easing = Motion.Emphasized)) { it / 12 } },
+        enterTransition = {
+            fadeIn(tween(260)) + slideInHorizontally(
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMediumLow,
+                    visibilityThreshold = IntOffset.VisibilityThreshold
+                )
+            ) { it / 12 }
+        },
+        exitTransition = { fadeOut(tween(180)) },
+        popEnterTransition = { fadeIn(tween(240)) },
+        popExitTransition = {
+            fadeOut(tween(180)) + slideOutHorizontally(
+                animationSpec = spring(
+                    dampingRatio = 0.88f,
+                    stiffness = Spring.StiffnessMedium,
+                    visibilityThreshold = IntOffset.VisibilityThreshold
+                )
+            ) { it / 12 }
+        },
         modifier = modifier.padding(innerPadding)
     ) {
         composable(Route.Onboarding.path) {
@@ -85,7 +117,16 @@ fun SafaiNavHost(
                 onNavigateToStorage = { navController.navigate(Route.Storage.path) },
                 onNavigateToRecycleBin = { navController.navigate(Route.RecycleBin.path) },
                 onNavigateToStudio = { navController.navigate(Route.AiMusicStudio.path) },
-                onShowSnackbar = { showSnackbar(it) }
+                onNavigateToCompressor = { navController.navigate(Route.Compressor.path) },
+                onNavigateToSocialCleaner = { navController.navigate(Route.SocialCleaner.path) },
+                onNavigateToPhotoAudit = { navController.navigate(Route.PhotoAudit.path) },
+                onNavigateToPrivateVault = { navController.navigate(Route.PrivateVault.path) },
+                onNavigateToApkInspector = { navController.navigate(Route.ApkInspector.path) },
+                onNavigateToQuickFolders = { navController.navigate(Route.QuickFolders.path) },
+                onNavigateToRoute = { route -> navController.navigate(route.path) },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
             )
         }
 
@@ -104,6 +145,7 @@ fun SafaiNavHost(
                     navController.navigate(Route.Compare.go(groupId))
                 },
                 onNavigateToScan = { navController.navigate(Route.Home.path) },
+                onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) },
                 onShowSnackbar = { showSnackbar(it) }
             )
@@ -116,33 +158,140 @@ fun SafaiNavHost(
             val groupId = backStackEntry.arguments?.getString("groupId")?.toLongOrNull() ?: -1L
             CompareScreen(
                 groupId = groupId,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Duplicates.path) {
+                            popUpTo(Route.Home.path)
+                        }
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) }
+            )
+        }
+
+        composable(Route.Compressor.path) {
+            com.example.ui.compress.MediaCompressorScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) }
             )
         }
 
         composable(Route.AiMusicStudio.path) {
             AiMusicStudioScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onShowSnackbar = { showSnackbar(it) }
+            )
+        }
+
+        composable(Route.SocialCleaner.path) {
+            SocialCleanerScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
+            )
+        }
+
+        composable(Route.QuickFolders.path) {
+            QuickFolderCleanerScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
+            )
+        }
+
+        composable(Route.PhotoAudit.path) {
+            PhotoAuditScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onNavigateToScan = { navController.navigate(Route.Home.path) },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) }
+            )
+        }
+
+        composable(Route.PrivateVault.path) {
+            PrivateVaultScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) }
+            )
+        }
+
+        composable(Route.ApkInspector.path) {
+            ApkInspectorScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) }
             )
         }
 
         composable(Route.Junk.path) {
             JunkScreen(
-                onShowSnackbar = { showSnackbar(it) }
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) },
+                onNavigateToApkInspector = { navController.navigate(Route.ApkInspector.path) },
+                onNavigateToQuickFolders = { navController.navigate(Route.QuickFolders.path) },
+                onOpenDiagnostics = { navigateToSettings() }
             )
         }
 
         composable(Route.Storage.path) {
             StorageScreen(
-                onShowSnackbar = { showSnackbar(it) }
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onNavigateToCompressor = { navController.navigate(Route.Compressor.path) },
+                onNavigateToDuplicates = { cat ->
+                    if (cat != null) navController.navigate("duplicates?category=$cat")
+                    else navController.navigate(Route.Duplicates.path)
+                },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
             )
         }
 
         composable(Route.RecycleBin.path) {
             RecycleBinScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) }
             )
         }

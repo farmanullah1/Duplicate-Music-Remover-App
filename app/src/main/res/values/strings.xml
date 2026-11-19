@@ -51,21 +51,21 @@
     <!-- Home Screen -->
     <string name="home_title">Safai</string>
     <string name="home_smart_clean_title">Smart Clean</string>
-    <string name="home_smart_clean_subtitle">One tap to safely clean exact duplicates and temporary junk</string>
-    <string name="home_smart_clean_button">Smart Clean</string>
-    <string name="home_storage_title">Storage Breakdown</string>
+    <string name="home_smart_clean_subtitle">Safely clean verified exact duplicates &amp; temporary junk in 1 tap</string>
+    <string name="home_smart_clean_button">Clean Safe</string>
+    <string name="home_storage_title">Storage Health</string>
     <string name="home_storage_used_desc">%1$d%% used</string>
     <string name="home_storage_free_desc">%1$s free of %2$s</string>
-    <string name="home_scan_hero_title">Find duplicates &amp; junk</string>
-    <string name="home_scan_hero_never">Never scanned</string>
+    <string name="home_scan_hero_title">Deep Storage Scan</string>
+    <string name="home_scan_hero_never">Ready for your first scan</string>
     <string name="home_scan_hero_last">Last scan: %1$s</string>
-    <string name="home_scan_button">Scan now</string>
-    <string name="home_scan_again">Scan again</string>
-    <string name="home_review_duplicates">Review duplicates</string>
+    <string name="home_scan_button">Start Scan</string>
+    <string name="home_scan_again">Rescan</string>
+    <string name="home_review_duplicates">Review Sets</string>
     <string name="home_cancel">Cancel</string>
     <string name="home_unreadable_note">%1$d files could not be read</string>
-    <string name="home_total_freed">Total freed so far</string>
-    <string name="home_low_storage_banner">Storage is running low! Free up space now.</string>
+    <string name="home_total_freed">Total space reclaimed</string>
+    <string name="home_low_storage_banner">Storage is critically low — reclaim space now.</string>
 
     <!-- Categories -->
     <string name="cat_audio">Audio</string>
@@ -78,21 +78,21 @@
     <string name="cat_apps_system">Apps &amp; system</string>
 
     <!-- Duplicates Screen -->
-    <string name="dup_search_hint">Search by name, folder, or artist…</string>
+    <string name="dup_search_hint">Search filename, folder, or artist…</string>
     <string name="dup_select_recommended">Select recommended</string>
-    <string name="dup_review_and_clean">Review &amp; clean</string>
+    <string name="dup_review_and_clean">Review &amp; Clean</string>
     <string name="dup_keep">KEEP</string>
     <string name="dup_remove">REMOVE</string>
     <string name="dup_compare">Compare</string>
-    <string name="dup_not_duplicate">Not a duplicate</string>
-    <string name="dup_clean_group">Clean group</string>
-    <string name="dup_last_keep_error">At least one file must be kept</string>
-    <string name="dup_not_dup_snackbar">Won\'t show these together again</string>
+    <string name="dup_not_duplicate">Ignore pair</string>
+    <string name="dup_clean_group">Clean set</string>
+    <string name="dup_last_keep_error">At least one original file must be kept</string>
+    <string name="dup_not_dup_snackbar">Ignored — won\'t flag these together again</string>
     <string name="dup_undo">Undo</string>
     <string name="dup_empty_title">No duplicates found</string>
-    <string name="dup_empty_message">Your storage is clean of duplicate files!</string>
-    <string name="dup_empty_noscan_title">No scan yet</string>
-    <string name="dup_empty_noscan_message">Scan your storage to find duplicate files and reclaim space.</string>
+    <string name="dup_empty_message">Everything looks tidy — no matching duplicate files in this view.</string>
+    <string name="dup_empty_noscan_title">Run your first scan</string>
+    <string name="dup_empty_noscan_message">Scan your device offline to uncover byte-identical copies, similar photos, and duplicate tracks.</string>
 
     <!-- Compare Screen -->
     <string name="compare_title">Compare Files</string>
@@ -104,28 +104,28 @@
     <!-- Junk Screen -->
     <string name="junk_tab_cleanup">Cleanup</string>
     <string name="junk_tab_large">Large files</string>
-    <string name="junk_scan_button">Scan junk</string>
-    <string name="junk_scan_title">Clean junk files</string>
-    <string name="junk_scan_desc">Find temporary files, empty folders, and leftover app installers safely.</string>
-    <string name="junk_honest_footer">Safai only removes files it can actually delete. Other apps\' private caches are protected by Android.</string>
+    <string name="junk_scan_button">Scan Junk</string>
+    <string name="junk_scan_title">Clear clutter &amp; temp files</string>
+    <string name="junk_scan_desc">Safely detect leftover installers, empty folders, temporary logs, and stale caches.</string>
+    <string name="junk_honest_footer">Safai only cleans files it can safely access. Private app caches are protected by Android.</string>
     <string name="junk_clean_btn">Clean %1$s</string>
 
     <!-- Storage Screen -->
     <string name="storage_title">Storage Analyzer</string>
-    <string name="storage_analyze_btn">Analyze storage</string>
+    <string name="storage_analyze_btn">Analyze Storage</string>
     <string name="storage_internal">Internal storage</string>
     <string name="storage_sd_card">SD card</string>
-    <string name="storage_folder_note">Android/data and Android/obb of other apps are protected by Android and excluded.</string>
-    <string name="storage_refresh_hint">Folder sizes changed — Refresh</string>
+    <string name="storage_folder_note">App-private Android/data and Android/obb folders are protected by Android.</string>
+    <string name="storage_refresh_hint">Folder sizes changed — Tap to refresh</string>
 
     <!-- Recycle Bin -->
     <string name="recycle_bin_title">Recycle Bin</string>
-    <string name="recycle_bin_retention">Auto-deleted after %1$d days</string>
+    <string name="recycle_bin_retention">Auto-purged after %1$d days</string>
     <string name="recycle_bin_empty_btn">Empty bin</string>
     <string name="recycle_bin_restore">Restore</string>
     <string name="recycle_bin_delete_perm">Delete forever</string>
     <string name="recycle_bin_empty_title">Recycle Bin is empty</string>
-    <string name="recycle_bin_empty_desc">Files you remove are safely held here for 30 days before permanent deletion.</string>
+    <string name="recycle_bin_empty_desc">Files you clean are safely staged here so you can restore or export a ZIP backup anytime.</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -149,6 +149,16 @@
     <string name="onboarding_welcome_subtitle">Clean, organize, and protect your storage safely.</string>
     <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_finish">Finish &amp; Start</string>
+
+    <!-- New v2.1 Features -->
+    <string name="photo_audit_title">Smart Photo Audit</string>
+    <string name="photo_audit_subtitle">Swipe left to trash, right to keep, or up to lock in Vault</string>
+    <string name="vault_title">Private Vault</string>
+    <string name="vault_locked_title">Protected by Biometrics</string>
+    <string name="vault_locked_desc">Encrypted locally with Android Keystore. Unlock with fingerprint, face, or device PIN.</string>
+    <string name="vault_unlock_btn">Unlock Vault</string>
+    <string name="apk_inspector_title">APK &amp; Downloads Inspector</string>
+    <string name="global_search_hint">Search all scanned files, songs, APKs…</string>
 
     <!-- Plurals -->
     <plurals name="files_count">

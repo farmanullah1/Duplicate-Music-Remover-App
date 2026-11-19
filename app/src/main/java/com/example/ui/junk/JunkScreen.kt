@@ -21,10 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -45,6 +47,10 @@ import java.io.File
 fun JunkScreen(
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit = { msg, _, _ -> onShowSnackbar(msg) },
+    onNavigateToApkInspector: () -> Unit = {},
+    onNavigateToQuickFolders: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     viewModel: JunkViewModel = run {
         val c = LocalAppContainer.current
         viewModel(factory = viewModelFactory {
@@ -54,12 +60,16 @@ fun JunkScreen(
                 trashUseCase = c.trashUseCase,
                 recycleBinManager = c.recycleBinManager,
                 scanSessionDao = c.database.scanSessionDao(),
-                settingsRepository = c.settingsRepository
+                settingsRepository = c.settingsRepository,
+                statsRepository = c.statsRepository,
+                fileRepository = c.fileRepository,
+                diagnostics = c.diagnosticsLogger
             )
         })
     }
 ) {
     val context = LocalContext.current
+    val appContainer = LocalAppContainer.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val scanningDir by viewModel.currentScanningDir.collectAsStateWithLifecycle()
@@ -69,12 +79,24 @@ fun JunkScreen(
     val selectedLargeFiles by viewModel.selectedLargeFiles.collectAsStateWithLifecycle()
     val cleanResult by viewModel.cleanResult.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val errorState by viewModel.errorState.collectAsStateWithLifecycle()
 
     var largeThresholdMb by remember { mutableIntStateOf(settings.largeFileThresholdMb) }
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showConfirmLargeFilesDialog by remember { mutableStateOf(false) }
+    var guardReport by remember { mutableStateOf<com.example.core.HealthGuardReport?>(null) }
+    var previewingLargeFile by remember { mutableStateOf<com.example.domain.model.MediaFile?>(null) }
 
     val hasFullAccess = StorageAccess.mode(context) == StorageAccess.Mode.FULL
+
+    fun requestJunkScan() {
+        val report = com.example.core.PermissionHealthGuard.inspect(context)
+        if (report.level == com.example.core.HealthGuardLevel.READY) {
+            viewModel.scanJunk()
+        } else {
+            guardReport = report
+        }
+    }
 
     LaunchedEffect(selectedTab, largeThresholdMb) {
         if (selectedTab == 1 && largeFiles.isEmpty()) {
@@ -82,18 +104,21 @@ fun JunkScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header
-            Text(
-                text = stringResource(R.string.tab_junk),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
-            )
-
-            // Tabs
+    SafaiScreenScaffold(
+        title = stringResource(R.string.tab_junk),
+        subtitle = if (selectedTab == 0 && categories.isNotEmpty()) {
+            "${Formatters.formatBytes(categories.sumOf { it.totalBytes })} detected"
+        } else if (selectedTab == 1 && largeFiles.isNotEmpty()) {
+            "${largeFiles.size} files ≥ $largeThresholdMb MB"
+        } else null,
+        error = errorState,
+        onRetryError = {
+            viewModel.clearError()
+            if (selectedTab == 0) requestJunkScan() else viewModel.loadLargeFiles(largeThresholdMb)
+        },
+        onDismissError = { viewModel.clearError() },
+        onOpenDiagnostics = onOpenDiagnostics,
+        topContent = {
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.background
@@ -112,9 +137,34 @@ fun JunkScreen(
                     text = { Text(stringResource(R.string.junk_tab_large)) }
                 )
             }
-
-            Spacer(Modifier.height(Spacing.xs))
-
+        },
+        bottomBar = {
+            if (selectedTab == 0 && categories.isNotEmpty()) {
+                val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
+                val selectedCount = categories.filter { it.kind in selectedKinds }.sumOf { it.items.size }
+                if (selectedBytes > 0 || selectedCount > 0) {
+                    SelectionBottomBar(
+                        count = selectedCount,
+                        size = selectedBytes,
+                        onClear = { viewModel.clearSelectedKinds() },
+                        onDelete = { showConfirmDialog = true },
+                        label = "Clean"
+                    )
+                }
+            } else if (selectedTab == 1 && selectedLargeFiles.isNotEmpty()) {
+                val selectedBytes = largeFiles.filter { it.path in selectedLargeFiles }.sumOf { it.sizeBytes }
+                SelectionBottomBar(
+                    count = selectedLargeFiles.size,
+                    size = selectedBytes,
+                    onClear = { viewModel.clearSelectedLargeFiles() },
+                    onDelete = { showConfirmLargeFilesDialog = true },
+                    label = "To Trash"
+                )
+            }
+        },
+        modifier = modifier
+    ) { contentModifier ->
+        Column(modifier = contentModifier) {
             if (selectedTab == 0) {
                 // CLEANUP TAB
                 if (!hasFullAccess) {
@@ -123,49 +173,98 @@ fun JunkScreen(
                         text = "To find and clean junk documents, temp files, cache, and empty folders, All Files Access is required.",
                         buttonLabel = stringResource(R.string.perm_all_files_button),
                         onClick = {
-                            try {
-                                context.startActivity(StorageAccess.allFilesIntent(context))
-                            } catch (e: Exception) {
-                                try {
-                                    context.startActivity(StorageAccess.appDetailsIntent(context))
-                                } catch (ignored: Exception) {}
-                            }
+                            val res = com.example.core.SafeFileActions.openSystemIntent(
+                                context = context,
+                                primaryIntent = StorageAccess.allFilesIntent(context),
+                                fallbackIntent = StorageAccess.appDetailsIntent(context),
+                                diagnostics = appContainer.diagnosticsLogger,
+                                errorMessage = "Could not open storage permission settings"
+                            )
+                            if (!res.success && res.message != null) onShowSnackbar(res.message)
                         },
                         modifier = Modifier.padding(Spacing.md)
                     )
                 } else if (categories.isEmpty() && !isScanning) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(Spacing.xl),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        IconBadge(
+                        EmptyState(
                             icon = Icons.Rounded.CleaningServices,
-                            tint = Teal400,
-                            size = 72.dp
+                            illustrationRes = R.drawable.img_empty_clean,
+                            title = stringResource(R.string.junk_scan_title),
+                            message = stringResource(R.string.junk_scan_desc),
+                            actionLabel = stringResource(R.string.junk_scan_button),
+                            onAction = { requestJunkScan() },
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.height(Spacing.md))
-                        Text(
-                            text = stringResource(R.string.junk_scan_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text(
-                            text = stringResource(R.string.junk_scan_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        Spacer(Modifier.height(Spacing.xl))
-                        PrimaryButton(
-                            text = stringResource(R.string.junk_scan_button),
-                            onClick = { viewModel.scanJunk() },
-                            icon = Icons.Rounded.CleaningServices
-                        )
+                        SafaiCard(
+                            tonal = true,
+                            onClick = onNavigateToQuickFolders,
+                            modifier = Modifier
+                                .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
+                                .testTag("junk_quick_folders_card")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    IconBadge(Icons.Rounded.FolderDelete, CatAudio, size = 40.dp)
+                                    Column {
+                                        Text(
+                                            text = "Quick Folder Cleaner",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "WhatsApp, Downloads & Screenshots",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                            }
+                        }
+
+                        SafaiCard(
+                            tonal = true,
+                            onClick = onNavigateToApkInspector,
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    IconBadge(Icons.Rounded.InstallMobile, Gold400, size = 40.dp)
+                                    Column {
+                                        Text(
+                                            text = "Inspect APK Installers & Downloads",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Detect superseded versions & corrupt installers",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                            }
+                        }
                     }
                 } else if (isScanning) {
                     Column(
@@ -175,7 +274,7 @@ fun JunkScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(color = Teal400, modifier = Modifier.size(56.dp))
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
                         Spacer(Modifier.height(Spacing.lg))
                         Text(
                             text = "Analyzing storage for junk files…",
@@ -205,7 +304,7 @@ fun JunkScreen(
                             .weight(1f)
                             .padding(horizontal = Spacing.md),
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        contentPadding = PaddingValues(bottom = if (selectedBytes > 0) 80.dp else 16.dp)
+                        contentPadding = PaddingValues(bottom = if (selectedBytes > 0) 80.dp else Spacing.md)
                     ) {
                         item {
                             SafaiCard(tonal = true) {
@@ -225,9 +324,14 @@ fun JunkScreen(
                                             style = MaterialTheme.typography.headlineLarge,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
+                                        Spacer(Modifier.height(6.dp))
+                                        SafetyBadgeChip(
+                                            text = "Safe to clean · App data untouched",
+                                            tint = Success
+                                        )
                                     }
                                     OutlinedButton(
-                                        onClick = { viewModel.scanJunk() },
+                                        onClick = { requestJunkScan() },
                                         shape = RoundedCornerShape(12.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
@@ -245,7 +349,14 @@ fun JunkScreen(
                                 JunkCategoryCard(
                                     category = cat,
                                     isSelected = cat.kind in selectedKinds,
-                                    onToggle = { viewModel.toggleCategory(cat.kind) }
+                                    onToggle = { viewModel.toggleCategory(cat.kind) },
+                                    onCleanCategory = if (cat.kind == JunkKind.EMPTY_FOLDER || cat.kind == JunkKind.EMPTY_FILE) {
+                                        { kind ->
+                                            viewModel.cleanSingleCategory(kind) {
+                                                onShowSnackbar("Cleaned ${cat.items.size} ${if (kind == JunkKind.EMPTY_FOLDER) "empty folders" else "empty files"}")
+                                            }
+                                        }
+                                    } else null
                                 )
                             }
                         }
@@ -262,7 +373,7 @@ fun JunkScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "You decide — nothing here is pre-selected. Selected items move safely to Recycle Bin.",
+                                        text = "Nothing here is auto-checked — selected items move safely to your 30-day Recycle Bin.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -298,29 +409,34 @@ fun JunkScreen(
                         .fillMaxSize()
                         .padding(horizontal = Spacing.md)
                 ) {
-                    // Threshold Chips
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = Spacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        listOf(50 to "50 MB", 100 to "100 MB", 500 to "500 MB", 1024 to "1 GB").forEach { (threshold, label) ->
-                            FilterChip(
-                                selected = largeThresholdMb == threshold,
-                                onClick = {
-                                    largeThresholdMb = threshold
-                                    viewModel.loadLargeFiles(threshold)
-                                },
-                                label = { Text(label) },
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        }
+                    // Threshold Unified Filter Bar
+                    val thresholdOptions = remember {
+                        listOf(
+                            QuickFilterOption(50, "50 MB+"),
+                            QuickFilterOption(100, "100 MB+"),
+                            QuickFilterOption(500, "500 MB+"),
+                            QuickFilterOption(1024, "1 GB+")
+                        )
                     }
+                    UnifiedFilterBar(
+                        options = thresholdOptions,
+                        selectedId = largeThresholdMb,
+                        onSelect = { threshold ->
+                            largeThresholdMb = threshold
+                            viewModel.loadLargeFiles(threshold)
+                        },
+                        showReset = largeThresholdMb != settings.largeFileThresholdMb,
+                        onReset = {
+                            largeThresholdMb = settings.largeFileThresholdMb
+                            viewModel.loadLargeFiles(settings.largeFileThresholdMb)
+                        },
+                        modifier = Modifier.padding(vertical = Spacing.xs)
+                    )
 
                     if (largeFiles.isEmpty()) {
                         EmptyState(
                             icon = Icons.Rounded.Storage,
+                            illustrationRes = R.drawable.img_empty_clean,
                             title = "No large files found",
                             message = "No files larger than $largeThresholdMb MB found on storage.",
                             modifier = Modifier.weight(1f)
@@ -329,10 +445,11 @@ fun JunkScreen(
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                            contentPadding = PaddingValues(bottom = if (selectedLargeFiles.isNotEmpty()) 80.dp else 16.dp)
+                            contentPadding = PaddingValues(bottom = Spacing.lg)
                         ) {
                             items(largeFiles, key = { it.path }) { item ->
                                 val isSelected = item.path in selectedLargeFiles
+                                val ioFile = File(item.path)
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
@@ -353,7 +470,7 @@ fun JunkScreen(
 
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = File(item.path).name,
+                                                text = ioFile.name,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
@@ -368,23 +485,26 @@ fun JunkScreen(
                                             )
                                             Text(
                                                 text = "${Formatters.formatBytes(item.sizeBytes)} · ${Formatters.formatDate(item.modifiedMs)}",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MonoMetricStyle.copy(fontSize = 11.sp),
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                         }
 
-                                        IconButton(onClick = {
-                                            try {
-                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(item.path))
-                                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, "*/*")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                }
-                                                context.startActivity(intent)
-                                            } catch (e: Exception) {
-                                            }
-                                        }) {
-                                            Icon(Icons.Rounded.OpenInNew, contentDescription = "Open")
+                                        IconButton(
+                                            onClick = {
+                                                previewingLargeFile = com.example.domain.model.MediaFile(
+                                                    path = item.path,
+                                                    name = ioFile.name,
+                                                    sizeBytes = item.sizeBytes,
+                                                    modifiedMs = item.modifiedMs,
+                                                    category = com.example.domain.model.MediaCategory.OTHER,
+                                                    extension = ioFile.extension,
+                                                    mime = null
+                                                )
+                                            },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Info, contentDescription = "Inspect file")
                                         }
                                     }
                                 }
@@ -394,36 +514,62 @@ fun JunkScreen(
                 }
             }
         }
+    }
 
-        // Bottom Selection Bar for Cleanup
-        if (selectedTab == 0 && categories.isNotEmpty()) {
-            val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
-            val selectedCount = categories.filter { it.kind in selectedKinds }.sumOf { it.items.size }
-            if (selectedBytes > 0 || selectedCount > 0) {
-                SelectionBottomBar(
-                    count = selectedCount,
-                    size = selectedBytes,
-                    onClear = { viewModel.clearSelectedKinds() },
-                    onDelete = { showConfirmDialog = true },
-                    label = "Clean",
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp)
+    guardReport?.let { report ->
+        PreScanGuardDialog(
+            report = report,
+            onGrantStorage = {
+                guardReport = null
+                val res = com.example.core.SafeFileActions.openSystemIntent(
+                    context = context,
+                    primaryIntent = StorageAccess.allFilesIntent(context),
+                    fallbackIntent = StorageAccess.appDetailsIntent(context),
+                    diagnostics = appContainer.diagnosticsLogger,
+                    errorMessage = "Could not open storage permission settings"
                 )
+                if (!res.success && res.message != null) onShowSnackbar(res.message)
+            },
+            onContinueAnyway = {
+                guardReport = null
+                viewModel.scanJunk()
+            },
+            onDismiss = { guardReport = null }
+        )
+    }
+
+    previewingLargeFile?.let { file ->
+        FilePreviewSheet(
+            file = file,
+            onDismiss = { previewingLargeFile = null },
+            onOpen = {
+                val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                if (!res.success && res.message != null) onShowSnackbar(res.message)
+            },
+            onShare = {
+                val res = com.example.core.SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                if (!res.success && res.message != null) onShowSnackbar(res.message)
+            },
+            onRename = { newName ->
+                viewModel.renameLargeFile(file.path, newName, largeThresholdMb, onShowSnackbar)
+            },
+            onMoveToTrash = {
+                viewModel.trashLargeFilesWithIds(setOf(file.path)) { count, ids ->
+                    val msg = "Moved ${file.name} to Recycle Bin"
+                    if (ids.isNotEmpty()) {
+                        onShowSnackbarWithAction(msg, "Undo") {
+                            viewModel.undoTrash(ids) { restored ->
+                                onShowSnackbar("Restored $restored file(s)")
+                            }
+                        }
+                    } else if (count == 0) {
+                        onShowSnackbar("Could not move ${file.name}")
+                    } else {
+                        onShowSnackbar(msg)
+                    }
+                }
             }
-        } else if (selectedTab == 1 && selectedLargeFiles.isNotEmpty()) {
-            val selectedBytes = largeFiles.filter { it.path in selectedLargeFiles }.sumOf { it.sizeBytes }
-            SelectionBottomBar(
-                count = selectedLargeFiles.size,
-                size = selectedBytes,
-                onClear = { viewModel.clearSelectedLargeFiles() },
-                onDelete = { showConfirmLargeFilesDialog = true },
-                label = "To Trash",
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 80.dp)
-            )
-        }
+        )
     }
 
     // Confirm Dialog for Large Files
@@ -431,6 +577,7 @@ fun JunkScreen(
         val selectedBytes = largeFiles.filter { it.path in selectedLargeFiles }.sumOf { it.sizeBytes }
         AlertDialog(
             onDismissRequest = { showConfirmLargeFilesDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text("Move Large Files to Recycle Bin?") },
             text = {
@@ -441,9 +588,19 @@ fun JunkScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        val targets = selectedLargeFiles
                         showConfirmLargeFilesDialog = false
-                        viewModel.trashLargeFiles(selectedLargeFiles) {
-                            onShowSnackbar("Moved ${selectedLargeFiles.size} large files to Recycle Bin")
+                        viewModel.trashLargeFilesWithIds(targets) { count, ids ->
+                            val msg = "Moved $count large file(s) to Recycle Bin"
+                            if (ids.isNotEmpty()) {
+                                onShowSnackbarWithAction(msg, "Undo") {
+                                    viewModel.undoTrash(ids) { restored ->
+                                        onShowSnackbar("Restored $restored file(s)")
+                                    }
+                                }
+                            } else {
+                                onShowSnackbar(msg)
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -464,7 +621,8 @@ fun JunkScreen(
         val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
         AlertDialog(
             onDismissRequest = { showConfirmDialog = false },
-            icon = { Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = Teal400) },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            icon = { Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text("Clean Selected Junk?") },
             text = {
                 Text(
@@ -493,42 +651,15 @@ fun JunkScreen(
         )
     }
 
-    // Result Bottom Sheet
-    if (cleanResult != null) {
-        val res = cleanResult!!
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.dismissCleanResult() },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.lg)
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
-            ) {
-                IconBadge(Icons.Rounded.CheckCircle, Success, size = 64.dp)
-                Text(
-                    text = "Freed ${Formatters.formatBytes(res.freedBytes)}",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Measured with system storage. Your device has more breathing room!",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-
-                PrimaryButton(
-                    text = "Done",
-                    onClick = { viewModel.dismissCleanResult() },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
+    // Animated Cleanup Summary & Milestone Sheet
+    cleanResult?.let { res ->
+        CleanupSummaryMilestoneSheet(
+            freedThisRunBytes = res.freedBytes,
+            filesCleanedCount = res.filesCount,
+            totalFreedBytes = res.totalFreedBytes,
+            unlockedMilestone = res.unlockedMilestone,
+            onDismiss = { viewModel.dismissCleanResult() }
+        )
     }
 }
 
@@ -536,7 +667,8 @@ fun JunkScreen(
 private fun JunkCategoryCard(
     category: JunkCategoryResult,
     isSelected: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onCleanCategory: ((JunkKind) -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -546,7 +678,7 @@ private fun JunkCategoryCard(
         JunkKind.EMPTY_FILE -> Triple("Empty Zero-Byte Files", Icons.Rounded.InsertDriveFile, CatOther)
         JunkKind.EMPTY_FOLDER -> Triple("Empty Folders", Icons.Rounded.Folder, CatArchive)
         JunkKind.INCOMPLETE_DOWNLOAD -> Triple("Incomplete Downloads", Icons.Rounded.Download, CatAudio)
-        JunkKind.APP_CACHE -> Triple("App Cache", Icons.Rounded.Cached, Teal400)
+        JunkKind.APP_CACHE -> Triple("App Cache", Icons.Rounded.Cached, MaterialTheme.colorScheme.primary)
         JunkKind.APK_INSTALLER -> Triple("Old APK Installers", Icons.Rounded.Android, CatApk)
         JunkKind.MESSAGING_MEDIA -> Triple("Old WhatsApp Media (>30d)", Icons.Rounded.Message, CatVideo)
         JunkKind.SCREENSHOTS -> Triple("Old Screenshots (>30d)", Icons.Rounded.Screenshot, CatImage)
@@ -583,7 +715,7 @@ private fun JunkCategoryCard(
                         } else {
                             "${category.items.size} items · ${Formatters.formatBytes(category.totalBytes)}"
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MonoMetricStyle.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -601,6 +733,30 @@ private fun JunkCategoryCard(
             Spacer(Modifier.height(Spacing.xs))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(Spacing.xs))
+
+            if (onCleanCategory != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (category.kind == JunkKind.EMPTY_FOLDER) "Safe to remove without deleting files" else "Zero-byte leftover files",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = { onCleanCategory(category.kind) },
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                    ) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (category.kind == JunkKind.EMPTY_FOLDER) "Purge Folders" else "Purge Files", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 category.items.take(20).forEach { item ->
@@ -637,7 +793,7 @@ private fun JunkCategoryCard(
                             } else {
                                 Formatters.formatBytes(item.sizeBytes)
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

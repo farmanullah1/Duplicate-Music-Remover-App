@@ -1,0 +1,269 @@
+package com.example.ui.folders
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
+import com.example.data.cleaner.QuickFolderItem
+import com.example.data.cleaner.QuickFolderScanner
+import com.example.data.cleaner.QuickFolderSource
+import com.example.data.db.DuplicateDao
+import com.example.data.db.ScanSessionDao
+import com.example.data.db.ScannedFileDao
+import com.example.data.repository.FileRepository
+import com.example.data.repository.StatsRepository
+import com.example.data.trash.RecycleBinManager
+import com.example.data.trash.TrashOutcome
+import com.example.domain.usecase.TrashUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class QuickFolderSourceFilter(val label: String, val source: QuickFolderSource?) {
+    ALL("All Folders", null),
+    WHATSAPP("WhatsApp", QuickFolderSource.WHATSAPP),
+    DOWNLOADS("Downloads", QuickFolderSource.DOWNLOADS),
+    SCREENSHOTS("Screenshots", QuickFolderSource.SCREENSHOTS)
+}
+
+enum class QuickFolderAgeFilter(val label: String, val minDays: Int) {
+    ALL("Any Age", 0),
+    OLDER_7D("> 7d", 7),
+    OLDER_30D("> 30d", 30),
+    OLDER_90D("> 90d", 90)
+}
+
+data class QuickFolderTrashSummary(
+    val trashedIds: List<Long>,
+    val count: Int,
+    val freedBytes: Long,
+    val failedCount: Int
+)
+
+data class QuickFolderUiState(
+    val isScanning: Boolean = false,
+    val isCleaning: Boolean = false,
+    val allItems: List<QuickFolderItem> = emptyList(),
+    val visibleItems: List<QuickFolderItem> = emptyList(),
+    val countsBySource: Map<QuickFolderSource, Int> = emptyMap(),
+    val sourceFilter: QuickFolderSourceFilter = QuickFolderSourceFilter.ALL,
+    val ageFilter: QuickFolderAgeFilter = QuickFolderAgeFilter.ALL,
+    val selectedPaths: Set<String> = emptySet(),
+    val hasScanned: Boolean = false
+)
+
+class QuickFolderCleanerViewModel(
+    private val scanner: QuickFolderScanner,
+    private val recycleBinManager: RecycleBinManager,
+    private val trashUseCase: TrashUseCase,
+    private val scannedFileDao: ScannedFileDao? = null,
+    private val duplicateDao: DuplicateDao? = null,
+    private val scanSessionDao: ScanSessionDao? = null,
+    private val statsRepository: StatsRepository? = null,
+    private val fileRepository: FileRepository? = null,
+    private val diagnostics: DiagnosticsLogger? = null
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(QuickFolderUiState())
+    val uiState: StateFlow<QuickFolderUiState> = _uiState.asStateFlow()
+
+    private val _errorState = MutableStateFlow<UiError?>(null)
+    val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    fun clearError() {
+        _errorState.value = null
+    }
+
+    fun scan() {
+        viewModelScope.launch {
+            _errorState.value = null
+            _uiState.update { it.copy(isScanning = true) }
+            try {
+                val res = scanner.scan()
+                _uiState.update { curr ->
+                    val filtered = applyFilters(res.items, curr.sourceFilter, curr.ageFilter)
+                    curr.copy(
+                        isScanning = false,
+                        hasScanned = true,
+                        allItems = res.items,
+                        visibleItems = filtered,
+                        countsBySource = res.countsBySource,
+                        selectedPaths = curr.selectedPaths.intersect(res.items.map { it.file.path }.toSet())
+                    )
+                }
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Quick folder scan failed", e)
+                    ?: UiError(DiagnosticsSubsystem.SCAN, "Folder Scan Error", e.localizedMessage ?: "Failed to scan folders")
+                _uiState.update { it.copy(isScanning = false, hasScanned = true) }
+            }
+        }
+    }
+
+    fun setSourceFilter(filter: QuickFolderSourceFilter) {
+        _uiState.update { curr ->
+            curr.copy(
+                sourceFilter = filter,
+                visibleItems = applyFilters(curr.allItems, filter, curr.ageFilter)
+            )
+        }
+    }
+
+    fun setAgeFilter(filter: QuickFolderAgeFilter) {
+        _uiState.update { curr ->
+            curr.copy(
+                ageFilter = filter,
+                visibleItems = applyFilters(curr.allItems, curr.sourceFilter, filter)
+            )
+        }
+    }
+
+    fun resetFilters() {
+        _uiState.update { curr ->
+            curr.copy(
+                sourceFilter = QuickFolderSourceFilter.ALL,
+                ageFilter = QuickFolderAgeFilter.ALL,
+                visibleItems = applyFilters(curr.allItems, QuickFolderSourceFilter.ALL, QuickFolderAgeFilter.ALL)
+            )
+        }
+    }
+
+    fun toggleSelect(path: String) {
+        _uiState.update { curr ->
+            val next = curr.selectedPaths.toMutableSet()
+            if (!next.add(path)) next.remove(path)
+            curr.copy(selectedPaths = next)
+        }
+    }
+
+    fun selectAllVisible() {
+        _uiState.update { curr ->
+            curr.copy(selectedPaths = curr.visibleItems.map { it.file.path }.toSet())
+        }
+    }
+
+    fun clearSelection() {
+        _uiState.update { it.copy(selectedPaths = emptySet()) }
+    }
+
+    fun trashSelected(onDone: (QuickFolderTrashSummary) -> Unit) {
+        val selected = _uiState.value.allItems.filter { it.file.path in _uiState.value.selectedPaths }
+        if (selected.isEmpty()) return
+        trashItems(selected, onDone)
+    }
+
+    fun trashSingle(item: QuickFolderItem, onDone: (QuickFolderTrashSummary) -> Unit) {
+        trashItems(listOf(item), onDone)
+    }
+
+    private fun trashItems(items: List<QuickFolderItem>, onDone: (QuickFolderTrashSummary) -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCleaning = true) }
+            val trashedIds = mutableListOf<Long>()
+            var freedBytes = 0L
+            var failedCount = 0
+
+            try {
+                for (item in items) {
+                    val outcome = recycleBinManager.moveToTrash(item.file)
+                    when (outcome) {
+                        is TrashOutcome.Ok -> {
+                            trashedIds.add(outcome.entity.id)
+                            freedBytes += item.file.sizeBytes
+                            scannedFileDao?.delete(item.file.path)
+                            duplicateDao?.removeMemberByPath(item.file.path)
+                        }
+                        is TrashOutcome.Fail -> {
+                            failedCount++
+                            diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, outcome.reason, item.file.path)
+                        }
+                    }
+                }
+                if (freedBytes > 0L) {
+                    val latest = scanSessionDao?.latestSnapshot()
+                    if (latest != null) {
+                        scanSessionDao?.update(latest.copy(freedBytes = latest.freedBytes + freedBytes))
+                    }
+                }
+                statsRepository?.refresh()
+                val res = scanner.scan()
+                _uiState.update { curr ->
+                    curr.copy(
+                        isCleaning = false,
+                        allItems = res.items,
+                        visibleItems = applyFilters(res.items, curr.sourceFilter, curr.ageFilter),
+                        countsBySource = res.countsBySource,
+                        selectedPaths = emptySet()
+                    )
+                }
+                if (failedCount > 0 && trashedIds.isEmpty()) {
+                    _errorState.value = UiError(
+                        DiagnosticsSubsystem.TRASH,
+                        "Cleanup Blocked",
+                        "$failedCount file(s) could not be moved to Recycle Bin.",
+                        canRetry = true
+                    )
+                }
+                onDone(QuickFolderTrashSummary(trashedIds, trashedIds.size, freedBytes, failedCount))
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning folder items", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed")
+                _uiState.update { it.copy(isCleaning = false) }
+                onDone(QuickFolderTrashSummary(trashedIds, trashedIds.size, freedBytes, items.size - trashedIds.size))
+            }
+        }
+    }
+
+    fun undoTrash(ids: List<Long>, onDone: (Int) -> Unit) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val restored = trashUseCase.restore(ids).restored
+                statsRepository?.refresh()
+                val res = scanner.scan()
+                _uiState.update { curr ->
+                    curr.copy(
+                        allItems = res.items,
+                        visibleItems = applyFilters(res.items, curr.sourceFilter, curr.ageFilter),
+                        countsBySource = res.countsBySource
+                    )
+                }
+                onDone(restored)
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Undo failed", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", e.localizedMessage ?: "Failed")
+                onDone(0)
+            }
+        }
+    }
+
+    fun renameItem(item: QuickFolderItem, newName: String, onDone: (String) -> Unit) {
+        val repo = fileRepository ?: return
+        viewModelScope.launch {
+            val ok = repo.renameFile(item.file.path, newName)
+            if (ok) {
+                scan()
+                onDone("Renamed to $newName")
+            } else {
+                val msg = "Could not rename ${item.file.name}"
+                diagnostics?.logWarning(DiagnosticsSubsystem.STORAGE, msg, item.file.path)
+                _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Rename Failed", msg, item.file.path, false)
+                onDone(msg)
+            }
+        }
+    }
+
+    private fun applyFilters(
+        all: List<QuickFolderItem>,
+        sourceFilter: QuickFolderSourceFilter,
+        ageFilter: QuickFolderAgeFilter
+    ): List<QuickFolderItem> {
+        return all.filter { item ->
+            val srcMatch = sourceFilter.source == null || item.source == sourceFilter.source
+            val ageMatch = item.ageDays >= ageFilter.minDays
+            srcMatch && ageMatch
+        }
+    }
+}

@@ -2,13 +2,24 @@ package com.example.ui.storage
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
+import com.example.data.db.ScanSessionEntity
+import com.example.data.repository.FileRepository
+import com.example.data.repository.HomeStats
+import com.example.data.repository.StatsRepository
 import com.example.data.storage.*
 import com.example.data.trash.RecycleBinManager
+import com.example.data.trash.TrashOutcome
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -26,8 +37,24 @@ data class StorageUiState(
 
 class StorageViewModel(
     private val storageAnalyzer: StorageAnalyzer,
-    private val recycleBinManager: RecycleBinManager
+    private val recycleBinManager: RecycleBinManager,
+    private val statsRepository: StatsRepository? = null,
+    private val fileRepository: FileRepository? = null,
+    private val trashUseCase: TrashUseCase? = null,
+    private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
+
+    val stats: StateFlow<HomeStats?> = statsRepository?.stats?.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        null
+    ) ?: MutableStateFlow(null)
+
+    val scanHistory: StateFlow<List<ScanSessionEntity>> = statsRepository?.scanHistory()?.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    ) ?: MutableStateFlow(emptyList())
 
     private val _uiState = MutableStateFlow(
         StorageUiState(
@@ -37,8 +64,16 @@ class StorageViewModel(
     )
     val uiState: StateFlow<StorageUiState> = _uiState.asStateFlow()
 
+    private val _errorState = MutableStateFlow<UiError?>(null)
+    val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    fun clearError() {
+        _errorState.value = null
+    }
+
     fun analyze() {
         viewModelScope.launch {
+            _errorState.value = null
             _uiState.value = _uiState.value.copy(
                 isAnalyzing = true,
                 currentAnalyzingDir = "Starting storage analysis...",
@@ -62,6 +97,8 @@ class StorageViewModel(
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(isAnalyzing = false)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Storage analysis failed", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Analysis Failed", e.localizedMessage ?: "Failed to inspect storage")
             }
         }
     }
@@ -121,6 +158,27 @@ class StorageViewModel(
         )
     }
 
+    fun renameNode(path: String, newName: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val ok = if (fileRepository != null) {
+                fileRepository.renameFile(path, newName)
+            } else {
+                val f = File(path)
+                val target = f.parentFile?.let { File(it, newName) }
+                f.exists() && target != null && !target.exists() && f.renameTo(target)
+            }
+            if (ok) {
+                analyze()
+                onResult("Renamed to $newName")
+            } else {
+                val msg = "Unable to rename file to $newName"
+                diagnostics?.logWarning(DiagnosticsSubsystem.STORAGE, msg, path)
+                _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Rename Failed", msg, path, false)
+                onResult(msg)
+            }
+        }
+    }
+
     fun moveSelectedToTrash(onFinished: (Int) -> Unit) {
         viewModelScope.launch {
             try {
@@ -163,10 +221,135 @@ class StorageViewModel(
                 analyze() // Refresh storage index
                 onFinished(moved)
             } catch (t: Throwable) {
-                android.util.Log.e("StorageViewModel", "moveSelectedToTrash failed", t)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not move selected items", t)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Move Failed", t.localizedMessage ?: "Failed")
                 clearSelection()
                 onFinished(0)
             }
+        }
+    }
+
+    fun moveSelectedToTrashWithIds(onFinished: (Int, List<Long>) -> Unit) {
+        val selected = _uiState.value.selectedNodes.toList()
+        clearSelection()
+        moveNodesToTrashWithIds(selected, onFinished)
+    }
+
+    fun moveNodesToTrash(paths: List<String>, onFinished: (Int) -> Unit) {
+        moveNodesToTrashWithIds(paths) { moved, _ -> onFinished(moved) }
+    }
+
+    fun moveNodesToTrashWithIds(paths: List<String>, onFinished: (Int, List<Long>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                var moved = 0
+                val ids = mutableListOf<Long>()
+                for (p in paths) {
+                    val f = File(p)
+                    if (f.isFile) {
+                        val mediaFile = MediaFile(
+                            path = f.absolutePath,
+                            name = f.name,
+                            sizeBytes = f.length(),
+                            modifiedMs = f.lastModified(),
+                            category = MediaCategory.OTHER,
+                            mime = null,
+                            extension = f.name.substringAfterLast('.', "")
+                        )
+                        val outcome = recycleBinManager.moveToTrash(mediaFile)
+                        if (outcome is TrashOutcome.Ok) {
+                            ids.add(outcome.entity.id)
+                            moved++
+                        }
+                    } else if (f.isDirectory) {
+                        f.walkBottomUp().forEach { child ->
+                            if (child.isFile) {
+                                val mediaFile = MediaFile(
+                                    path = child.absolutePath,
+                                    name = child.name,
+                                    sizeBytes = child.length(),
+                                    modifiedMs = child.lastModified(),
+                                    category = MediaCategory.OTHER,
+                                    mime = null,
+                                    extension = child.name.substringAfterLast('.', "")
+                                )
+                                val outcome = recycleBinManager.moveToTrash(mediaFile)
+                                if (outcome is TrashOutcome.Ok) {
+                                    ids.add(outcome.entity.id)
+                                    moved++
+                                }
+                            }
+                        }
+                        f.deleteRecursively()
+                    }
+                }
+                statsRepository?.refresh()
+                analyze()
+                onFinished(moved, ids)
+            } catch (t: Throwable) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not move items to Recycle Bin", t)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Move Failed", t.localizedMessage ?: "Failed")
+                onFinished(0, emptyList())
+            }
+        }
+    }
+
+    fun undoTrash(ids: List<Long>, onFinished: (Int) -> Unit) {
+        val tu = trashUseCase ?: return
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { tu.restore(ids) }
+                .onSuccess { res ->
+                    statsRepository?.refresh()
+                    analyze()
+                    onFinished(res.restored)
+                }
+                .onFailure { t ->
+                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Restore failed", t)
+                    onFinished(0)
+                }
+        }
+    }
+
+    fun moveFilesToDirectory(
+        paths: List<String>,
+        targetDir: File,
+        onFinished: (FileRepository.MoveResult) -> Unit
+    ) {
+        val repo = fileRepository ?: return
+        viewModelScope.launch {
+            try {
+                val res = repo.moveFiles(paths, targetDir)
+                clearSelection()
+                statsRepository?.refresh()
+                if (res.movedPairs.isNotEmpty()) {
+                    analyze()
+                }
+                if (res.failed.isNotEmpty() && res.movedPairs.isEmpty()) {
+                    _errorState.value = UiError(
+                        DiagnosticsSubsystem.STORAGE,
+                        "Move Failed",
+                        res.failed.first(),
+                        canRetry = false
+                    )
+                }
+                onFinished(res)
+            } catch (t: Throwable) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Batch move failed", t)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Move Error", t.localizedMessage ?: "Failed")
+                onFinished(FileRepository.MoveResult(emptyList(), listOf(t.localizedMessage ?: "Failed")))
+            }
+        }
+    }
+
+    fun undoMove(movedPairs: List<Pair<String, String>>, onFinished: (Int) -> Unit) {
+        val repo = fileRepository ?: return
+        if (movedPairs.isEmpty()) return
+        viewModelScope.launch {
+            val restored = repo.undoMove(movedPairs)
+            statsRepository?.refresh()
+            analyze()
+            onFinished(restored)
         }
     }
 }

@@ -1,17 +1,22 @@
 package com.example
 
+import com.example.ui.nav.Route
+import com.example.ui.nav.TOP_LEVEL_DESTINATIONS
+import com.example.ui.nav.matchesRoute
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavigationRouteTest {
 
-    private fun matchesRoute(currentRoute: String?, targetRoute: String): Boolean {
-        if (currentRoute == null) return false
-        if (currentRoute == targetRoute) return true
-        val baseCurrent = currentRoute.substringBefore('?').substringBefore('/')
-        val baseTarget = targetRoute.substringBefore('?').substringBefore('/')
-        return baseCurrent == baseTarget
+    @Test
+    fun testTopLevelDestinationsAreMinimalFourTabHub() {
+        val routes = TOP_LEVEL_DESTINATIONS.map { it.route }
+        assertEquals(listOf("home", "duplicates", "junk", "settings"), routes)
+        assertFalse(routes.contains("storage"))
+        assertFalse(routes.contains("recycle"))
+        assertFalse(routes.contains(Route.QuickFolders.path))
     }
 
     @Test
@@ -19,13 +24,12 @@ class NavigationRouteTest {
         assertTrue(matchesRoute("home", "home"))
         assertTrue(matchesRoute("duplicates", "duplicates"))
         assertTrue(matchesRoute("junk", "junk"))
-        assertTrue(matchesRoute("recycle", "recycle"))
         assertTrue(matchesRoute("settings", "settings"))
+        assertEquals("quick_folders", Route.QuickFolders.path)
     }
 
     @Test
     fun testParameterizedDuplicatesRouteMatchesTopLevel() {
-        // When navigating to duplicates with category filter or query args
         assertTrue(matchesRoute("duplicates?category=AUDIO", "duplicates"))
         assertTrue(matchesRoute("duplicates?category=IMAGE", "duplicates"))
         assertTrue(matchesRoute("duplicates/123", "duplicates"))
@@ -35,6 +39,8 @@ class NavigationRouteTest {
     fun testUnrelatedRouteDoesNotMatch() {
         assertFalse(matchesRoute("compare/42", "duplicates"))
         assertFalse(matchesRoute("settings", "home"))
+        assertFalse(matchesRoute("storage", "home"))
+        assertFalse(matchesRoute(Route.QuickFolders.path, "junk"))
         assertFalse(matchesRoute(null, "home"))
     }
 }

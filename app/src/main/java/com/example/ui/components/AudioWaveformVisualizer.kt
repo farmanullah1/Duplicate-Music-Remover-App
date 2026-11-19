@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -42,7 +44,6 @@ import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.Success
-import com.example.ui.theme.Teal400
 import com.example.ui.theme.Warning
 import kotlin.math.abs
 import kotlin.math.sin
@@ -85,7 +86,7 @@ fun AudioWaveformVisualizer(
     comparisonBaseFile: MediaFile? = null,
     height: Dp = 36.dp,
     barCount: Int = 36,
-    activeColor: Color = Teal400,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
     inactiveColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
     differenceColor: Color = Warning,
     modifier: Modifier = Modifier
@@ -227,6 +228,219 @@ fun WaveformDifferenceBadge(
                 fontWeight = FontWeight.Bold,
                 color = if (hasSignificantDiff) Warning else Success
             )
+        }
+    }
+}
+
+/**
+ * Dual Synchronized Waveform Scrubber with AB loop range shading and unified playhead.
+ */
+@Composable
+fun DualSynchronizedWaveformScrubber(
+    fileA: MediaFile,
+    fileB: MediaFile,
+    activeTrackIndex: Int,
+    progressMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    loopEnabled: Boolean,
+    loopStartMs: Long,
+    loopEndMs: Long,
+    onSeek: (Long) -> Unit,
+    onSelectTrack: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val maxDur = maxOf(durationMs, fileA.durationMs ?: 1000L, fileB.durationMs ?: 1000L).coerceAtLeast(1000L)
+    val progressRatio = (progressMs.toFloat() / maxDur).coerceIn(0f, 1f)
+    val loopStartRatio = if (loopEnabled) (loopStartMs.toFloat() / maxDur).coerceIn(0f, 1f) else 0f
+    val loopEndRatio = if (loopEnabled) (loopEndMs.toFloat() / maxDur).coerceIn(0f, 1f) else 0f
+
+    val ampsA = remember(fileA.path, fileA.fullHash) { generateDeterministicWaveform(fileA, 42) }
+    val ampsB = remember(fileB.path, fileB.fullHash) { generateDeterministicWaveform(fileB, 42) }
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val unplayedTrackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f)
+    val playheadColor = MaterialTheme.colorScheme.onSurface
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(12.dp)
+    ) {
+        // Track A label row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (activeTrackIndex == 0) primaryColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, if (activeTrackIndex == 0) primaryColor else MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = "Track A · ${fileA.bitrateKbps ?: 128} kbps · ${fileA.extension.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (activeTrackIndex == 0) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+            if (activeTrackIndex == 0) {
+                Text(
+                    text = "ACTIVE AUDITION",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = primaryColor
+                )
+            }
+        }
+
+        // Waveform Container with Interactive Canvas
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(84.dp)
+                .pointerInput(maxDur) {
+                    detectTapGestures { offset ->
+                        val ratio = (offset.x / size.width).coerceIn(0f, 1f)
+                        onSeek((ratio * maxDur).toLong())
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+                val halfH = h / 2f
+                val barCount = 42
+                val spacing = 2.dp.toPx()
+                val totalSpacing = spacing * (barCount - 1)
+                val barW = ((w - totalSpacing) / barCount).coerceAtLeast(1.dp.toPx())
+
+                // 1. Shaded loop region background
+                if (loopEnabled && loopEndRatio > loopStartRatio) {
+                    val loopX1 = loopStartRatio * w
+                    val loopX2 = loopEndRatio * w
+                    drawRect(
+                        color = Gold400.copy(alpha = 0.16f),
+                        topLeft = Offset(loopX1, 0f),
+                        size = Size(loopX2 - loopX1, h)
+                    )
+                    // Loop boundary indicators
+                    drawLine(
+                        color = Gold400,
+                        start = Offset(loopX1, 0f),
+                        end = Offset(loopX1, h),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                    drawLine(
+                        color = Gold400,
+                        start = Offset(loopX2, 0f),
+                        end = Offset(loopX2, h),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+
+                // 2. Draw Track A (Top Half)
+                val playedBar = (progressRatio * barCount).toInt()
+                for (i in 0 until barCount) {
+                    val rawAmp = ampsA.getOrElse(i) { 0.4f }
+                    val barHeight = (halfH * 0.78f * rawAmp).coerceAtLeast(3.dp.toPx())
+                    val x = i * (barW + spacing)
+                    val y = halfH - barHeight - 2.dp.toPx()
+                    val isPlayed = i <= playedBar
+                    val color = if (activeTrackIndex == 0) {
+                        if (isPlayed) Success else primaryColor
+                    } else {
+                        if (isPlayed) primaryColor.copy(alpha = 0.45f) else unplayedTrackColor
+                    }
+
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(x, y),
+                        size = Size(barW, barHeight),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+
+                // Center separator line
+                drawLine(
+                    color = unplayedTrackColor,
+                    start = Offset(0f, halfH),
+                    end = Offset(w, halfH),
+                    strokeWidth = 1.dp.toPx()
+                )
+
+                // 3. Draw Track B (Bottom Half)
+                for (i in 0 until barCount) {
+                    val rawAmp = ampsB.getOrElse(i) { 0.4f }
+                    val barHeight = (halfH * 0.78f * rawAmp).coerceAtLeast(3.dp.toPx())
+                    val x = i * (barW + spacing)
+                    val y = halfH + 2.dp.toPx()
+                    val isPlayed = i <= playedBar
+                    val color = if (activeTrackIndex == 1) {
+                        if (isPlayed) Success else CatAudio
+                    } else {
+                        if (isPlayed) CatAudio.copy(alpha = 0.45f) else unplayedTrackColor
+                    }
+
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(x, y),
+                        size = Size(barW, barHeight),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+
+                // 4. Synchronized vertical Playhead across both tracks
+                val playheadX = progressRatio * w
+                drawLine(
+                    color = playheadColor,
+                    start = Offset(playheadX, 0f),
+                    end = Offset(playheadX, h),
+                    strokeWidth = 2.5.dp.toPx()
+                )
+                drawCircle(
+                    color = playheadColor,
+                    radius = 4.dp.toPx(),
+                    center = Offset(playheadX, halfH)
+                )
+            }
+        }
+
+        // Track B label row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (activeTrackIndex == 1) CatAudio.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, if (activeTrackIndex == 1) CatAudio else MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = "Track B · ${fileB.bitrateKbps ?: 128} kbps · ${fileB.extension.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (activeTrackIndex == 1) CatAudio else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+            if (activeTrackIndex == 1) {
+                Text(
+                    text = "ACTIVE AUDITION",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = CatAudio
+                )
+            }
         }
     }
 }

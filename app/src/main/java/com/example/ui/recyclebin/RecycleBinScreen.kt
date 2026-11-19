@@ -1,6 +1,8 @@
 package com.example.ui.recyclebin
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -18,10 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -33,62 +37,97 @@ import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.ui.components.*
 import com.example.ui.theme.*
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RecycleBinScreen(
     onNavigateBack: () -> Unit,
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDiagnostics: () -> Unit = {},
     viewModel: RecycleBinViewModel = run {
         val c = LocalAppContainer.current
         viewModel(factory = viewModelFactory {
             RecycleBinViewModel(
                 recycleBinDao = c.database.recycleBinDao(),
                 recycleBinManager = c.recycleBinManager,
-                settingsRepository = c.settingsRepository
+                settingsRepository = c.settingsRepository,
+                diagnostics = c.diagnosticsLogger
             )
         })
     }
 ) {
+    val appContainer = LocalAppContainer.current
+    val settings by appContainer.settingsRepository.flow.collectAsStateWithLifecycle(
+        initialValue = com.example.data.settings.AppSettings()
+    )
+    val coroutineScope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     var showEmptyConfirm by remember { mutableStateOf(false) }
     var showDeleteForeverConfirm by remember { mutableStateOf(false) }
+    var pendingExportIds by remember { mutableStateOf<List<Long>?>(null) }
+
+    val zipExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportToZip(uri, pendingExportIds) { count, bytes ->
+                if (count > 0) {
+                    onShowSnackbar("Archived $count file(s) (${Formatters.formatBytes(bytes)}) to ZIP")
+                } else {
+                    onShowSnackbar("Failed to export Recycle Bin archive")
+                }
+            }
+        }
+        pendingExportIds = null
+    }
 
     BackHandler(onBack = onNavigateBack)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.recycle_bin_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+    SafaiScreenScaffold(
+        title = stringResource(R.string.recycle_bin_title),
+        subtitle = if (uiState.totalCount > 0) "${uiState.totalCount} files · ${Formatters.formatBytes(uiState.totalBytes)}" else null,
+        onNavigateBack = onNavigateBack,
+        actions = {
+            if (uiState.items.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        pendingExportIds = if (uiState.isSelectionMode) uiState.selectedIds.toList() else null
+                        zipExportLauncher.launch("safai_recycle_bin_${System.currentTimeMillis()}.zip")
+                    },
+                    enabled = !uiState.isExporting,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("export_recycle_zip_btn")
+                ) {
+                    if (uiState.isExporting) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Rounded.FolderZip, contentDescription = "Export ZIP archive", tint = MaterialTheme.colorScheme.primary)
                     }
-                },
-                actions = {
-                    if (uiState.items.isNotEmpty()) {
-                        TextButton(onClick = { showEmptyConfirm = true }) {
-                            Text("Empty Bin", color = Danger, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+                }
+                TextButton(
+                    onClick = { showEmptyConfirm = true },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Empty Bin", color = Danger, fontWeight = FontWeight.Bold)
+                }
+            }
         },
+        error = errorState,
+        onRetryError = { viewModel.clearError() },
+        onDismissError = { viewModel.clearError() },
+        onOpenDiagnostics = onOpenDiagnostics,
         modifier = modifier
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+    ) { contentModifier ->
+        Box(modifier = contentModifier) {
             if (uiState.items.isEmpty()) {
                 EmptyState(
                     icon = Icons.Rounded.DeleteOutline,
+                    illustrationRes = R.drawable.img_empty_clean,
                     title = stringResource(R.string.recycle_bin_empty_title),
                     message = stringResource(R.string.recycle_bin_empty_desc),
                     actionLabel = "Back to Home",
@@ -100,8 +139,10 @@ fun RecycleBinScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
+                    Spacer(Modifier.height(Spacing.xxs))
+
                     // Header Card
                     SafaiCard(tonal = true) {
                         Row(
@@ -112,8 +153,7 @@ fun RecycleBinScreen(
                             Column {
                                 Text(
                                     text = "${uiState.totalCount} files · ${Formatters.formatBytes(uiState.totalBytes)}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 )
                                 Text(
                                     text = "Auto-deleted after ${uiState.retentionDays} days",
@@ -128,6 +168,44 @@ fun RecycleBinScreen(
                             )
                         }
                     }
+
+                    val catOptions = remember(uiState.items) {
+                        buildList<QuickFilterOption<MediaCategory?>> {
+                            add(QuickFilterOption(null, "All", uiState.items.size))
+                            listOf(
+                                MediaCategory.IMAGE to "Photos",
+                                MediaCategory.AUDIO to "Audio",
+                                MediaCategory.VIDEO to "Videos",
+                                MediaCategory.DOCUMENT to "Docs",
+                                MediaCategory.APK to "APKs"
+                            ).forEach { (cat, label) ->
+                                val c = uiState.items.count { it.category == cat.name }
+                                if (c > 0 || uiState.selectedCategory == cat) {
+                                    add(QuickFilterOption(cat, label, c))
+                                }
+                            }
+                        }
+                    }
+                    UnifiedFilterBar(
+                        options = catOptions,
+                        selectedId = uiState.selectedCategory,
+                        onSelect = { viewModel.setCategoryFilter(it) },
+                        showReset = uiState.selectedCategory != null,
+                        onReset = { viewModel.resetFilters() }
+                    )
+
+                    SmartTipBanner(
+                        visible = "tip_recycle_zip" !in settings.dismissedTips,
+                        title = "Safety Backup · Export ZIP",
+                        message = "Tap the ZIP folder icon above to archive trashed files before permanently freeing space.",
+                        onDismiss = {
+                            coroutineScope.launch {
+                                appContainer.settingsRepository.update {
+                                    it.copy(dismissedTips = it.dismissedTips + "tip_recycle_zip")
+                                }
+                            }
+                        }
+                    )
 
                     // Selection Bar / Action Hint
                     if (uiState.isSelectionMode) {
@@ -161,32 +239,43 @@ fun RecycleBinScreen(
                                     onClick = {
                                         showDeleteForeverConfirm = true
                                     },
-                                    modifier = Modifier.height(40.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 )
                             }
                         }
                     }
 
-                    // Items List
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        contentPadding = PaddingValues(bottom = 16.dp)
-                    ) {
-                        items(uiState.items, key = { it.id }) { item ->
-                            val isSelected = item.id in uiState.selectedIds
-                            RecycleBinItemRow(
-                                item = item,
-                                retentionDays = uiState.retentionDays,
-                                isSelected = isSelected,
-                                isSelectionMode = uiState.isSelectionMode,
-                                onSelect = { viewModel.toggleSelection(item.id) },
-                                onRestore = {
-                                    viewModel.restore(listOf(item.id)) { res ->
-                                        onShowSnackbar("Restored ${item.name}")
+                    if (uiState.filteredItems.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.Rounded.FilterListOff,
+                            title = "No Items in Category",
+                            message = "No trashed files match this category filter.",
+                            actionLabel = "Reset Filter",
+                            onAction = { viewModel.resetFilters() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        // Items List
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            contentPadding = PaddingValues(bottom = Spacing.lg)
+                        ) {
+                            items(uiState.filteredItems, key = { it.id }) { item ->
+                                val isSelected = item.id in uiState.selectedIds
+                                RecycleBinItemRow(
+                                    item = item,
+                                    retentionDays = uiState.retentionDays,
+                                    isSelected = isSelected,
+                                    isSelectionMode = uiState.isSelectionMode,
+                                    onSelect = { viewModel.toggleSelection(item.id) },
+                                    onRestore = {
+                                        viewModel.restore(listOf(item.id)) {
+                                            onShowSnackbar("Restored ${item.name}")
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -197,6 +286,7 @@ fun RecycleBinScreen(
     if (showDeleteForeverConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteForeverConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger) },
             title = { Text("Delete Files Permanently?") },
             text = {
@@ -212,9 +302,12 @@ fun RecycleBinScreen(
                             onShowSnackbar("Deleted selected files permanently")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
-                    Text("Delete Permanently", color = Color.White)
+                    Text("Delete Permanently")
                 }
             },
             dismissButton = {
@@ -228,6 +321,7 @@ fun RecycleBinScreen(
     if (showEmptyConfirm) {
         AlertDialog(
             onDismissRequest = { showEmptyConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger) },
             title = { Text("Empty Recycle Bin?") },
             text = {
@@ -243,9 +337,12 @@ fun RecycleBinScreen(
                             onShowSnackbar("Recycle Bin emptied")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
-                    Text("Empty Bin Permanently", color = Color.White)
+                    Text("Empty Bin Permanently")
                 }
             },
             dismissButton = {
@@ -327,7 +424,7 @@ private fun RecycleBinItemRow(
             }
 
             if (!isSelectionMode) {
-                IconButton(onClick = onRestore) {
+                IconButton(onClick = onRestore, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.RestoreFromTrash,
                         contentDescription = "Restore",

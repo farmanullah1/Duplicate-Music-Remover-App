@@ -8,7 +8,13 @@ sealed class Route(val path: String) {
     data object Storage : Route("storage")
     data object Settings : Route("settings")
     data object RecycleBin : Route("recycle_bin")
+    data object Compressor : Route("compressor")
     data object AiMusicStudio : Route("ai_music_studio")
+    data object SocialCleaner : Route("social_cleaner")
+    data object PhotoAudit : Route("photo_audit")
+    data object PrivateVault : Route("private_vault")
+    data object ApkInspector : Route("apk_inspector")
+    data object QuickFolders : Route("quick_folders")
     data class Compare(val groupId: Long = -1) : Route("compare/{groupId}") {
         companion object {
             fun go(id: Long) = "compare/$id"

@@ -104,4 +104,16 @@ data class ImageQualityEntity(
     val brightness: Float
 )
 
+@Entity(tableName = "vault_items")
+data class VaultItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val displayName: String,
+    val originalPath: String,
+    val vaultFileName: String,
+    val sizeBytes: Long,
+    val category: String,
+    val mime: String?,
+    val addedAt: Long
+)
+
 data class CategoryTotal(val category: String, val count: Int, val bytes: Long)

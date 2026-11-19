@@ -1,0 +1,587 @@
+package com.example.ui.social
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.SentimentSatisfied
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
+import com.example.core.Formatters
+import com.example.core.HealthGuardLevel
+import com.example.core.HealthGuardReport
+import com.example.core.PermissionHealthGuard
+import com.example.core.SafeFileActions
+import com.example.core.StorageAccess
+import com.example.data.social.SocialCategory
+import com.example.data.social.SocialCategorySummary
+import com.example.data.social.SocialMediaItem
+import com.example.di.LocalAppContainer
+import com.example.di.viewModelFactory
+import com.example.ui.components.EmptyState
+import com.example.ui.components.IconBadge
+import com.example.ui.components.PreScanGuardDialog
+import com.example.ui.components.QuickFilterOption
+import com.example.ui.components.SafaiCard
+import com.example.ui.components.SafaiScreenScaffold
+import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.components.UnifiedFilterBar
+import com.example.ui.theme.rememberSafaiHaptics
+import com.example.ui.theme.CatApk
+import com.example.ui.theme.CatAudio
+import com.example.ui.theme.CatImage
+import com.example.ui.theme.CatVideo
+import com.example.ui.theme.Danger
+import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.Success
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SocialCleanerScreen(
+    onNavigateBack: () -> Unit,
+    onShowSnackbar: (String) -> Unit,
+    onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit = { msg, _, _ -> onShowSnackbar(msg) },
+    onOpenDiagnostics: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    viewModel: SocialCleanerViewModel = run {
+        val c = LocalAppContainer.current
+        viewModel(factory = viewModelFactory {
+            SocialCleanerViewModel(
+                scanner = c.socialMediaScanner,
+                recycleBinManager = c.recycleBinManager,
+                statsRepository = c.statsRepository,
+                trashUseCase = c.trashUseCase,
+                diagnostics = c.diagnosticsLogger
+            )
+        })
+    }
+) {
+    val context = LocalContext.current
+    val appContainer = LocalAppContainer.current
+    val haptics = rememberSafaiHaptics()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val errorState by viewModel.errorState.collectAsStateWithLifecycle()
+    var categoryToPurge by remember { mutableStateOf<SocialCategory?>(null) }
+    var expandedCategory by remember { mutableStateOf<SocialCategory?>(null) }
+    var guardReport by remember { mutableStateOf<HealthGuardReport?>(null) }
+
+    fun requestScan() {
+        val report = PermissionHealthGuard.inspect(context)
+        if (report.level == HealthGuardLevel.READY) {
+            viewModel.scan()
+        } else {
+            guardReport = report
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (uiState.result == null && !uiState.isScanning) {
+            requestScan()
+        }
+    }
+
+    BackHandler {
+        if (expandedCategory != null) {
+            expandedCategory = null
+        } else {
+            onNavigateBack()
+        }
+    }
+
+    SafaiScreenScaffold(
+        title = "Social Media Cleaner",
+        subtitle = uiState.result?.let { "${it.totalCount} items · ${Formatters.formatBytes(it.totalBytes)}" },
+        onNavigateBack = onNavigateBack,
+        actions = {
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    requestScan()
+                },
+                enabled = !uiState.isScanning,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("social_refresh_btn")
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Rescan")
+            }
+        },
+        error = errorState,
+        onRetryError = {
+            viewModel.clearError()
+            requestScan()
+        },
+        onDismissError = { viewModel.clearError() },
+        onOpenDiagnostics = onOpenDiagnostics,
+        topContent = {
+            if (uiState.result != null) {
+                val filterOptions = remember {
+                    SocialAppFilter.entries.map { QuickFilterOption(it, it.label) }
+                }
+                UnifiedFilterBar(
+                    options = filterOptions,
+                    selectedId = uiState.appFilter,
+                    onSelect = { viewModel.setAppFilter(it) },
+                    showReset = uiState.appFilter != SocialAppFilter.ALL,
+                    onReset = { viewModel.resetFilters() },
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                )
+            }
+        },
+        modifier = modifier
+    ) { contentModifier ->
+        val result = uiState.result
+        val filteredSummaries = SocialCategory.entries.map { viewModel.filteredSummaryFor(it) }
+        val totalBytes = filteredSummaries.sumOf { it.totalBytes }
+        val totalCount = filteredSummaries.sumOf { it.itemCount }
+
+        if (uiState.isScanning && result == null) {
+            Box(
+                modifier = contentModifier,
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = "Searching WhatsApp & Telegram folders…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (totalCount == 0 && !uiState.isScanning) {
+            EmptyState(
+                icon = Icons.Rounded.CheckCircle,
+                illustrationRes = R.drawable.img_empty_clean,
+                title = if (uiState.appFilter == SocialAppFilter.ALL) "No Social Junk Found" else "No ${uiState.appFilter.label} Junk Found",
+                message = if (uiState.appFilter == SocialAppFilter.ALL) {
+                    "Your WhatsApp and Telegram media, voice notes, and status caches are already tidy."
+                } else {
+                    "No junk files matched ${uiState.appFilter.label}. Reset filter or scan again."
+                },
+                actionLabel = if (uiState.appFilter != SocialAppFilter.ALL) "Reset Filter" else "Scan Again",
+                onAction = {
+                    if (uiState.appFilter != SocialAppFilter.ALL) viewModel.resetFilters()
+                    else requestScan()
+                },
+                modifier = contentModifier
+            )
+        } else {
+            LazyColumn(
+                modifier = contentModifier.padding(horizontal = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+            ) {
+                // Header summary card
+                item {
+                    SafaiCard(tonal = true) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                IconBadge(
+                                    icon = Icons.Rounded.Chat,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    size = 48.dp
+                                )
+                                Column {
+                                    Text(
+                                        text = Formatters.formatBytes(totalBytes),
+                                        style = MonoMetricStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "$totalCount chat clutter items found",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (uiState.isScanning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(Spacing.xs))
+                        SafetyBadgeChip(
+                            text = "Moves safely to 30-day Recycle Bin",
+                            tint = Success
+                        )
+                    }
+                }
+
+                if (result != null) {
+                    // Category rows
+                    val categories = listOf(
+                        SocialCategory.VOICE_NOTES to Icons.Rounded.Mic,
+                        SocialCategory.SENT_DUPLICATES to Icons.Rounded.Send,
+                        SocialCategory.STATUS_CACHE to Icons.Rounded.Timer,
+                        SocialCategory.STICKERS_GIFS to Icons.Rounded.SentimentSatisfied
+                    )
+
+                    items(categories) { (cat, icon) ->
+                        val summary = viewModel.filteredSummaryFor(cat)
+                        val isExpanded = expandedCategory == cat
+
+                        SocialCategoryCard(
+                            summary = summary,
+                            icon = icon,
+                            isExpanded = isExpanded,
+                            onToggleExpand = {
+                                expandedCategory = if (isExpanded) null else cat
+                            },
+                            onPurge = { categoryToPurge = cat },
+                            onOpenFile = { file ->
+                                val outcome = SafeFileActions.openFile(
+                                    context = context,
+                                    file = file,
+                                    mime = "*/*",
+                                    diagnostics = appContainer.diagnosticsLogger
+                                )
+                                if (!outcome.success && outcome.message != null) {
+                                    onShowSnackbar(outcome.message)
+                                }
+                            },
+                            onDeleteFile = { item ->
+                                viewModel.cleanSingleFileWithIds(item) { ids ->
+                                    val msg = "Moved ${item.file.name} to Recycle Bin"
+                                    if (ids.isNotEmpty()) {
+                                        onShowSnackbarWithAction(msg, "Undo") {
+                                            viewModel.undoTrash(ids) { restored ->
+                                                onShowSnackbar("Restored $restored file(s)")
+                                            }
+                                        }
+                                    } else {
+                                        onShowSnackbar(msg)
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    guardReport?.let { report ->
+        PreScanGuardDialog(
+            report = report,
+            onGrantStorage = {
+                guardReport = null
+                val outcome = SafeFileActions.openSystemIntent(
+                    context = context,
+                    primaryIntent = StorageAccess.allFilesIntent(context),
+                    fallbackIntent = StorageAccess.appDetailsIntent(context),
+                    diagnostics = appContainer.diagnosticsLogger
+                )
+                if (!outcome.success && outcome.message != null) {
+                    onShowSnackbar(outcome.message)
+                }
+            },
+            onContinueAnyway = {
+                guardReport = null
+                viewModel.scan()
+            },
+            onDismiss = { guardReport = null }
+        )
+    }
+
+    // Confirmation dialog before purging category
+    if (categoryToPurge != null) {
+        val cat = categoryToPurge!!
+        val summary = viewModel.filteredSummaryFor(cat)
+        val count = summary.itemCount
+        val bytes = summary.totalBytes
+
+        AlertDialog(
+            onDismissRequest = { categoryToPurge = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            icon = {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Danger)
+            },
+            title = {
+                Text("Clean ${cat.title}?")
+            },
+            text = {
+                Text(
+                    "This will move $count items (${Formatters.formatBytes(bytes)}) to the Recycle Bin. You can restore them anytime within 30 days."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targetCat = cat
+                        categoryToPurge = null
+                        viewModel.cleanCategoryWithIds(targetCat) { freed, ids ->
+                            val msg = "Cleaned ${Formatters.formatBytes(freed)} from ${targetCat.title}"
+                            if (ids.isNotEmpty()) {
+                                onShowSnackbarWithAction(msg, "Undo") {
+                                    viewModel.undoTrash(ids) { restored ->
+                                        onShowSnackbar("Restored $restored file(s)")
+                                    }
+                                }
+                            } else {
+                                onShowSnackbar(msg)
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Clean to Recycle Bin")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { categoryToPurge = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SocialCategoryCard(
+    summary: SocialCategorySummary,
+    icon: ImageVector,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onPurge: () -> Unit,
+    onOpenFile: (File) -> Unit,
+    onDeleteFile: (SocialMediaItem) -> Unit
+) {
+    val catColor = when (summary.category) {
+        SocialCategory.VOICE_NOTES -> CatAudio
+        SocialCategory.SENT_DUPLICATES -> CatImage
+        SocialCategory.STATUS_CACHE -> CatVideo
+        SocialCategory.STICKERS_GIFS -> CatApk
+    }
+
+    SafaiCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleExpand() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = catColor.copy(alpha = 0.15f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(icon, contentDescription = null, tint = catColor, modifier = Modifier.size(20.dp))
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = summary.category.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${summary.itemCount} files · ${Formatters.formatBytes(summary.totalBytes)}",
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (summary.itemCount > 0) {
+                        OutlinedButton(
+                            onClick = onPurge,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 40.dp)
+                                .minimumInteractiveComponentSize()
+                        ) {
+                            Text("Clean", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Danger)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
+
+                    IconButton(onClick = onToggleExpand, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (isExpanded) "Collapse" else "Expand",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = isExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
+                    if (summary.items.isEmpty()) {
+                        Text(
+                            text = "No files in this category.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    } else {
+                        summary.items.take(15).forEachIndexed { idx, item ->
+                            SocialFileItemRow(
+                                item = item,
+                                onOpen = { onOpenFile(item.file) },
+                                onDelete = { onDeleteFile(item) }
+                            )
+                            if (idx < summary.items.take(15).lastIndex) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
+                            }
+                        }
+                        if (summary.items.size > 15) {
+                            Text(
+                                text = "+ ${summary.items.size - 15} more files",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SocialFileItemRow(
+    item: SocialMediaItem,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val dateStr = remember(item.modifiedMs) {
+        SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(item.modifiedMs))
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.file.name,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$dateStr · ${Formatters.formatBytes(item.sizeBytes)} · ${item.app.displayName}",
+                style = MonoMetricStyle.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open", modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Danger, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}

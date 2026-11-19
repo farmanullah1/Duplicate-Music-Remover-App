@@ -38,7 +38,25 @@ class RecommendKeeperUseCase {
 
         return files.map { f ->
             val isKeep = (f.path == keeper.path)
-            MemberUi(f, isKeep, if (isKeep) reason else null)
+            val specificReason = if (isKeep) {
+                reason
+            } else {
+                when {
+                    category == MediaCategory.AUDIO && (keeper.bitrateKbps ?: 0) > (f.bitrateKbps ?: 0) ->
+                        "Lower bitrate (${f.bitrateKbps ?: 128} kbps vs ${keeper.bitrateKbps ?: 320} kbps)"
+                    category == MediaCategory.AUDIO && keeper.extension.lowercase() in setOf("flac", "wav") && f.extension.lowercase() !in setOf("flac", "wav") ->
+                        "Lossy copy (${f.extension.uppercase()} vs lossless ${keeper.extension.uppercase()})"
+                    category == MediaCategory.IMAGE && ((keeper.width ?: 0) * (keeper.height ?: 0)) > ((f.width ?: 0) * (f.height ?: 0)) && (f.width ?: 0) > 0 ->
+                        "Lower resolution (${f.width}×${f.height})"
+                    f.sizeBytes < keeper.sizeBytes ->
+                        "Smaller duplicate copy"
+                    Names.base(f.name).second ->
+                        "Duplicate copy suffix"
+                    else ->
+                        "Duplicate copy"
+                }
+            }
+            MemberUi(f, isKeep, specificReason)
         }
     }
 

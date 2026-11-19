@@ -59,6 +59,26 @@ class SafaiApp : Application() {
         // Monthly cleanup reminder
         val reminderRequest = PeriodicWorkRequestBuilder<CleanupReminderWorker>(1, TimeUnit.DAYS).build()
         workManager.enqueueUniquePeriodicWork("cleanup_reminder", ExistingPeriodicWorkPolicy.KEEP, reminderRequest)
+
+        // Low-storage monitor every 12 hours
+        val alertRequest = PeriodicWorkRequestBuilder<com.example.service.StorageAlertWorker>(12, TimeUnit.HOURS).build()
+        workManager.enqueueUniquePeriodicWork("storage_alert", ExistingPeriodicWorkPolicy.KEEP, alertRequest)
+
+        // Weekly auto-scan when device is charging and idle
+        val autoScanConstraints = androidx.work.Constraints.Builder()
+            .setRequiresCharging(true)
+            .setRequiresDeviceIdle(true)
+            .build()
+        val autoScanRequest = PeriodicWorkRequestBuilder<com.example.service.AutoScanWorker>(7, TimeUnit.DAYS)
+            .setConstraints(autoScanConstraints)
+            .build()
+        workManager.enqueueUniquePeriodicWork("auto_scan", ExistingPeriodicWorkPolicy.KEEP, autoScanRequest)
+
+        // Weekly auto-clean safe junk & expired bin items when charging and idle
+        val autoCleanRequest = PeriodicWorkRequestBuilder<com.example.service.AutoCleanWorker>(7, TimeUnit.DAYS)
+            .setConstraints(autoScanConstraints)
+            .build()
+        workManager.enqueueUniquePeriodicWork("auto_clean", ExistingPeriodicWorkPolicy.KEEP, autoCleanRequest)
     }
 
     companion object {

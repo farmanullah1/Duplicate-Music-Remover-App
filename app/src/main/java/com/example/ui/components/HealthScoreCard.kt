@@ -1,0 +1,317 @@
+package com.example.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.core.Formatters
+import com.example.data.db.ScanSessionEntity
+import com.example.data.repository.HomeStats
+import com.example.domain.usecase.ComputeHealthScoreUseCase
+import com.example.domain.usecase.HealthBreakdown
+import com.example.domain.usecase.HealthFactor
+import com.example.domain.usecase.HealthFactorSeverity
+import com.example.domain.usecase.HealthGrade
+import com.example.ui.nav.Route
+import com.example.ui.theme.CatImage
+import com.example.ui.theme.Danger
+import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.Motion
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.Success
+import com.example.ui.theme.Warning
+
+@Composable
+fun HealthScoreCard(
+    stats: HomeStats?,
+    history: List<ScanSessionEntity>,
+    onNavigateRoute: (Route) -> Unit,
+    onExploreStorage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val breakdown: HealthBreakdown = ComputeHealthScoreUseCase().compute(stats, history)
+    val gradeColor = when (breakdown.grade) {
+        HealthGrade.OPTIMAL -> Success
+        HealthGrade.HEALTHY -> CatImage
+        HealthGrade.NEEDS_CLEAN -> Warning
+        HealthGrade.LOW_SPACE -> Danger
+    }
+
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val animScore by animateFloatAsState(
+        targetValue = breakdown.score / 100f,
+        animationSpec = tween(850, easing = Motion.Emphasized),
+        label = "health_score_arc"
+    )
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    SafaiCard(
+        modifier = modifier
+            .animateContentSize()
+            .testTag("health_score_card")
+    ) {
+        // Header row (clickable to expand/collapse)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded }
+                .padding(vertical = 2.dp)
+                .testTag("health_score_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier.size(60.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                        val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = stroke
+                        )
+                        drawArc(
+                            color = gradeColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * animScore,
+                            useCenter = false,
+                            style = stroke
+                        )
+                    }
+                    Text(
+                        text = "${breakdown.score}",
+                        style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HealthAndSafety,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Storage Health",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = "${Formatters.formatBytes(breakdown.freeBytes)} free · ${breakdown.usedPercent}% used",
+                        style = MonoMetricStyle.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                SafetyBadgeChip(
+                    text = breakdown.grade.label,
+                    icon = Icons.Rounded.HealthAndSafety,
+                    tint = gradeColor
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Hide health breakdown" else "Show health breakdown",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Expandable factors list
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                breakdown.factors.forEach { factor ->
+                    HealthFactorRow(
+                        factor = factor,
+                        onClick = factor.targetRoute?.let { route -> { onNavigateRoute(route) } }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            if (breakdown.topIssueLabel != null && breakdown.topIssueRoute != null) {
+                Button(
+                    onClick = { onNavigateRoute(breakdown.topIssueRoute) },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("health_fix_top_issue_btn")
+                ) {
+                    Text(
+                        text = breakdown.topIssueLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+
+            OutlinedButton(
+                onClick = onExploreStorage,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .then(if (breakdown.topIssueLabel == null) Modifier.fillMaxWidth() else Modifier)
+                    .height(48.dp)
+                    .testTag("health_explore_storage_btn")
+            ) {
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (breakdown.topIssueLabel == null) "Explore Storage" else "Explorer",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthFactorRow(
+    factor: HealthFactor,
+    onClick: (() -> Unit)?
+) {
+    val (tint, icon) = when (factor.severity) {
+        HealthFactorSeverity.GOOD -> Success to Icons.Rounded.CheckCircle
+        HealthFactorSeverity.INFO -> MaterialTheme.colorScheme.primary to Icons.Rounded.Info
+        HealthFactorSeverity.WARN -> Warning to Icons.Rounded.WarningAmber
+        HealthFactorSeverity.CRITICAL -> Danger to Icons.Rounded.WarningAmber
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = factor.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = factor.detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (factor.penaltyPoints > 0) {
+                Text(
+                    text = "-${factor.penaltyPoints} pts",
+                    style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    color = tint
+                )
+            } else {
+                Text(
+                    text = "OK",
+                    style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    color = Success
+                )
+            }
+        }
+    }
+}

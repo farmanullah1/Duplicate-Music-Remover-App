@@ -49,34 +49,36 @@ class TrashUseCase(
 
         for ((groupId, filesToRemove) in requests) {
             try {
-                val groupEntity = duplicateDao.getGroup(groupId)
-                val allMembers = duplicateDao.getMembers(groupId)
+                if (groupId > 0L) {
+                    val groupEntity = duplicateDao.getGroup(groupId)
+                    val allMembers = duplicateDao.getMembers(groupId)
 
-                // Group-safety: ensure we never remove all members of a group
-                val remainingMembers = allMembers.filter { m -> filesToRemove.none { it.path == m.path } }
-                if (remainingMembers.isEmpty()) {
-                    failed.add("Group #$groupId: At least one file must be kept")
-                    done += filesToRemove.size
-                    progress.value = done to total
-                    continue
-                }
-
-                // For EXACT_CONTENT: verify that at least one keeper still exists on disk with matching size
-                if (groupEntity?.matchType == MatchType.EXACT_CONTENT.name) {
-                    val expectedSize = filesToRemove.firstOrNull()?.sizeBytes ?: 0L
-                    val keeperExists = remainingMembers.any { member ->
-                        if (member.path.startsWith("content://")) {
-                            true
-                        } else {
-                            val f = File(member.path)
-                            f.exists() && (expectedSize == 0L || f.length() == expectedSize)
-                        }
-                    }
-                    if (!keeperExists) {
-                        failed.add("Group #$groupId: Keeper file is missing or modified on disk")
+                    // Group-safety: ensure we never remove all members of a group
+                    val remainingMembers = allMembers.filter { m -> filesToRemove.none { it.path == m.path } }
+                    if (remainingMembers.isEmpty()) {
+                        failed.add("Group #$groupId: At least one file must be kept")
                         done += filesToRemove.size
                         progress.value = done to total
                         continue
+                    }
+
+                    // For EXACT_CONTENT: verify that at least one keeper still exists on disk with matching size
+                    if (groupEntity?.matchType == MatchType.EXACT_CONTENT.name) {
+                        val expectedSize = filesToRemove.firstOrNull()?.sizeBytes ?: 0L
+                        val keeperExists = remainingMembers.any { member ->
+                            if (member.path.startsWith("content://")) {
+                                true
+                            } else {
+                                val f = File(member.path)
+                                f.exists() && (expectedSize == 0L || f.length() == expectedSize)
+                            }
+                        }
+                        if (!keeperExists) {
+                            failed.add("Group #$groupId: Keeper file is missing or modified on disk")
+                            done += filesToRemove.size
+                            progress.value = done to total
+                            continue
+                        }
                     }
                 }
 
@@ -123,9 +125,11 @@ class TrashUseCase(
                 }
 
                 // If fewer than 2 members remain, mark the duplicate group resolved
-                val remainingAfter = duplicateDao.getMembers(groupId)
-                if (remainingAfter.size < 2) {
-                    duplicateDao.resolve(groupId)
+                if (groupId > 0L) {
+                    val remainingAfter = duplicateDao.getMembers(groupId)
+                    if (remainingAfter.size < 2) {
+                        duplicateDao.resolve(groupId)
+                    }
                 }
             } catch (e: Exception) {
                 failed.add("Group #$groupId: ${e.localizedMessage ?: "Error processing group"}")

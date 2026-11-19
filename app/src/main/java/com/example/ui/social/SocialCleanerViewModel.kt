@@ -1,0 +1,227 @@
+package com.example.ui.social
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
+import com.example.data.repository.StatsRepository
+import com.example.data.social.SocialApp
+import com.example.data.social.SocialCategory
+import com.example.data.social.SocialCategorySummary
+import com.example.data.social.SocialMediaItem
+import com.example.data.social.SocialMediaScanner
+import com.example.data.social.SocialScanResult
+import com.example.data.trash.RecycleBinManager
+import com.example.data.trash.TrashOutcome
+import com.example.domain.model.MediaCategory
+import com.example.domain.model.MediaFile
+import com.example.domain.usecase.TrashUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class SocialAppFilter(val label: String, val app: SocialApp?) {
+    ALL("All Apps", null),
+    WHATSAPP("WhatsApp", SocialApp.WHATSAPP),
+    TELEGRAM("Telegram", SocialApp.TELEGRAM)
+}
+
+data class SocialCleanerUiState(
+    val isScanning: Boolean = false,
+    val result: SocialScanResult? = null,
+    val appFilter: SocialAppFilter = SocialAppFilter.ALL,
+    val selectedCategory: SocialCategory? = null,
+    val isPurging: Boolean = false,
+    val statusMessage: String? = null
+)
+
+class SocialCleanerViewModel(
+    private val scanner: SocialMediaScanner,
+    private val recycleBinManager: RecycleBinManager,
+    private val statsRepository: StatsRepository? = null,
+    private val trashUseCase: TrashUseCase? = null,
+    private val diagnostics: DiagnosticsLogger? = null
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(SocialCleanerUiState())
+    val uiState: StateFlow<SocialCleanerUiState> = _uiState.asStateFlow()
+
+    private val _errorState = MutableStateFlow<UiError?>(null)
+    val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    fun clearError() {
+        _errorState.value = null
+    }
+
+    fun scan() {
+        viewModelScope.launch {
+            _errorState.value = null
+            _uiState.update { it.copy(isScanning = true, statusMessage = "Scanning WhatsApp & Telegram media...") }
+            try {
+                val scanResult = scanner.scan()
+                _uiState.update {
+                    it.copy(
+                        isScanning = false,
+                        result = scanResult,
+                        statusMessage = null
+                    )
+                }
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Social media scan failed", e)
+                    ?: UiError(DiagnosticsSubsystem.SCAN, "Social Scan Error", e.localizedMessage ?: "Unknown error")
+                _uiState.update {
+                    it.copy(
+                        isScanning = false,
+                        statusMessage = "Scan completed with warning: ${e.localizedMessage ?: "Unknown error"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun setAppFilter(filter: SocialAppFilter) {
+        _uiState.update { it.copy(appFilter = filter) }
+    }
+
+    fun resetFilters() {
+        _uiState.update { it.copy(appFilter = SocialAppFilter.ALL, selectedCategory = null) }
+    }
+
+    fun selectCategory(cat: SocialCategory?) {
+        _uiState.update { it.copy(selectedCategory = cat) }
+    }
+
+    fun filteredSummaryFor(cat: SocialCategory): SocialCategorySummary {
+        val summary = _uiState.value.result?.categories?.get(cat)
+            ?: return SocialCategorySummary(cat, 0L, 0, emptyList())
+        val targetApp = _uiState.value.appFilter.app ?: return summary
+        val items = summary.items.filter { it.app == targetApp }
+        return SocialCategorySummary(
+            category = cat,
+            totalBytes = items.sumOf { it.sizeBytes },
+            itemCount = items.size,
+            items = items
+        )
+    }
+
+    fun cleanCategory(cat: SocialCategory, onDone: (Long) -> Unit) {
+        cleanCategoryWithIds(cat) { freed, _ -> onDone(freed) }
+    }
+
+    fun cleanCategoryWithIds(cat: SocialCategory, onDone: (Long, List<Long>) -> Unit) {
+        val summary = filteredSummaryFor(cat)
+        if (summary.items.isEmpty()) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPurging = true) }
+            try {
+                var totalFreed = 0L
+                val trashedIds = mutableListOf<Long>()
+
+                for (item in summary.items) {
+                    if (!item.file.exists()) continue
+                    val bytes = item.sizeBytes
+                    val mediaCategory = when (cat) {
+                        SocialCategory.VOICE_NOTES -> MediaCategory.AUDIO
+                        SocialCategory.SENT_DUPLICATES -> MediaCategory.IMAGE
+                        SocialCategory.STATUS_CACHE -> MediaCategory.VIDEO
+                        SocialCategory.STICKERS_GIFS -> MediaCategory.OTHER
+                    }
+
+                    val mediaFile = MediaFile(
+                        path = item.file.absolutePath,
+                        name = item.file.name,
+                        sizeBytes = bytes,
+                        modifiedMs = item.modifiedMs,
+                        category = mediaCategory,
+                        mime = null,
+                        extension = item.file.extension
+                    )
+
+                    val outcome = recycleBinManager.moveToTrash(mediaFile)
+                    if (outcome is TrashOutcome.Ok) {
+                        totalFreed += bytes
+                        trashedIds.add(outcome.entity.id)
+                    }
+                }
+
+                statsRepository?.refresh()
+                val updatedResult = scanner.scan()
+                _uiState.update {
+                    it.copy(
+                        isPurging = false,
+                        result = updatedResult,
+                        selectedCategory = null
+                    )
+                }
+                onDone(totalFreed, trashedIds)
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed purging social files", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed")
+                _uiState.update { it.copy(isPurging = false) }
+                onDone(0L, emptyList())
+            }
+        }
+    }
+
+    fun cleanSingleFile(item: SocialMediaItem, onDone: () -> Unit) {
+        cleanSingleFileWithIds(item) { onDone() }
+    }
+
+    fun cleanSingleFileWithIds(item: SocialMediaItem, onDone: (List<Long>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                if (item.file.exists()) {
+                    val mediaCategory = when (item.category) {
+                        SocialCategory.VOICE_NOTES -> MediaCategory.AUDIO
+                        SocialCategory.SENT_DUPLICATES -> MediaCategory.IMAGE
+                        SocialCategory.STATUS_CACHE -> MediaCategory.VIDEO
+                        SocialCategory.STICKERS_GIFS -> MediaCategory.OTHER
+                    }
+                    val mediaFile = MediaFile(
+                        path = item.file.absolutePath,
+                        name = item.file.name,
+                        sizeBytes = item.sizeBytes,
+                        modifiedMs = item.modifiedMs,
+                        category = mediaCategory,
+                        mime = null,
+                        extension = item.file.extension
+                    )
+                    val outcome = recycleBinManager.moveToTrash(mediaFile)
+                    val ids = if (outcome is TrashOutcome.Ok) listOf(outcome.entity.id) else emptyList()
+                    statsRepository?.refresh()
+                    val updatedResult = scanner.scan()
+                    _uiState.update { it.copy(result = updatedResult) }
+                    onDone(ids)
+                }
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not clean ${item.file.name}", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed")
+            }
+        }
+    }
+
+    fun undoTrash(ids: List<Long>, onDone: (Int) -> Unit) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val restored = if (trashUseCase != null) {
+                    trashUseCase.restore(ids).restored
+                } else {
+                    recycleBinManager.restore(ids).restored
+                }
+                statsRepository?.refresh()
+                val updatedResult = scanner.scan()
+                _uiState.update { it.copy(result = updatedResult) }
+                onDone(restored)
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not restore social files", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", e.localizedMessage ?: "Failed")
+                onDone(0)
+            }
+        }
+    }
+}

@@ -50,13 +50,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompareScreen(
     groupId: Long,
     onNavigateBack: () -> Unit,
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDiagnostics: () -> Unit = {},
     viewModel: CompareViewModel = run {
         val c = LocalAppContainer.current
         viewModel(key = "compare_$groupId", factory = viewModelFactory {
@@ -64,13 +64,16 @@ fun CompareScreen(
                 context = c.context,
                 fileRepository = c.fileRepository,
                 trashUseCase = c.trashUseCase,
-                targetGroupId = groupId
+                targetGroupId = groupId,
+                diagnostics = c.diagnosticsLogger
             )
         })
     }
 ) {
     val context = LocalContext.current
+    val appContainer = LocalAppContainer.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val group = uiState.currentGroup
 
     val coordinator = viewModel.playerCoordinator
@@ -78,6 +81,7 @@ fun CompareScreen(
 
     var fileForTagEdit by remember { mutableStateOf<MediaFile?>(null) }
     var showConfirmCleanDialog by remember { mutableStateOf(false) }
+    var showBatchAudioMetadataDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -87,47 +91,40 @@ fun CompareScreen(
 
     BackHandler(onBack = onNavigateBack)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    val count = uiState.groups.size
-                    val current = if (count > 0) uiState.currentIndex + 1 else 0
-                    Text(
-                        text = "Group $current of $count",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (uiState.groups.size > 1) {
-                        IconButton(
-                            onClick = { viewModel.selectGroupIndex(uiState.currentIndex - 1) },
-                            enabled = uiState.currentIndex > 0
-                        ) {
-                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous")
-                        }
-                        IconButton(
-                            onClick = { viewModel.selectGroupIndex(uiState.currentIndex + 1) },
-                            enabled = uiState.currentIndex < uiState.groups.size - 1
-                        ) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next")
-                        }
-                    }
+    val count = uiState.groups.size
+    val current = if (count > 0) uiState.currentIndex + 1 else 0
+
+    SafaiScreenScaffold(
+        title = "Compare Copies",
+        subtitle = if (count > 0) "Group $current of $count" else null,
+        onNavigateBack = onNavigateBack,
+        actions = {
+            if (uiState.groups.size > 1) {
+                IconButton(
+                    onClick = { viewModel.selectGroupIndex(uiState.currentIndex - 1) },
+                    enabled = uiState.currentIndex > 0,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous group")
                 }
-            )
-        }
-    ) { innerPadding ->
+                IconButton(
+                    onClick = { viewModel.selectGroupIndex(uiState.currentIndex + 1) },
+                    enabled = uiState.currentIndex < uiState.groups.size - 1,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next group")
+                }
+            }
+        },
+        error = errorState,
+        onRetryError = { viewModel.clearError() },
+        onDismissError = { viewModel.clearError() },
+        onOpenDiagnostics = onOpenDiagnostics,
+        modifier = modifier
+    ) { contentModifier ->
         if (group == null) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = contentModifier,
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -138,9 +135,7 @@ fun CompareScreen(
             }
         } else {
             Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
+                modifier = contentModifier
                     .padding(horizontal = Spacing.md)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -159,8 +154,8 @@ fun CompareScreen(
                             CategoryBadge(group.category)
                             Column {
                                 Text(
-                                    text = "Match Type: " + when (group.matchType) {
-                                        MatchType.EXACT_CONTENT -> "Identical content (SHA-256)"
+                                    text = when (group.matchType) {
+                                        MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
                                         MatchType.SIMILAR_IMAGE -> "Similar photo ${(group.score * 100).toInt()}%"
                                         MatchType.SAME_AUDIO_TAGS -> "Same song tags"
                                         MatchType.NAME_VARIATION -> "Name variation"
@@ -170,8 +165,8 @@ fun CompareScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${group.files.size} duplicate copies · ${Formatters.formatBytes(group.reclaimableBytes)} can be freed",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "${group.files.size} copies · ${Formatters.formatBytes(group.reclaimableBytes)} can be freed",
+                                    style = MonoMetricStyle.copy(fontSize = 12.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -194,27 +189,61 @@ fun CompareScreen(
                             files = group.files.map { it.file },
                             playerState = playerState,
                             onSelectIndex = { coordinator.select(it, keepPosition = true) },
+                            onSwitchTrack = { coordinator.switchTrack(it) },
                             onTogglePlay = { coordinator.toggle() },
                             onSeek = { coordinator.seek(it) },
+                            onSetLoopWindow = { sec -> coordinator.setLoopWindowFromCurrent(sec) },
+                            onClearLoop = { coordinator.clearLoop() },
                             onEditTags = { fileForTagEdit = it }
                         )
                     }
                     MediaCategory.IMAGE -> {
-                        ImageComparePreview(
-                            files = group.files.map { it.file },
-                            onOpenFile = { file -> openExternalFile(context, file) }
-                        )
+                        if (group.files.size >= 2) {
+                            ImageCurtainComparison(
+                                fileA = group.files[0].file,
+                                fileB = group.files[1].file,
+                                onOpenFile = { file ->
+                                    val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                                    if (!res.success && res.message != null) onShowSnackbar(res.message)
+                                }
+                            )
+                        } else {
+                            ImageComparePreview(
+                                files = group.files.map { it.file },
+                                onOpenFile = { file ->
+                                    val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                                    if (!res.success && res.message != null) onShowSnackbar(res.message)
+                                }
+                            )
+                        }
                     }
                     MediaCategory.VIDEO -> {
-                        VideoComparePreview(
-                            files = group.files.map { it.file },
-                            onOpenFile = { file -> openExternalFile(context, file) }
-                        )
+                        if (group.files.size >= 2) {
+                            VideoComparePlayer(
+                                fileA = group.files[0].file,
+                                fileB = group.files[1].file,
+                                onOpenFile = { file ->
+                                    val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                                    if (!res.success && res.message != null) onShowSnackbar(res.message)
+                                }
+                            )
+                        } else {
+                            VideoComparePreview(
+                                files = group.files.map { it.file },
+                                onOpenFile = { file ->
+                                    val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                                    if (!res.success && res.message != null) onShowSnackbar(res.message)
+                                }
+                            )
+                        }
                     }
                     MediaCategory.DOCUMENT, MediaCategory.ARCHIVE, MediaCategory.APK, MediaCategory.OTHER -> {
                         DocComparePreview(
                             files = group.files.map { it.file },
-                            onOpenFile = { file -> openExternalFile(context, file) }
+                            onOpenFile = { file ->
+                                val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                                if (!res.success && res.message != null) onShowSnackbar(res.message)
+                            }
                         )
                     }
                 }
@@ -237,6 +266,8 @@ fun CompareScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
+                    Spacer(Modifier.height(Spacing.xs))
+                    SafetyBadgeChip(text = "Moves safely to 30-day Recycle Bin")
                     Spacer(Modifier.height(Spacing.sm))
 
                     group.files.forEach { member ->
@@ -266,7 +297,29 @@ fun CompareScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(Spacing.md))
+                    if (group.category == MediaCategory.AUDIO) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            AssistChip(
+                                onClick = { showBatchAudioMetadataDialog = true },
+                                label = { Text("Batch ID3 Tags (All Copies)") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.EditNote,
+                                        contentDescription = null,
+                                        tint = CatAudio,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(Spacing.sm))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -304,9 +357,10 @@ fun CompareScreen(
         val filesToRemove = group.files.filter { m ->
             !(overrides[m.file.path] ?: m.recommendedKeep)
         }
-        val bytesToFree = filesToRemove.sumOf { it.file.size }
+        val bytesToFree = filesToRemove.sumOf { it.file.sizeBytes }
         AlertDialog(
             onDismissRequest = { showConfirmCleanDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Move to Recycle Bin?") },
             text = {
                 Text(
@@ -322,14 +376,17 @@ fun CompareScreen(
                         coordinator.pause()
                         viewModel.cleanGroup { batch ->
                             if (batch.succeeded.isNotEmpty()) {
-                                onShowSnackbar("Moved " + batch.succeeded.size + " file(s) to Recycle Bin")
+                                onShowSnackbar("Moved ${batch.succeeded.size} file(s) to Recycle Bin")
+                                onNavigateBack()
                             } else {
-                                onShowSnackbar("Could not remove files")
+                                onShowSnackbar(batch.failed.firstOrNull() ?: "Could not remove files")
                             }
-                            onNavigateBack()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
                     Text("Clean Files")
                 }
@@ -355,20 +412,20 @@ fun CompareScreen(
             onDismiss = { fileForTagEdit = null }
         )
     }
-}
 
-private fun openExternalFile(context: Context, file: MediaFile) {
-    try {
-        val f = File(file.path)
-        val uri = if (file.uri != null) Uri.parse(file.uri)
-        else FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, file.mime ?: "*/*")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(intent)
-    } catch (e: Exception) {
+    // Batch ID3 Metadata Editor Dialog
+    if (showBatchAudioMetadataDialog && group != null) {
+        val audioFiles = group.files.map { it.file }
+        BatchAudioMetadataEditorDialog(
+            selectedFiles = audioFiles,
+            onSaveBatch = { updates ->
+                viewModel.updateBatchFullAudioMetadata(updates) {
+                    onShowSnackbar("Updated ID3 metadata (Title, Artist, Album, Year) for ${updates.size} entries")
+                }
+                showBatchAudioMetadataDialog = false
+            },
+            onDismiss = { showBatchAudioMetadataDialog = false }
+        )
     }
 }
 
@@ -377,11 +434,16 @@ private fun AudioComparePreview(
     files: List<MediaFile>,
     playerState: PlayerCoordinator.UiState,
     onSelectIndex: (Int) -> Unit,
+    onSwitchTrack: (Int) -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: (Long) -> Unit,
+    onSetLoopWindow: (Int) -> Unit,
+    onClearLoop: () -> Unit,
     onEditTags: (MediaFile) -> Unit
 ) {
     val activeFile = files.getOrNull(playerState.activeIndex) ?: files.firstOrNull()
+    val fileA = files.getOrNull(0)
+    val fileB = files.getOrNull(1)
 
     SafaiCard {
         Row(
@@ -389,7 +451,10 @@ private fun AudioComparePreview(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Synchronized Audio A/B Playback", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text("Dual AB-Loop Audio Comparison", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            }
             if (activeFile != null) {
                 TextButton(
                     onClick = { onEditTags(activeFile) },
@@ -403,7 +468,7 @@ private fun AudioComparePreview(
         }
         Spacer(Modifier.height(Spacing.xs))
 
-        // A / B Selector Tabs
+        // Instant A / B Switch Buttons with Live Indicator
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -411,28 +476,36 @@ private fun AudioComparePreview(
             files.forEachIndexed { index, file ->
                 val isSelected = playerState.activeIndex == index
                 val label = ('A' + index).toString()
+                val trackColor = if (index == 0) MaterialTheme.colorScheme.primary else CatAudio
                 Surface(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectIndex(index) },
+                        .clickable { onSwitchTrack(index) },
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                    color = if (isSelected) trackColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.5.dp, if (isSelected) trackColor else MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(
                         modifier = Modifier.padding(Spacing.sm),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(if (isSelected) trackColor else MaterialTheme.colorScheme.outline, CircleShape)
+                            )
+                            Text(
+                                text = "Track $label (${file.extension.uppercase()})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) trackColor else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         Text(
-                            text = "Track $label (${file.extension.uppercase()})",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${file.bitrateKbps ?: 0} kbps",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "${file.bitrateKbps ?: 0} kbps · ${Formatters.formatBytes(file.sizeBytes)}",
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -440,21 +513,121 @@ private fun AudioComparePreview(
             }
         }
 
-        Spacer(Modifier.height(Spacing.sm))
+        Spacer(Modifier.height(Spacing.xs))
 
-        // Active Track Waveform
-        if (activeFile != null) {
-            val otherFile = files.find { it.path != activeFile.path }
-            AudioWaveformVisualizer(
-                file = activeFile,
-                isPlaying = playerState.isPlaying,
-                progressMs = playerState.positionMs,
-                durationMs = playerState.durationMs.coerceAtLeast(activeFile.durationMs ?: 1000L),
-                onSeek = onSeek,
-                comparisonBaseFile = otherFile,
-                height = 36.dp,
-                barCount = 36
+        var audioDisplayMode by remember { mutableIntStateOf(0) } // 0: Waveform, 1: Spectrogram
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            FilterChip(
+                selected = audioDisplayMode == 0,
+                onClick = { audioDisplayMode = 0 },
+                label = { Text("Waveform Timeline", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                colors = safaiFilterChipColors(),
+                border = safaiFilterChipBorder(audioDisplayMode == 0),
+                shape = RoundedCornerShape(8.dp)
             )
+            FilterChip(
+                selected = audioDisplayMode == 1,
+                onClick = { audioDisplayMode = 1 },
+                label = { Text("Spectrogram & Frequency Cutoff", fontSize = 11.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Equalizer, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                colors = safaiFilterChipColors(),
+                border = safaiFilterChipBorder(audioDisplayMode == 1),
+                shape = RoundedCornerShape(8.dp)
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.xs))
+
+        if (audioDisplayMode == 0) {
+            // Dual Synchronized Waveform Display (Stacked A & B with Unified Playhead)
+            if (fileA != null && fileB != null) {
+                DualSynchronizedWaveformScrubber(
+                    fileA = fileA,
+                    fileB = fileB,
+                    activeTrackIndex = playerState.activeIndex,
+                    progressMs = playerState.positionMs,
+                    durationMs = playerState.durationMs.coerceAtLeast(fileA.durationMs ?: 1000L),
+                    isPlaying = playerState.isPlaying,
+                    loopEnabled = playerState.loopEnabled,
+                    loopStartMs = playerState.loopStartMs,
+                    loopEndMs = playerState.loopEndMs,
+                    onSeek = onSeek,
+                    onSelectTrack = onSwitchTrack
+                )
+            } else if (activeFile != null) {
+                AudioWaveformVisualizer(
+                    file = activeFile,
+                    isPlaying = playerState.isPlaying,
+                    progressMs = playerState.positionMs,
+                    durationMs = playerState.durationMs.coerceAtLeast(activeFile.durationMs ?: 1000L),
+                    onSeek = onSeek,
+                    height = 42.dp,
+                    barCount = 38
+                )
+            }
+        } else {
+            AudioSpectrogramVisualizer(
+                fileA = fileA ?: activeFile!!,
+                fileB = fileB,
+                activeTrackIndex = playerState.activeIndex,
+                isPlaying = playerState.isPlaying,
+                progressMs = playerState.positionMs
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.xs))
+
+        // AB Loop Controls
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "AB Loop:",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FilterChip(
+                    selected = !playerState.loopEnabled,
+                    onClick = onClearLoop,
+                    label = { Text("Off", fontSize = 11.sp) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(!playerState.loopEnabled),
+                    shape = RoundedCornerShape(8.dp)
+                )
+                FilterChip(
+                    selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L),
+                    onClick = { onSetLoopWindow(5) },
+                    label = { Text("5s Loop", fontSize = 11.sp) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L)),
+                    shape = RoundedCornerShape(8.dp)
+                )
+                FilterChip(
+                    selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L),
+                    onClick = { onSetLoopWindow(10) },
+                    label = { Text("10s Loop", fontSize = 11.sp) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L)),
+                    shape = RoundedCornerShape(8.dp)
+                )
+            }
+            if (playerState.loopEnabled) {
+                Text(
+                    text = "${(playerState.loopStartMs / 1000)}s - ${(playerState.loopEndMs / 1000)}s",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Gold400
+                )
+            }
         }
 
         Spacer(Modifier.height(Spacing.xs))
@@ -468,20 +641,20 @@ private fun AudioComparePreview(
             IconButton(
                 onClick = onTogglePlay,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
             ) {
                 Icon(
                     imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                    tint = Color.Black
+                    tint = MaterialTheme.colorScheme.onPrimary
                 )
             }
 
             Column(modifier = Modifier.weight(1f)) {
                 Slider(
-                    value = if (playerState.durationMs > 0) playerState.positionMs.toFloat() / playerState.durationMs else 0f,
+                    value = if (playerState.durationMs > 0) (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f) else 0f,
                     onValueChange = { frac ->
                         onSeek((frac * playerState.durationMs).toLong())
                     },
@@ -491,8 +664,8 @@ private fun AudioComparePreview(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(Formatters.formatDuration(playerState.positionMs), style = MaterialTheme.typography.labelSmall)
-                    Text(Formatters.formatDuration(playerState.durationMs), style = MaterialTheme.typography.labelSmall)
+                    Text(Formatters.formatDuration(playerState.positionMs), style = MonoMetricStyle.copy(fontSize = 11.sp))
+                    Text(Formatters.formatDuration(playerState.durationMs), style = MonoMetricStyle.copy(fontSize = 11.sp))
                 }
             }
         }
@@ -671,13 +844,14 @@ private fun ComparisonMatrixCard(
         // Attribute rows
         MatrixRow("Name", files.map { it.name })
         MatrixRow("Folder", files.map { it.folder }, onCopy = onCopyPath)
-        MatrixRow("Size", files.map { Formatters.formatBytes(it.sizeBytes) }, bestIndex = files.indices.maxByOrNull { files[it].sizeBytes })
+        MatrixRow("Size", files.map { Formatters.formatBytes(it.sizeBytes) }, bestIndex = files.indices.maxByOrNull { files[it].sizeBytes }, monospaced = true)
         MatrixRow("Modified", files.map { Formatters.formatDate(it.modifiedMs) })
 
         if (group.category == MediaCategory.AUDIO) {
-            MatrixRow("Bitrate", files.map { "${it.bitrateKbps ?: 0} kbps" }, bestIndex = files.indices.maxByOrNull { files[it].bitrateKbps ?: 0 })
-            MatrixRow("Duration", files.map { Formatters.formatDuration(it.durationMs ?: 0L) })
-            MatrixRow("Sample Rate", files.map { it.sampleRateHz?.let { "$it Hz" } ?: "—" })
+            MatrixRow("Bitrate", files.map { "${it.bitrateKbps ?: 0} kbps" }, bestIndex = files.indices.maxByOrNull { files[it].bitrateKbps ?: 0 }, monospaced = true)
+            MatrixRow("HF Cut-off", files.map { calculateSpectralProfile(it).cutoffLabel.substringBefore(" (") }, bestIndex = files.indices.maxByOrNull { calculateSpectralProfile(files[it]).cutoffKhz })
+            MatrixRow("Duration", files.map { Formatters.formatDuration(it.durationMs ?: 0L) }, monospaced = true)
+            MatrixRow("Sample Rate", files.map { it.sampleRateHz?.let { "$it Hz" } ?: "—" }, monospaced = true)
             MatrixRow("Title", files.map { it.title ?: "—" })
             MatrixRow("Artist", files.map { it.artist ?: "—" })
             MatrixRow("Album", files.map { it.album ?: "—" })
@@ -685,19 +859,19 @@ private fun ComparisonMatrixCard(
         }
 
         if (group.category == MediaCategory.IMAGE) {
-            MatrixRow("Resolution", files.map { if ((it.width ?: 0) > 0) "${it.width}×${it.height}" else "—" })
+            MatrixRow("Resolution", files.map { if ((it.width ?: 0) > 0) "${it.width}×${it.height}" else "—" }, monospaced = true)
             MatrixRow("Megapixels", files.map {
                 val mp = ((it.width ?: 0) * (it.height ?: 0)) / 1_000_000f
                 if (mp > 0) String.format("%.1f MP", mp) else "—"
-            }, bestIndex = files.indices.maxByOrNull { (files[it].width ?: 0) * (files[it].height ?: 0) })
+            }, bestIndex = files.indices.maxByOrNull { (files[it].width ?: 0) * (files[it].height ?: 0) }, monospaced = true)
         }
 
         if (group.category == MediaCategory.VIDEO) {
-            MatrixRow("Resolution", files.map { if ((it.width ?: 0) > 0) "${it.width}×${it.height}" else "—" })
-            MatrixRow("Duration", files.map { Formatters.formatDuration(it.durationMs ?: 0L) })
+            MatrixRow("Resolution", files.map { if ((it.width ?: 0) > 0) "${it.width}×${it.height}" else "—" }, monospaced = true)
+            MatrixRow("Duration", files.map { Formatters.formatDuration(it.durationMs ?: 0L) }, monospaced = true)
         }
 
-        MatrixRow("SHA-256", files.map { it.fullHash?.take(10)?.plus("…") ?: "—" })
+        MatrixRow("File Fingerprint", files.map { it.fullHash?.take(10)?.plus("…") ?: "—" }, monospaced = true)
     }
 }
 
@@ -706,7 +880,8 @@ private fun MatrixRow(
     label: String,
     values: List<String>,
     bestIndex: Int? = null,
-    onCopy: ((String) -> Unit)? = null
+    onCopy: ((String) -> Unit)? = null,
+    monospaced: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -719,7 +894,7 @@ private fun MatrixRow(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(90.dp)
+            modifier = Modifier.width(96.dp)
         )
 
         Row(
@@ -739,7 +914,7 @@ private fun MatrixRow(
                 ) {
                     Text(
                         text = value,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = if (monospaced) MonoMetricStyle.copy(fontSize = 11.sp) else MaterialTheme.typography.labelSmall,
                         fontWeight = if (isBest) FontWeight.Bold else FontWeight.Normal,
                         color = if (isBest) Success else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,

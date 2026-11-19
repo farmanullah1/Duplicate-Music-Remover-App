@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.first
 data class SmartPlan(
     val exactDuplicateFiles: List<MediaFile>,
     val junk: List<JunkCategoryResult>,
-    val totalBytes: Long
+    val totalBytes: Long,
+    val groupMappings: Map<Long, List<MediaFile>> = emptyMap()
 )
 
 class SmartCleanUseCase(
@@ -28,11 +29,17 @@ class SmartCleanUseCase(
         val allScanned = scannedFileDao.all().associateBy { it.path }
 
         val exactRemovals = mutableListOf<MediaFile>()
+        val groupMappings = mutableMapOf<Long, MutableList<MediaFile>>()
+
         for (g in groups) {
             val groupMembers = members[g.id] ?: continue
             for (m in groupMembers) {
                 if (!m.recommendedKeep) {
-                    allScanned[m.path]?.let { exactRemovals.add(it.toMediaFile()) }
+                    allScanned[m.path]?.let { entity ->
+                        val media = entity.toMediaFile()
+                        exactRemovals.add(media)
+                        groupMappings.getOrPut(g.id) { mutableListOf() }.add(media)
+                    }
                 }
             }
         }
@@ -41,12 +48,36 @@ class SmartCleanUseCase(
         val safeJunk = allJunk.filter { it.preselected }
 
         val totalBytes = exactRemovals.sumOf { it.sizeBytes } + safeJunk.sumOf { it.totalBytes }
-        return SmartPlan(exactRemovals, safeJunk, totalBytes)
+        return SmartPlan(
+            exactDuplicateFiles = exactRemovals,
+            junk = safeJunk,
+            totalBytes = totalBytes,
+            groupMappings = groupMappings
+        )
     }
 
     suspend fun execute(plan: SmartPlan, selectedPaths: Set<String>): BatchResult {
-        val dupFilesToTrash = plan.exactDuplicateFiles.filter { it.path in selectedPaths }
-        val dupResult = trashUseCase.trashFromGroups(mapOf(0L to dupFilesToTrash))
+        val requests = mutableMapOf<Long, List<MediaFile>>()
+        val directFiles = mutableListOf<MediaFile>()
+
+        if (plan.groupMappings.isNotEmpty()) {
+            for ((groupId, files) in plan.groupMappings) {
+                val selected = files.filter { it.path in selectedPaths }
+                if (selected.isNotEmpty()) {
+                    requests[groupId] = selected
+                }
+            }
+        } else {
+            directFiles.addAll(plan.exactDuplicateFiles.filter { it.path in selectedPaths })
+        }
+
+        val dupResult = if (requests.isNotEmpty()) {
+            trashUseCase.trashFromGroups(requests)
+        } else if (directFiles.isNotEmpty()) {
+            trashUseCase.deletePermanently(directFiles)
+        } else {
+            BatchResult(emptyList(), emptyList(), 0L)
+        }
 
         var junkFreed = 0L
         for (junkCat in plan.junk) {

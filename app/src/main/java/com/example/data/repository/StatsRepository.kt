@@ -116,4 +116,6 @@ class StatsRepository(
             totalFreedBytes = totalFreed
         )
     }
+
+    fun scanHistory(): Flow<List<ScanSessionEntity>> = scanSessionDao.history()
 }

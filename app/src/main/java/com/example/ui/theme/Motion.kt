@@ -16,16 +16,71 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+
 object Motion {
     const val Short = 150
     const val Medium = 300
     const val Long = 500
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     fun <T> spring() = spring<T>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+    fun <T> springBouncy() = spring<T>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+    fun <T> springSnappy() = spring<T>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
 }
 
 val LocalReduceMotion = staticCompositionLocalOf { false }
 val LocalSpacing = staticCompositionLocalOf { Spacing }
+
+class SafaiHaptics(
+    private val enabled: Boolean,
+    private val composeHaptics: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    private val view: android.view.View
+) {
+    fun tap() {
+        if (!enabled) return
+        composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    fun snap() {
+        if (!enabled) return
+        if (!view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)) {
+            composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    fun confirm() {
+        if (!enabled) return
+        val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        } else {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        if (!ok) composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    fun warning() {
+        if (!enabled) return
+        val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+        } else {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
+        if (!ok) composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+}
+
+@Composable
+fun rememberSafaiHaptics(): SafaiHaptics {
+    val enabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    return remember(enabled, haptic, view) {
+        SafaiHaptics(enabled = enabled, composeHaptics = haptic, view = view)
+    }
+}
 
 @Composable
 fun rememberAnimatorScaleZero(): Boolean {

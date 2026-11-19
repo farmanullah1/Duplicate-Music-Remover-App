@@ -86,6 +86,7 @@ dependencies {
   implementation(libs.androidx.work.runtime.ktx)
 
   implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.media3.common)
 
   implementation(libs.coil.compose)
@@ -96,6 +97,7 @@ dependencies {
 
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.androidx.biometric)
 
   testImplementation(libs.junit)
   testImplementation("org.json:json:20231013")

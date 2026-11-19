@@ -63,11 +63,25 @@ class ScanService : Service() {
             val settings = settingsRepository.flow.first()
             val mode = StorageAccess.mode(applicationContext)
 
+            val app = applicationContext as SafaiApp
+            val diagnostics = app.container.diagnosticsLogger
             try {
                 ScanStateHolder.state.value = ScanState.Running(ScanProgress())
                 val summary = scanUseCase(settings, mode, rootOverride) { progress ->
                     ScanStateHolder.state.value = ScanState.Running(progress)
                     updateNotification(progress)
+                }
+                if (summary.unreadableFiles > 0) {
+                    diagnostics.logWarning(
+                        com.example.core.DiagnosticsSubsystem.SCAN,
+                        "Completed scan with ${summary.unreadableFiles} unreadable files",
+                        "Scanned ${summary.filesScanned} files, ${summary.groupsFound} groups"
+                    )
+                } else {
+                    diagnostics.logInfo(
+                        com.example.core.DiagnosticsSubsystem.SCAN,
+                        "Scan finished: ${summary.filesScanned} files, ${summary.groupsFound} duplicate groups"
+                    )
                 }
                 ScanStateHolder.state.value = ScanState.Finished(
                     groups = summary.groupsFound,
@@ -76,9 +90,12 @@ class ScanService : Service() {
                     unreadable = summary.unreadableFiles
                 )
             } catch (e: CancellationException) {
+                diagnostics.logInfo(com.example.core.DiagnosticsSubsystem.SCAN, "Scan cancelled by user")
                 ScanStateHolder.state.value = ScanState.Idle
             } catch (e: Exception) {
-                ScanStateHolder.state.value = ScanState.Failed(e.message ?: "Scan failed")
+                val msg = e.message ?: "Scan failed unexpectedly"
+                diagnostics.logError(com.example.core.DiagnosticsSubsystem.SCAN, msg, e)
+                ScanStateHolder.state.value = ScanState.Failed(msg)
             } finally {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()

@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
-import android.content.Context
 import android.net.Uri
-import android.widget.Toast
 import kotlin.math.sin
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -37,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
@@ -45,14 +42,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,12 +50,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -94,14 +82,16 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.example.core.Formatters
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafaiCard
+import com.example.ui.components.SafaiScreenScaffold
+import com.example.ui.components.safaiFilterChipBorder
+import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatAudio
-import com.example.ui.theme.Gold400
-import com.example.ui.theme.HeroGradient
-import com.example.ui.theme.Sizes
+import com.example.ui.theme.LocalAccentPalette
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
-import com.example.ui.theme.Teal400
-import com.example.ui.theme.Violet400
+import com.example.ui.theme.heroBrushFor
 import com.example.util.AudioSynthesizer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -139,7 +129,7 @@ private val PROMPT_SUGGESTIONS = listOf(
     "Smooth late-night jazz cafe with walking bass and electric piano"
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiMusicStudioScreen(
     onNavigateBack: () -> Unit,
@@ -277,45 +267,20 @@ fun AiMusicStudioScreen(
 
     BackHandler(onBack = onNavigateBack)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = CatAudio
-                        )
-                        Text(
-                            text = "AI Music Studio",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
+    SafaiScreenScaffold(
+        title = "AI Music Studio",
+        subtitle = "On-device lossless WAV synthesis",
+        onNavigateBack = onNavigateBack,
+        modifier = modifier
+    ) { contentModifier ->
         LazyColumn(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = Spacing.md),
+            modifier = contentModifier.padding(horizontal = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            contentPadding = PaddingValues(bottom = 32.dp)
+            contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
         ) {
             // Hero Studio Header Card
             item {
-                SafaiCard(brush = HeroGradient) {
+                SafaiCard(brush = heroBrushFor(LocalAccentPalette.current, LocalIsDarkTheme.current)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -438,6 +403,8 @@ fun AiMusicStudioScreen(
                                 selected = isSelected,
                                 onClick = { selectedGenre = genre },
                                 label = { Text(genre) },
+                                colors = safaiFilterChipColors(),
+                                border = safaiFilterChipBorder(isSelected),
                                 shape = RoundedCornerShape(12.dp)
                             )
                         }
@@ -547,13 +514,13 @@ fun AiMusicStudioScreen(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(Teal400.copy(alpha = 0.2f)),
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.MusicNote,
                                         contentDescription = null,
-                                        tint = Teal400,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -625,12 +592,12 @@ fun AiMusicStudioScreen(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(Teal400)
+                                    .background(MaterialTheme.colorScheme.primary)
                             ) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color.Black
+                                    tint = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
 
@@ -641,8 +608,8 @@ fun AiMusicStudioScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(posStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(durStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(posStr, style = MonoMetricStyle.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(durStr, style = MonoMetricStyle.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
 
@@ -684,6 +651,9 @@ private fun InteractiveSynthWaveform(
         label = "synth_pulse"
     )
 
+    val activeWaveColor = MaterialTheme.colorScheme.primary
+    val inactiveWaveColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -708,7 +678,7 @@ private fun InteractiveSynthWaveform(
                 val h = (canvasHeight * liveAmp * 0.85f).coerceAtLeast(4.dp.toPx())
                 val x = i * (barWidth + spacing)
                 val y = (canvasHeight - h) / 2f
-                val color = if (i <= playedIndex) Teal400 else Color(0xFF263241)
+                val color = if (i <= playedIndex) activeWaveColor else inactiveWaveColor
 
                 drawRoundRect(
                     color = color,

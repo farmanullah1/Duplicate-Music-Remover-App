@@ -3,24 +3,23 @@ package com.example.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.*
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import com.example.MainActivity
 import com.example.R
 import com.example.SafaiApp
@@ -56,18 +55,20 @@ class StorageWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = WidgetData.stats(context)
-        provideContent { Content(context, s) }
+        val theme = resolveWidgetColors(context)
+        provideContent { Content(context, s, theme) }
     }
 
     @Composable
-    private fun Content(ctx: Context, s: HomeStats) {
+    private fun Content(ctx: Context, s: HomeStats, theme: WidgetPaletteColors) {
         val usedFraction = if (s.totalBytes > 0) 1f - (s.freeBytes.toFloat() / s.totalBytes.toFloat()) else 0f
         val wide = LocalSize.current.width >= 250.dp
 
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ImageProvider(R.drawable.widget_bg_dark))
+                .background(theme.surface)
+                .cornerRadius(20.dp)
                 .padding(14.dp)
                 .clickable(openApp(ctx, "home")),
             verticalAlignment = Alignment.CenterVertically
@@ -75,7 +76,7 @@ class StorageWidget : GlanceAppWidget() {
             Text(
                 text = ctx.getString(R.string.widget_storage_title),
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFFB7C4D1)),
+                    color = theme.onSurfaceVariant,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -83,7 +84,7 @@ class StorageWidget : GlanceAppWidget() {
             Text(
                 text = "${(usedFraction * 100).roundToInt()}% " + ctx.getString(R.string.widget_used),
                 style = TextStyle(
-                    color = ColorProvider(Color.White),
+                    color = theme.onSurface,
                     fontSize = if (wide) 26.sp else 22.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -92,18 +93,18 @@ class StorageWidget : GlanceAppWidget() {
             LinearProgressIndicator(
                 progress = usedFraction,
                 modifier = GlanceModifier.fillMaxWidth().height(6.dp),
-                color = ColorProvider(Color(0xFF2DD4BF)),
-                backgroundColor = ColorProvider(Color(0xFF263241))
+                color = theme.primary,
+                backgroundColor = theme.track
             )
             Spacer(GlanceModifier.height(6.dp))
             Text(
                 text = ctx.getString(R.string.widget_free, Formatters.formatBytes(s.freeBytes)),
-                style = TextStyle(color = ColorProvider(Color.White), fontSize = 12.sp)
+                style = TextStyle(color = theme.onSurface, fontSize = 12.sp)
             )
             Text(
                 text = if (s.lastScanAt == null) ctx.getString(R.string.widget_tap_to_scan)
                 else ctx.getString(R.string.widget_duplicates_line, s.openGroups, Formatters.formatBytes(s.reclaimableBytes)),
-                style = TextStyle(color = ColorProvider(Color(0xFFF5C451)), fontSize = 11.sp),
+                style = TextStyle(color = theme.highlight, fontSize = 11.sp),
                 maxLines = 1
             )
         }
@@ -118,27 +119,36 @@ class QuickActionsWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent { Content(context) }
+        val theme = resolveWidgetColors(context)
+        provideContent { Content(context, theme) }
     }
 
     @Composable
-    private fun Content(ctx: Context) {
+    private fun Content(ctx: Context, theme: WidgetPaletteColors) {
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ImageProvider(R.drawable.widget_bg_surface))
+                .background(theme.surface)
+                .cornerRadius(20.dp)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ActionItem(ctx, "Scan", R.drawable.ic_w_scan, "scan", GlanceModifier.defaultWeight())
-            ActionItem(ctx, "Duplicates", R.drawable.ic_w_copy, "duplicates", GlanceModifier.defaultWeight())
-            ActionItem(ctx, "Junk", R.drawable.ic_w_clean, "junk", GlanceModifier.defaultWeight())
-            ActionItem(ctx, "Storage", R.drawable.ic_w_storage, "storage", GlanceModifier.defaultWeight())
+            ActionItem(ctx, "Scan", R.drawable.ic_w_scan, "scan", theme, GlanceModifier.defaultWeight())
+            ActionItem(ctx, "Duplicates", R.drawable.ic_w_copy, "duplicates", theme, GlanceModifier.defaultWeight())
+            ActionItem(ctx, "Junk", R.drawable.ic_w_clean, "junk", theme, GlanceModifier.defaultWeight())
+            ActionItem(ctx, "Vault", R.drawable.ic_w_storage, "private_vault", theme, GlanceModifier.defaultWeight())
         }
     }
 
     @Composable
-    private fun ActionItem(ctx: Context, label: String, iconRes: Int, route: String, modifier: GlanceModifier) {
+    private fun ActionItem(
+        ctx: Context,
+        label: String,
+        iconRes: Int,
+        route: String,
+        theme: WidgetPaletteColors,
+        modifier: GlanceModifier
+    ) {
         Column(
             modifier = modifier.clickable(openApp(ctx, route)),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -147,20 +157,21 @@ class QuickActionsWidget : GlanceAppWidget() {
             Box(
                 modifier = GlanceModifier
                     .size(40.dp)
-                    .background(ImageProvider(R.drawable.widget_chip)),
+                    .background(theme.surfaceAlt)
+                    .cornerRadius(12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     provider = ImageProvider(iconRes),
                     contentDescription = label,
-                    colorFilter = androidx.glance.ColorFilter.tint(ColorProvider(Color(0xFF2DD4BF))),
+                    colorFilter = androidx.glance.ColorFilter.tint(theme.primary),
                     modifier = GlanceModifier.size(22.dp)
                 )
             }
             Spacer(GlanceModifier.height(4.dp))
             Text(
                 text = label,
-                style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp),
+                style = TextStyle(color = theme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1
             )
         }
@@ -176,16 +187,18 @@ class CleanedWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = WidgetData.stats(context)
-        provideContent { Content(context, s) }
+        val theme = resolveWidgetColors(context)
+        provideContent { Content(context, s, theme) }
     }
 
     @Composable
-    private fun Content(ctx: Context, s: HomeStats) {
+    private fun Content(ctx: Context, s: HomeStats, theme: WidgetPaletteColors) {
         val wide = LocalSize.current.width >= 250.dp
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ImageProvider(R.drawable.widget_bg_dark))
+                .background(theme.surface)
+                .cornerRadius(18.dp)
                 .padding(10.dp)
                 .clickable(openApp(ctx, "home")),
             verticalAlignment = Alignment.CenterVertically
@@ -193,19 +206,19 @@ class CleanedWidget : GlanceAppWidget() {
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     text = ctx.getString(R.string.widget_freed_so_far),
-                    style = TextStyle(color = ColorProvider(Color(0xFFB7C4D1)), fontSize = 10.sp)
+                    style = TextStyle(color = theme.onSurfaceVariant, fontSize = 10.sp)
                 )
                 Text(
                     text = Formatters.formatBytes(s.totalFreedBytes),
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFFF5C451)),
+                        color = theme.highlight,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 Text(
                     text = WidgetData.relative(ctx, s.lastScanAt),
-                    style = TextStyle(color = ColorProvider(Color.White), fontSize = 10.sp),
+                    style = TextStyle(color = theme.onSurface, fontSize = 10.sp),
                     maxLines = 1
                 )
             }
@@ -214,14 +227,15 @@ class CleanedWidget : GlanceAppWidget() {
                 Box(
                     modifier = GlanceModifier
                         .size(40.dp)
-                        .background(ImageProvider(R.drawable.widget_chip))
+                        .background(theme.surfaceAlt)
+                        .cornerRadius(12.dp)
                         .clickable(openApp(ctx, "scan")),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_w_scan),
                         contentDescription = "Scan",
-                        colorFilter = androidx.glance.ColorFilter.tint(ColorProvider(Color(0xFF2DD4BF))),
+                        colorFilter = androidx.glance.ColorFilter.tint(theme.primary),
                         modifier = GlanceModifier.size(20.dp)
                     )
                 }
@@ -239,5 +253,6 @@ object WidgetUpdater {
         StorageWidget().updateAll(ctx)
         QuickActionsWidget().updateAll(ctx)
         CleanedWidget().updateAll(ctx)
+        SafaiGlanceWidget().updateAll(ctx)
     }
 }

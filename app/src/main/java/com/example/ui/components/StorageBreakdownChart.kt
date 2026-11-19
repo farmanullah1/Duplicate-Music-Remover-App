@@ -53,9 +53,9 @@ import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.Danger
 import com.example.ui.theme.Gold400
+import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
-import com.example.ui.theme.Teal400
 import com.example.ui.theme.Violet400
 import com.example.ui.theme.Warning
 
@@ -126,14 +126,15 @@ fun StorageBreakdownChart(
     }
 
     // Calculate quality tier distribution
-    val qualityTiers = remember(audioFiles) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val qualityTiers = remember(audioFiles, primaryColor) {
         val hiRes = audioFiles.count { (it.bitrateKbps ?: 0) >= 320 || it.extension.equals("FLAC", true) || it.extension.equals("WAV", true) }
         val high = audioFiles.count { (it.bitrateKbps ?: 0) in 220..319 }
         val standard = audioFiles.count { (it.bitrateKbps ?: 0) in 128..219 }
         val low = audioFiles.count { (it.bitrateKbps ?: 0) < 128 && !it.extension.equals("FLAC", true) && !it.extension.equals("WAV", true) }
 
         listOf(
-            Triple("Hi-Res / Lossless", hiRes, Teal400),
+            Triple("Hi-Res / Lossless", hiRes, primaryColor),
             Triple("High (320k)", high, Success),
             Triple("Standard", standard, Gold400),
             Triple("Compressed", low, Warning)
@@ -180,7 +181,7 @@ fun StorageBreakdownChart(
                         )
                         Text(
                             text = "${audioFiles.size} music tracks · ${Formatters.formatBytes(totalSizeBytes)}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MonoMetricStyle.copy(fontSize = 12.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -215,8 +216,7 @@ fun StorageBreakdownChart(
                             )
                             Text(
                                 text = "${(duplicateWasteRatio * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
                                 color = if (duplicateWasteRatio > 0.15f) Danger else Success
                             )
                         }
@@ -228,8 +228,7 @@ fun StorageBreakdownChart(
                             )
                             Text(
                                 text = Formatters.formatBytes(duplicateSavingsBytes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MonoMetricStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
                                 color = Danger
                             )
                         }
@@ -327,8 +326,7 @@ fun StorageBreakdownChart(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "${item.format} · ${Formatters.formatBytes(item.sizeBytes)} (${(item.percentage * 100).toInt()}%)",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -365,10 +363,8 @@ fun StorageBreakdownChart(
                         ) {
                             Text(
                                 text = "${tier.second}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = tier.third,
-                                fontFamily = FontFamily.Monospace
+                                style = MonoMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                                color = tier.third
                             )
                             Text(
                                 text = tier.first,

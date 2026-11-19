@@ -51,7 +51,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.Spacing
-import com.example.ui.theme.Teal400
 import com.example.ui.theme.Violet400
 
 @Composable
@@ -229,7 +228,7 @@ fun MetadataEditorDialog(
                         modifier = Modifier
                             .weight(1.4f)
                             .heightIn(min = 48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Teal400),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(

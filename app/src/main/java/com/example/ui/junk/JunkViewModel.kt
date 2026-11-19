@@ -4,9 +4,15 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
 import com.example.data.db.ScanSessionDao
 import com.example.data.junk.JunkScanner
-import com.example.data.repository.SettingsRepository
+import com.example.data.repository.FileRepository
+import com.example.data.repository.StatsRepository
+import com.example.data.settings.AppSettings
+import com.example.data.settings.SettingsRepository
 import com.example.data.trash.FileOps
 import com.example.data.trash.RecycleBinManager
 import com.example.domain.model.JunkCategoryResult
@@ -14,6 +20,8 @@ import com.example.domain.model.JunkItem
 import com.example.domain.model.JunkKind
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import com.example.domain.model.SavingsMilestone
+import com.example.domain.model.SavingsMilestones
 import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,7 +34,10 @@ import java.io.File
 
 data class CleanResult(
     val freedBytes: Long,
-    val details: List<Pair<String, Long>>
+    val details: List<Pair<String, Long>>,
+    val filesCount: Int = 0,
+    val totalFreedBytes: Long = 0L,
+    val unlockedMilestone: SavingsMilestone? = null
 )
 
 class JunkViewModel(
@@ -35,13 +46,16 @@ class JunkViewModel(
     private val trashUseCase: TrashUseCase,
     private val recycleBinManager: RecycleBinManager,
     private val scanSessionDao: ScanSessionDao,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val statsRepository: StatsRepository? = null,
+    private val fileRepository: FileRepository? = null,
+    private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
 
     val settings = settingsRepository.flow.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        com.example.domain.model.AppSettings()
+        AppSettings()
     )
 
     private val _isScanning = MutableStateFlow(false)
@@ -65,8 +79,16 @@ class JunkViewModel(
     private val _cleanResult = MutableStateFlow<CleanResult?>(null)
     val cleanResult: StateFlow<CleanResult?> = _cleanResult.asStateFlow()
 
+    private val _errorState = MutableStateFlow<UiError?>(null)
+    val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    fun clearError() {
+        _errorState.value = null
+    }
+
     fun scanJunk() {
         viewModelScope.launch {
+            _errorState.value = null
             _isScanning.value = true
             try {
                 val currentSettings = settingsRepository.flow.first()
@@ -76,7 +98,8 @@ class JunkViewModel(
                 _junkCategories.value = results
                 _selectedKinds.value = results.filter { it.preselected }.map { it.kind }.toSet()
             } catch (t: Throwable) {
-                android.util.Log.e("JunkViewModel", "scanJunk failed", t)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Junk scan failed", t)
+                    ?: UiError(DiagnosticsSubsystem.SCAN, "Junk Scan Error", t.localizedMessage ?: "Scan failed")
             } finally {
                 _isScanning.value = false
                 _currentScanningDir.value = ""
@@ -90,7 +113,8 @@ class JunkViewModel(
                 val list = junkScanner.findLargeFiles(minSizeMb)
                 _largeFiles.value = list
             } catch (t: Throwable) {
-                android.util.Log.e("JunkViewModel", "loadLargeFiles failed", t)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not load large files", t)
+                    ?: UiError(DiagnosticsSubsystem.SCAN, "Large Files Error", t.localizedMessage ?: "Failed to load")
             }
         }
     }
@@ -124,6 +148,7 @@ class JunkViewModel(
 
                 val details = mutableListOf<Pair<String, Long>>()
                 var totalFreed = 0L
+                var cleanedCount = 0
 
                 val recycleBinKinds = setOf(
                     JunkKind.APK_INSTALLER,
@@ -156,7 +181,8 @@ class JunkViewModel(
                                     extension = item.path.substringAfterLast('.', "")
                                 )
                             }
-                            trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))
+                            val res = trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))
+                            cleanedCount += res.succeeded.size
                             catFreed = cat.totalBytes
                         } else {
                             // Direct removal for temporary, cache, and empty files/folders
@@ -168,9 +194,15 @@ class JunkViewModel(
                                         val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
                                         if (deleted) {
                                             catFreed += s
+                                            cleanedCount++
                                         }
                                     }
                                 } catch (e: Exception) {
+                                    diagnostics?.logWarning(
+                                        DiagnosticsSubsystem.TRASH,
+                                        "Skipped locked junk item: ${File(item.path).name}",
+                                        e.localizedMessage
+                                    )
                                 }
                             }
                         }
@@ -186,14 +218,64 @@ class JunkViewModel(
                 if (session != null) {
                     scanSessionDao.update(session.copy(freedBytes = session.freedBytes + measuredFreed))
                 }
+                statsRepository?.refresh()
+                val lifetimeFreed = statsRepository?.snapshot()?.totalFreedBytes ?: (session?.freedBytes ?: measuredFreed)
+                val curSettings = settingsRepository.flow.first()
+                val newly = SavingsMilestones.newlyUnlocked(lifetimeFreed, curSettings.unlockedMilestones)
+                if (newly.isNotEmpty()) {
+                    settingsRepository.update {
+                        it.copy(unlockedMilestones = it.unlockedMilestones + newly.map { m -> m.id })
+                    }
+                }
 
-                val result = CleanResult(measuredFreed, details)
+                val result = CleanResult(
+                    freedBytes = measuredFreed,
+                    details = details,
+                    filesCount = cleanedCount,
+                    totalFreedBytes = lifetimeFreed,
+                    unlockedMilestone = newly.lastOrNull()
+                )
                 _cleanResult.value = result
                 scanJunk() // Refresh remaining
                 onFinished(result)
             } catch (t: Throwable) {
-                android.util.Log.e("JunkViewModel", "cleanSelectedJunk failed", t)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Junk cleanup failed", t)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Cleanup Error", t.localizedMessage ?: "Failed")
                 onFinished(CleanResult(0L, emptyList()))
+            }
+        }
+    }
+
+    fun cleanSingleCategory(kind: JunkKind, onFinished: (Long) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val cat = _junkCategories.value.firstOrNull { it.kind == kind } ?: return@launch
+                var freed = 0L
+                for (item in cat.items) {
+                    try {
+                        val f = File(item.path)
+                        if (f.exists()) {
+                            val s = item.sizeBytes
+                            val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
+                            if (deleted) freed += s
+                        }
+                    } catch (e: Exception) {
+                        diagnostics?.logWarning(
+                            DiagnosticsSubsystem.TRASH,
+                            "Skipped locked item: ${File(item.path).name}",
+                            e.localizedMessage
+                        )
+                    }
+                }
+                _junkCategories.value = _junkCategories.value.filter { it.kind != kind }
+                val currentSel = _selectedKinds.value.toMutableSet()
+                currentSel.remove(kind)
+                _selectedKinds.value = currentSel
+                onFinished(freed)
+            } catch (t: Throwable) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning ${kind.name}", t)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Category Clean Error", t.localizedMessage ?: "Failed")
+                onFinished(0L)
             }
         }
     }
@@ -202,7 +284,32 @@ class JunkViewModel(
         _cleanResult.value = null
     }
 
+    fun renameLargeFile(path: String, newName: String, thresholdMb: Int, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val ok = if (fileRepository != null) {
+                fileRepository.renameFile(path, newName)
+            } else {
+                val f = File(path)
+                val target = f.parentFile?.let { File(it, newName) }
+                f.exists() && target != null && !target.exists() && f.renameTo(target)
+            }
+            if (ok) {
+                loadLargeFiles(thresholdMb)
+                onResult("Renamed to $newName")
+            } else {
+                val msg = "Could not rename file to $newName"
+                diagnostics?.logWarning(DiagnosticsSubsystem.STORAGE, msg, path)
+                _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Rename Failed", msg, path, false)
+                onResult(msg)
+            }
+        }
+    }
+
     fun trashLargeFiles(paths: Set<String>, onFinished: () -> Unit) {
+        trashLargeFilesWithIds(paths) { _, _ -> onFinished() }
+    }
+
+    fun trashLargeFilesWithIds(paths: Set<String>, onFinished: (Int, List<Long>) -> Unit) {
         viewModelScope.launch {
             try {
                 val items = _largeFiles.value.filter { it.path in paths }
@@ -217,13 +324,34 @@ class JunkViewModel(
                         extension = it.path.substringAfterLast('.', "")
                     )
                 }
-                trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))
+                val res = trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))
+                if (res.failed.isNotEmpty()) {
+                    diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, "Some large files could not be moved", res.failed.first())
+                }
                 _selectedLargeFiles.value = emptySet()
+                statsRepository?.refresh()
                 loadLargeFiles(settings.value.largeFileThresholdMb)
-                onFinished()
+                onFinished(res.succeeded.size, res.succeeded.map { it.id })
             } catch (t: Throwable) {
-                android.util.Log.e("JunkViewModel", "trashLargeFiles failed", t)
-                onFinished()
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not move large files", t)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Move Failed", t.localizedMessage ?: "Failed")
+                onFinished(0, emptyList())
+            }
+        }
+    }
+
+    fun undoTrash(ids: List<Long>, onFinished: (Int) -> Unit) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val restored = trashUseCase.restore(ids).restored
+                statsRepository?.refresh()
+                loadLargeFiles(settings.value.largeFileThresholdMb)
+                onFinished(restored)
+            } catch (t: Throwable) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not restore files", t)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", t.localizedMessage ?: "Failed")
+                onFinished(0)
             }
         }
     }

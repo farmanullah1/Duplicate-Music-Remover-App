@@ -43,9 +43,12 @@ fun DuplicateGroupCard(
     modifier: Modifier = Modifier,
     onSelectStrategy: ((KeepStrategy) -> Unit)? = null,
     onEditTags: ((MediaFile) -> Unit)? = null,
+    onBatchEditTags: ((List<MediaFile>) -> Unit)? = null,
     currentlyPlayingPath: String? = null,
     onTogglePlayAudio: ((MediaFile) -> Unit)? = null,
-    playingProgressMs: Long = 0L
+    playingProgressMs: Long = 0L,
+    onInspectFile: ((MediaFile) -> Unit)? = null,
+    onShowMessage: ((String) -> Unit)? = null
 ) {
     val keeperMember = group.files.find { it.recommendedKeep } ?: group.files.first()
 
@@ -81,7 +84,7 @@ fun DuplicateGroupCard(
                         ConfidenceBadge(group.score)
                         Text(
                             text = when (group.matchType) {
-                                MatchType.EXACT_CONTENT -> "Identical content (SHA-256)"
+                                MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
                                 MatchType.SIMILAR_IMAGE -> "Similar photo ${(group.score * 100).toInt()}%"
                                 MatchType.SAME_AUDIO_TAGS -> "Same song tags"
                                 MatchType.NAME_VARIATION -> "Name variation"
@@ -96,8 +99,7 @@ fun DuplicateGroupCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = Formatters.formatBytes(group.reclaimableBytes),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (onSelectStrategy != null) {
@@ -108,7 +110,8 @@ fun DuplicateGroupCard(
                         }
                         DropdownMenu(
                             expanded = showStrategyMenu,
-                            onDismissRequest = { showStrategyMenu = false }
+                            onDismissRequest = { showStrategyMenu = false },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Keep newest") },
@@ -138,6 +141,28 @@ fun DuplicateGroupCard(
                                     onSelectStrategy(KeepStrategy.PRIORITY_FOLDER)
                                 }
                             )
+                            if (group.category == MediaCategory.IMAGE) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                DropdownMenuItem(
+                                    text = { Text("Keep sharpest photo") },
+                                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = CatImage) },
+                                    onClick = {
+                                        showStrategyMenu = false
+                                        onSelectStrategy(KeepStrategy.SHARPEST)
+                                    }
+                                )
+                            }
+                            if (group.category == MediaCategory.AUDIO && onBatchEditTags != null) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                DropdownMenuItem(
+                                    text = { Text("Edit ID3 tags") },
+                                    leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null, tint = CatAudio) },
+                                    onClick = {
+                                        showStrategyMenu = false
+                                        onBatchEditTags(group.files.map { it.file })
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -168,7 +193,9 @@ fun DuplicateGroupCard(
                 onEditTags = onEditTags,
                 isPlayingAudio = isAudioPlaying,
                 onTogglePlayAudio = { onTogglePlayAudio?.invoke(member.file) },
-                playingProgressMs = if (isAudioPlaying) playingProgressMs else 0L
+                playingProgressMs = if (isAudioPlaying) playingProgressMs else 0L,
+                onInspectFile = onInspectFile,
+                onShowMessage = onShowMessage
             )
             Spacer(Modifier.height(Spacing.xs))
         }
@@ -204,6 +231,20 @@ fun DuplicateGroupCard(
                 ) {
                     Text(stringResource(R.string.dup_not_duplicate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+
+                if (group.category == MediaCategory.AUDIO && onBatchEditTags != null) {
+                    IconButton(
+                        onClick = { onBatchEditTags(group.files.map { it.file }) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = "Edit ID3 tags",
+                            tint = CatAudio,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
 
             Button(
@@ -227,10 +268,13 @@ private fun DuplicateMemberRow(
     onEditTags: ((MediaFile) -> Unit)? = null,
     isPlayingAudio: Boolean = false,
     onTogglePlayAudio: (() -> Unit)? = null,
-    playingProgressMs: Long = 0L
+    playingProgressMs: Long = 0L,
+    onInspectFile: ((MediaFile) -> Unit)? = null,
+    onShowMessage: ((String) -> Unit)? = null
 ) {
     val file = member.file
     val context = androidx.compose.ui.platform.LocalContext.current
+    val diagnostics = com.example.di.LocalAppContainer.current.diagnosticsLogger
     var showContextMenu by remember { mutableStateOf(false) }
     var showDetailsDialog by remember { mutableStateOf(false) }
 
@@ -291,9 +335,13 @@ private fun DuplicateMemberRow(
                     }
                     Text(
                         text = metaDetail,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MonoMetricStyle.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (file.category == MediaCategory.IMAGE) {
+                        Spacer(Modifier.height(3.dp))
+                        PhotoQualityBadge(filePath = file.path)
+                    }
                 }
 
                 // Audio quick play audition button
@@ -301,14 +349,15 @@ private fun DuplicateMemberRow(
                     IconButton(
                         onClick = onTogglePlayAudio,
                         modifier = Modifier
-                            .size(36.dp)
+                            .minimumInteractiveComponentSize()
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(if (isPlayingAudio) Teal400 else MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(if (isPlayingAudio) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
                     ) {
                         Icon(
                             imageVector = if (isPlayingAudio) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlayingAudio) "Pause" else "Audition track",
-                            tint = if (isPlayingAudio) Color.Black else MaterialTheme.colorScheme.primary,
+                            tint = if (isPlayingAudio) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -347,9 +396,29 @@ private fun DuplicateMemberRow(
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = "Recommended: ${member.reason}",
+                        text = "Why Keep? ${member.reason}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Gold400,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp
+                    )
+                }
+            } else if (!isKeep && !member.reason.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = member.reason,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
                 }
@@ -358,24 +427,18 @@ private fun DuplicateMemberRow(
 
         DropdownMenu(
             expanded = showContextMenu,
-            onDismissRequest = { showContextMenu = false }
+            onDismissRequest = { showContextMenu = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             DropdownMenuItem(
                 text = { Text("Open") },
                 leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
                 onClick = {
                     showContextMenu = false
-                    try {
-                        val f = java.io.File(file.path)
-                        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-                        val mime = file.mime ?: "*/*"
-                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, mime)
-                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(android.content.Intent.createChooser(intent, "Open with"))
-                    } catch (e: Exception) {
-                        android.widget.Toast.makeText(context, "Cannot open file", android.widget.Toast.LENGTH_SHORT).show()
+                    val res = com.example.core.SafeFileActions.openFile(context, java.io.File(file.path), file.mime, diagnostics)
+                    if (!res.success) {
+                        val msg = res.message ?: "Cannot open file"
+                        onShowMessage?.invoke(msg)
                     }
                 }
             )
@@ -396,18 +459,10 @@ private fun DuplicateMemberRow(
                 leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                 onClick = {
                     showContextMenu = false
-                    try {
-                        val f = java.io.File(file.path)
-                        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-                        val mime = file.mime ?: "*/*"
-                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = mime
-                            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(android.content.Intent.createChooser(intent, "Share file"))
-                    } catch (e: Exception) {
-                        android.widget.Toast.makeText(context, "Cannot share file", android.widget.Toast.LENGTH_SHORT).show()
+                    val res = com.example.core.SafeFileActions.shareFile(context, java.io.File(file.path), file.mime, diagnostics)
+                    if (!res.success) {
+                        val msg = res.message ?: "Cannot share file"
+                        onShowMessage?.invoke(msg)
                     }
                 }
             )
@@ -419,16 +474,20 @@ private fun DuplicateMemberRow(
                     showContextMenu = false
                     val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cb.setPrimaryClip(android.content.ClipData.newPlainText("File path", file.path))
-                    android.widget.Toast.makeText(context, "Path copied", android.widget.Toast.LENGTH_SHORT).show()
+                    onShowMessage?.invoke("Path copied")
                 }
             )
 
             DropdownMenuItem(
-                text = { Text("File details") },
+                text = { Text("Inspect & Rename") },
                 leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                 onClick = {
                     showContextMenu = false
-                    showDetailsDialog = true
+                    if (onInspectFile != null) {
+                        onInspectFile(file)
+                    } else {
+                        showDetailsDialog = true
+                    }
                 }
             )
         }
@@ -437,6 +496,7 @@ private fun DuplicateMemberRow(
     if (showDetailsDialog) {
         AlertDialog(
             onDismissRequest = { showDetailsDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text("File Details", fontWeight = FontWeight.Bold)
             },
@@ -483,16 +543,17 @@ fun KeepRemoveToggle(
     isKeep: Boolean,
     onToggle: () -> Unit
 ) {
+    val primaryColor = MaterialTheme.colorScheme.primary
     val bgColor by animateColorAsState(
-        targetValue = if (isKeep) Teal600.copy(alpha = 0.2f) else Danger.copy(alpha = 0.2f),
+        targetValue = if (isKeep) primaryColor.copy(alpha = 0.16f) else Danger.copy(alpha = 0.18f),
         label = "toggle_bg"
     )
     val textColor by animateColorAsState(
-        targetValue = if (isKeep) Teal400 else Danger,
+        targetValue = if (isKeep) primaryColor else Danger,
         label = "toggle_text"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isKeep) Teal400.copy(alpha = 0.5f) else Danger.copy(alpha = 0.5f),
+        targetValue = if (isKeep) primaryColor.copy(alpha = 0.5f) else Danger.copy(alpha = 0.5f),
         label = "toggle_border"
     )
 

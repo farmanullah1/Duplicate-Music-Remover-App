@@ -4,12 +4,16 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +31,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.core.Formatters
+import com.example.data.settings.AccentPalette
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.*
@@ -51,20 +58,62 @@ fun SafaiCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = MaterialTheme.shapes.large
-    val base = Modifier
-        .fillMaxWidth()
-        .clip(shape)
-        .then(
-            if (brush != null) Modifier.background(brush)
-            else Modifier.background(
-                if (tonal) MaterialTheme.colorScheme.surfaceContainerHigh
-                else MaterialTheme.colorScheme.surfaceContainer
+    val highContrast = LocalHighContrast.current
+    val borderWidth = if (highContrast) 1.5.dp else 1.dp
+    val borderColor = if (highContrast) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier),
+        shape = shape,
+        color = if (brush != null) Color.Transparent else if (tonal) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(borderWidth, borderColor)
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (brush != null) Modifier.background(brush) else Modifier)
+                    .padding(Spacing.md),
+                content = content
             )
-        )
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-        .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier)
+        }
+    }
+}
 
-    Column(modifier.then(base).padding(Spacing.md), content = content)
+@Composable
+fun SafetyBadgeChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Rounded.VerifiedUser,
+    tint: Color = Success
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(999.dp),
+        color = tint.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = tint
+            )
+        }
+    }
 }
 
 @Composable
@@ -118,8 +167,10 @@ fun StatPill(
             Column {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MonoMetricStyle.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -140,19 +191,34 @@ fun PrimaryButton(
     icon: ImageVector? = null,
     enabled: Boolean = true
 ) {
+    val palette = LocalAccentPalette.current
+    val isDark = LocalIsDarkTheme.current
+    val haptics = rememberSafaiHaptics()
+    val activeBrush = brandGradientFor(palette, isDark)
     val shape = RoundedCornerShape(16.dp)
+    val contentTint = if (!enabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        Color.White
+    }
     Surface(
         modifier = modifier
             .height(52.dp)
             .clip(shape)
-            .then(if (enabled) Modifier.pressScaleClickable(onClick = onClick) else Modifier),
+            .then(if (enabled) Modifier.pressScaleClickable(onClick = {
+                haptics.tap()
+                onClick()
+            }) else Modifier),
         shape = shape,
-        color = Color.Transparent
+        color = if (enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = if (enabled && palette == AccentPalette.MONOCHROME && isDark) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        } else null
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (enabled) BrandGradient else Brush.linearGradient(listOf(Color.DarkGray, Color.Gray)))
+                .then(if (enabled) Modifier.background(activeBrush) else Modifier)
                 .padding(horizontal = Spacing.lg),
             contentAlignment = Alignment.Center
         ) {
@@ -164,14 +230,14 @@ fun PrimaryButton(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = contentTint,
                         modifier = Modifier.size(Sizes.icon)
                     )
                 }
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
+                    color = contentTint,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -187,19 +253,24 @@ fun DangerButton(
     icon: ImageVector? = null,
     enabled: Boolean = true
 ) {
+    val haptics = rememberSafaiHaptics()
     val shape = RoundedCornerShape(16.dp)
+    val contentTint = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         modifier = modifier
             .height(52.dp)
             .clip(shape)
-            .then(if (enabled) Modifier.pressScaleClickable(onClick = onClick) else Modifier),
+            .then(if (enabled) Modifier.pressScaleClickable(onClick = {
+                haptics.warning()
+                onClick()
+            }) else Modifier),
         shape = shape,
-        color = Color.Transparent
+        color = if (enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (enabled) DangerGradient else Brush.linearGradient(listOf(Color.DarkGray, Color.Gray)))
+                .then(if (enabled) Modifier.background(DangerGradient) else Modifier)
                 .padding(horizontal = Spacing.lg),
             contentAlignment = Alignment.Center
         ) {
@@ -211,14 +282,14 @@ fun DangerButton(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = contentTint,
                         modifier = Modifier.size(Sizes.icon)
                     )
                 }
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
+                    color = contentTint,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -306,7 +377,8 @@ fun EmptyState(
     message: String,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    @DrawableRes illustrationRes: Int? = null
 ) {
     Column(
         modifier = modifier
@@ -315,7 +387,31 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        IconBadge(icon = icon, tint = MaterialTheme.colorScheme.primary, size = Sizes.iconHero)
+        if (illustrationRes != null) {
+            Surface(
+                modifier = Modifier.size(width = 180.dp, height = 132.dp),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                tonalElevation = 2.dp
+            ) {
+                Image(
+                    painter = painterResource(id = illustrationRes),
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center
+            ) {
+                IconBadge(icon = icon, tint = MaterialTheme.colorScheme.primary, size = Sizes.iconHero)
+            }
+        }
         Spacer(Modifier.height(Spacing.md))
         Text(
             text = title,
@@ -329,7 +425,8 @@ fun EmptyState(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 340.dp)
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(Spacing.lg))
@@ -337,6 +434,148 @@ fun EmptyState(
         }
     }
 }
+
+data class QuickFilterOption<T>(
+    val id: T,
+    val label: String,
+    val count: Int? = null
+)
+
+@Composable
+fun safaiFilterChipColors(): SelectableChipColors = FilterChipDefaults.filterChipColors(
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    labelColor = MaterialTheme.colorScheme.onSurface,
+    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+)
+
+@Composable
+fun safaiFilterChipBorder(selected: Boolean): BorderStroke = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = MaterialTheme.colorScheme.outlineVariant,
+    selectedBorderColor = MaterialTheme.colorScheme.primary
+)
+
+@Composable
+fun <T> FloatingFilterChipsBar(
+    options: List<QuickFilterOption<T>>,
+    selectedId: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    showReset: Boolean = false,
+    onReset: (() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    val haptics = rememberSafaiHaptics()
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("floating_filter_chips"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showReset && onReset != null) {
+                item(key = "__reset__") {
+                    AssistChip(
+                        onClick = {
+                            haptics.tap()
+                            onReset()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.RestartAlt,
+                                contentDescription = "Reset filters",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "Reset",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.primary,
+                            leadingIconContentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        border = AssistChipDefaults.assistChipBorder(
+                            enabled = true,
+                            borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("filter_reset_chip")
+                    )
+                }
+            }
+            items(options, key = { it.label }) { option ->
+                val isSelected = option.id == selectedId
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        haptics.tap()
+                        onSelect(option.id)
+                    },
+                    label = {
+                        val suffix = if (option.count != null) " (${option.count})" else ""
+                        Text(
+                            text = "${option.label}$suffix",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(isSelected),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .minimumInteractiveComponentSize()
+                )
+            }
+            if (trailingContent != null) {
+                item(key = "__trailing__") {
+                    trailingContent()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun <T> UnifiedFilterBar(
+    options: List<QuickFilterOption<T>>,
+    selectedId: T,
+    onSelect: (T) -> Unit,
+    showReset: Boolean,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null
+) = FloatingFilterChipsBar(
+    options = options,
+    selectedId = selectedId,
+    onSelect = onSelect,
+    modifier = modifier.testTag("unified_filter_bar"),
+    showReset = showReset,
+    onReset = onReset,
+    trailingContent = trailingContent
+)
 
 @Composable
 fun PermissionCard(
@@ -396,12 +635,13 @@ fun ProgressRing(
         label = "ring_progress"
     )
 
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
             val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
             // Track
             drawArc(
-                color = Color(0xFF263241),
+                color = trackColor,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -472,37 +712,42 @@ fun SelectionBottomBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
             .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 8.dp
+        shadowElevation = 6.dp
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
                 Text(
                     text = "$count files · ${Formatters.formatBytes(size)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MonoMetricStyle.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "Clear selection",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable { onClear() }
-                )
+                TextButton(
+                    onClick = onClear,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                ) {
+                    Text(
+                        text = "Clear selection",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
             DangerButton(
                 text = "$label ${Formatters.formatBytes(size)}",
                 onClick = onDelete,
-                modifier = Modifier.height(44.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             )
         }
     }

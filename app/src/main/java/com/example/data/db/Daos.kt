@@ -37,6 +37,21 @@ interface ScannedFileDao {
 
     @Query("UPDATE scanned_files SET title = :title, artist = :artist, album = :album WHERE path = :path")
     suspend fun updateMetadata(path: String, title: String?, artist: String?, album: String?)
+
+    @Query("UPDATE scanned_files SET path = :newPath, name = :newName WHERE path = :oldPath")
+    suspend fun updatePathAndName(oldPath: String, newPath: String, newName: String)
+
+    @Query("SELECT * FROM scanned_files WHERE category = :category ORDER BY modifiedMs DESC")
+    suspend fun byCategory(category: String): List<ScannedFileEntity>
+
+    @Query("SELECT * FROM scanned_files WHERE extension = 'apk' OR LOWER(path) LIKE '%/download/%' ORDER BY modifiedMs ASC")
+    suspend fun apksAndDownloads(): List<ScannedFileEntity>
+
+    @Query("SELECT * FROM scanned_files WHERE name LIKE '%' || :query || '%' OR path LIKE '%' || :query || '%' OR COALESCE(artist,'') LIKE '%' || :query || '%' OR COALESCE(album,'') LIKE '%' || :query || '%' ORDER BY sizeBytes DESC LIMIT 200")
+    fun searchFlow(query: String): Flow<List<ScannedFileEntity>>
+
+    @Query("SELECT * FROM scanned_files ORDER BY sizeBytes DESC LIMIT 120")
+    fun largestFlow(): Flow<List<ScannedFileEntity>>
 }
 
 @Dao
@@ -46,6 +61,9 @@ interface DuplicateDao {
 
     @Insert
     suspend fun insertMembers(m: List<DuplicateMemberEntity>)
+
+    @Query("UPDATE duplicate_members SET path = :newPath WHERE path = :oldPath")
+    suspend fun updateMemberPath(oldPath: String, newPath: String)
 
     @Query("DELETE FROM duplicate_groups")
     suspend fun clearAll()
@@ -125,6 +143,12 @@ interface RecycleBinDao {
     @Query("SELECT * FROM recycle_bin WHERE deletedAt < :olderThan")
     suspend fun olderThan(olderThan: Long): List<RecycleBinEntity>
 
+    @Query("SELECT * FROM recycle_bin WHERE deletedAt < :olderThan")
+    suspend fun stale(olderThan: Long): List<RecycleBinEntity>
+
+    @Query("SELECT * FROM recycle_bin")
+    suspend fun all(): List<RecycleBinEntity>
+
     @Query("DELETE FROM recycle_bin WHERE id IN (:ids)")
     suspend fun delete(ids: List<Long>)
 
@@ -166,4 +190,25 @@ interface ImageQualityDao {
 
     @Query("DELETE FROM image_quality WHERE path = :path")
     suspend fun delete(path: String)
+}
+
+@Dao
+interface VaultDao {
+    @Insert
+    suspend fun insert(item: VaultItemEntity): Long
+
+    @Query("SELECT * FROM vault_items ORDER BY addedAt DESC")
+    fun itemsFlow(): Flow<List<VaultItemEntity>>
+
+    @Query("SELECT * FROM vault_items WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): VaultItemEntity?
+
+    @Query("DELETE FROM vault_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("SELECT COALESCE(SUM(sizeBytes), 0) FROM vault_items")
+    fun totalBytes(): Flow<Long>
+
+    @Query("SELECT COUNT(*) FROM vault_items")
+    fun count(): Flow<Int>
 }

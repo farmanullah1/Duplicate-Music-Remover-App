@@ -1,7 +1,5 @@
 package com.example.ui.onboarding
 
-import android.content.Intent
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -27,7 +25,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
+import com.example.core.UiError
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.*
@@ -43,11 +44,13 @@ fun OnboardingScreen(
     }
 ) {
     val context = LocalContext.current
+    val appContainer = LocalAppContainer.current
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 3 })
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     var storageMode by remember { mutableStateOf(StorageAccess.mode(context)) }
+    var intentError by remember { mutableStateOf<UiError?>(null) }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -59,10 +62,24 @@ fun OnboardingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .windowInsetsPadding(
+                WindowInsets.statusBars
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(visible = intentError != null) {
+                intentError?.let { err ->
+                    ErrorBanner(
+                        error = err,
+                        onRetry = null,
+                        onDismiss = { intentError = null },
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                    )
+                }
+            }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -76,12 +93,20 @@ fun OnboardingScreen(
                     1 -> OnboardingPermissionsPage(
                         storageMode = storageMode,
                         onGrantAllFiles = {
-                            try {
-                                context.startActivity(StorageAccess.allFilesIntent(context))
-                            } catch (e: Exception) {
-                                try {
-                                    context.startActivity(StorageAccess.appDetailsIntent(context))
-                                } catch (ignored: Exception) {}
+                            val outcome = SafeFileActions.openSystemIntent(
+                                context = context,
+                                primaryIntent = StorageAccess.allFilesIntent(context),
+                                fallbackIntent = StorageAccess.appDetailsIntent(context),
+                                diagnostics = appContainer.diagnosticsLogger,
+                                errorMessage = "Could not open storage access settings"
+                            )
+                            if (!outcome.success && outcome.message != null) {
+                                intentError = UiError(
+                                    subsystem = DiagnosticsSubsystem.PERMISSIONS,
+                                    title = "Settings Unavailable",
+                                    message = outcome.message,
+                                    canRetry = false
+                                )
                             }
                         },
                         onGrantMedia = {
@@ -165,7 +190,7 @@ private fun OnboardingWelcomePage(onNext: () -> Unit) {
             BenefitRow(
                 icon = Icons.Rounded.ContentCopy,
                 title = "Smart Duplicate Removal",
-                desc = "Find identical music, photos, videos, and documents safely with SHA-256."
+                desc = "Find identical music, photos, videos, and documents offline with zero accidental data loss."
             )
             BenefitRow(
                 icon = Icons.Rounded.DeleteOutline,

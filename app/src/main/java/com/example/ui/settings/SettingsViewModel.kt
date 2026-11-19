@@ -6,6 +6,10 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.DiagnosticsEntry
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
 import com.example.data.db.ExclusionDao
 import com.example.data.db.ExclusionEntity
 import com.example.data.db.ScanSessionDao
@@ -13,10 +17,13 @@ import com.example.data.db.ScanSessionEntity
 import com.example.data.db.ScannedFileDao
 import com.example.data.repository.FileRepository
 import com.example.data.settings.AppSettings
+import com.example.data.settings.DuplicateRulePreset
 import com.example.data.settings.SettingsRepository
 import com.example.data.settings.ThemeMode
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -28,7 +35,8 @@ class SettingsViewModel(
     private val scanSessionDao: ScanSessionDao,
     private val scannedFileDao: ScannedFileDao,
     private val fileRepository: FileRepository,
-    private val exclusionDao: ExclusionDao
+    private val exclusionDao: ExclusionDao,
+    private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.flow.stateIn(
@@ -55,9 +63,31 @@ class SettingsViewModel(
         0
     )
 
+    val diagnosticsEntries: StateFlow<List<DiagnosticsEntry>> =
+        diagnostics?.entries ?: MutableStateFlow(emptyList())
+
+    private val _errorState = MutableStateFlow<UiError?>(null)
+    val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    fun clearError() {
+        _errorState.value = null
+    }
+
+    fun clearDiagnostics() {
+        diagnostics?.clear()
+    }
+
+    fun exportDiagnosticsText(): String =
+        diagnostics?.exportText() ?: "Safai Diagnostics Log — No entries."
+
     fun updateSettings(block: (AppSettings) -> AppSettings) {
         viewModelScope.launch {
-            settingsRepository.update(block)
+            runCatching {
+                settingsRepository.update(block)
+            }.onFailure { err ->
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Failed saving preference", err)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Settings Error", err.localizedMessage ?: "Failed saving setting")
+            }
         }
     }
 
@@ -85,15 +115,39 @@ class SettingsViewModel(
         }
     }
 
+    fun addProtectedFolder(path: String) {
+        updateSettings {
+            it.copy(protectedFolders = it.protectedFolders + path)
+        }
+    }
+
+    fun removeProtectedFolder(path: String) {
+        updateSettings {
+            it.copy(protectedFolders = it.protectedFolders - path)
+        }
+    }
+
+    fun setDuplicateRulePreset(preset: DuplicateRulePreset) {
+        updateSettings {
+            it.copy(duplicateRulePreset = preset)
+        }
+    }
+
     fun removeExclusion(e: ExclusionEntity) {
         viewModelScope.launch {
-            exclusionDao.remove(e)
+            runCatching { exclusionDao.remove(e) }
+                .onFailure { err ->
+                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not remove exclusion", err)
+                }
         }
     }
 
     fun clearAllExclusions() {
         viewModelScope.launch {
-            exclusionDao.clear()
+            runCatching { exclusionDao.clear() }
+                .onFailure { err ->
+                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not clear exclusions", err)
+                }
         }
     }
 
@@ -132,6 +186,8 @@ class SettingsViewModel(
                 }
                 onResult(true)
             } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "CSV export failed", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Export Error", e.localizedMessage ?: "Export failed")
                 onResult(false)
             }
         }

@@ -7,17 +7,22 @@ import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,7 +30,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +41,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.core.Formatters
 import com.example.core.StorageAccess
+import com.example.data.settings.AccentPalette
+import com.example.data.settings.DuplicateRulePreset
+import com.example.data.settings.LightSurfaceStyle
 import com.example.data.settings.ThemeMode
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
@@ -54,20 +64,30 @@ fun SettingsScreen(
                 scanSessionDao = c.database.scanSessionDao(),
                 scannedFileDao = c.database.scannedFileDao(),
                 fileRepository = c.fileRepository,
-                exclusionDao = c.database.exclusionDao()
+                exclusionDao = c.database.exclusionDao(),
+                diagnostics = c.diagnosticsLogger
             )
         })
     }
 ) {
     val context = LocalContext.current
+    val appContainer = LocalAppContainer.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val exclusions by viewModel.exclusions.collectAsStateWithLifecycle()
     val exclusionCount by viewModel.exclusionCount.collectAsStateWithLifecycle()
+    val diagnosticsEntries by viewModel.diagnosticsEntries.collectAsStateWithLifecycle()
+    val errorState by viewModel.errorState.collectAsStateWithLifecycle()
 
-    var showFolderDialog by remember { mutableStateOf<String?>(null) } // "excluded" or "priority"
+    var showFolderDialog by remember { mutableStateOf<String?>(null) } // "excluded", "priority", or "protected"
     var showExclusionsDialog by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
     var hasCrashLog by remember { mutableStateOf(viewModel.hasCrashLog()) }
+
+    var scanningExpanded by rememberSaveable { mutableStateOf(false) }
+    var cleaningExpanded by rememberSaveable { mutableStateOf(true) }
+    var autoCleanExpanded by rememberSaveable { mutableStateOf(false) }
+    var matchingExpanded by rememberSaveable { mutableStateOf(false) }
 
     val csvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -79,23 +99,18 @@ fun SettingsScreen(
         }
     }
 
-    LazyColumn(
+    SafaiScreenScaffold(
+        title = stringResource(R.string.settings_title),
+        error = errorState,
+        onRetryError = { viewModel.clearError() },
+        onDismissError = { viewModel.clearError() },
         modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        contentPadding = PaddingValues(bottom = 110.dp)
-    ) {
-        item { Spacer(Modifier.height(Spacing.xs)) }
-
-        item {
-            Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
+    ) { contentModifier ->
+        LazyColumn(
+            modifier = contentModifier.padding(horizontal = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+        ) {
 
         // 1. Permissions Card
         item {
@@ -125,13 +140,14 @@ fun SettingsScreen(
                     if (mode != StorageAccess.Mode.FULL && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         Button(
                             onClick = {
-                                try {
-                                    context.startActivity(StorageAccess.allFilesIntent(context))
-                                } catch (e: Exception) {
-                                    try {
-                                        context.startActivity(StorageAccess.appDetailsIntent(context))
-                                    } catch (ignored: Exception) {}
-                                }
+                                val res = com.example.core.SafeFileActions.openSystemIntent(
+                                    context = context,
+                                    primaryIntent = StorageAccess.allFilesIntent(context),
+                                    fallbackIntent = StorageAccess.appDetailsIntent(context),
+                                    diagnostics = appContainer.diagnosticsLogger,
+                                    errorMessage = "Could not open storage permission settings"
+                                )
+                                if (!res.success && res.message != null) onShowSnackbar(res.message)
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -142,163 +158,323 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Scanning Preferences Card
+        // 2. Scanning Preferences Card (Compact Expandable)
         item {
-            SafaiCard(tonal = true) {
-                Text(
-                    text = stringResource(R.string.settings_section_scanning),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+            SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
+                CollapsibleSectionHeader(
+                    title = stringResource(R.string.settings_section_scanning),
+                    subtitle = "Min ${settings.minFileSizeKb} KB · ${settings.excludedFolders.size} excluded",
+                    expanded = scanningExpanded,
+                    onToggle = { scanningExpanded = !scanningExpanded },
+                    tag = "settings_scanning_toggle"
                 )
-                Spacer(Modifier.height(Spacing.sm))
+                AnimatedVisibility(visible = scanningExpanded) {
+                    Column(modifier = Modifier.padding(top = Spacing.sm)) {
+                        SettingSwitchRow(stringResource(R.string.settings_scan_audio), settings.scanAudio) {
+                            viewModel.updateSettings { s -> s.copy(scanAudio = it) }
+                        }
+                        SettingSwitchRow(stringResource(R.string.settings_scan_images), settings.scanImages) {
+                            viewModel.updateSettings { s -> s.copy(scanImages = it) }
+                        }
+                        SettingSwitchRow(stringResource(R.string.settings_scan_videos), settings.scanVideos) {
+                            viewModel.updateSettings { s -> s.copy(scanVideos = it) }
+                        }
+                        SettingSwitchRow(stringResource(R.string.settings_scan_docs), settings.scanDocuments) {
+                            viewModel.updateSettings { s -> s.copy(scanDocuments = it) }
+                        }
+                        SettingSwitchRow(stringResource(R.string.settings_scan_archives), settings.scanArchivesApks) {
+                            viewModel.updateSettings { s -> s.copy(scanArchivesApks = it) }
+                        }
+                        SettingSwitchRow(stringResource(R.string.settings_skip_hidden), settings.skipHiddenFolders) {
+                            viewModel.updateSettings { s -> s.copy(skipHiddenFolders = it) }
+                        }
 
-                SettingSwitchRow(stringResource(R.string.settings_scan_audio), settings.scanAudio) {
-                    viewModel.updateSettings { s -> s.copy(scanAudio = it) }
-                }
-                SettingSwitchRow(stringResource(R.string.settings_scan_images), settings.scanImages) {
-                    viewModel.updateSettings { s -> s.copy(scanImages = it) }
-                }
-                SettingSwitchRow(stringResource(R.string.settings_scan_videos), settings.scanVideos) {
-                    viewModel.updateSettings { s -> s.copy(scanVideos = it) }
-                }
-                SettingSwitchRow(stringResource(R.string.settings_scan_docs), settings.scanDocuments) {
-                    viewModel.updateSettings { s -> s.copy(scanDocuments = it) }
-                }
-                SettingSwitchRow(stringResource(R.string.settings_scan_archives), settings.scanArchivesApks) {
-                    viewModel.updateSettings { s -> s.copy(scanArchivesApks = it) }
-                }
-                SettingSwitchRow(stringResource(R.string.settings_skip_hidden), settings.skipHiddenFolders) {
-                    viewModel.updateSettings { s -> s.copy(skipHiddenFolders = it) }
-                }
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = "Minimum file size: ${settings.minFileSizeKb} KB",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = settings.minFileSizeKb.toFloat(),
+                            onValueChange = { viewModel.updateSettings { s -> s.copy(minFileSizeKb = it.toInt()) } },
+                            valueRange = 0f..1024f,
+                            steps = 8
+                        )
 
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = "Minimum file size: ${settings.minFileSizeKb} KB",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Slider(
-                    value = settings.minFileSizeKb.toFloat(),
-                    onValueChange = { viewModel.updateSettings { s -> s.copy(minFileSizeKb = it.toInt()) } },
-                    valueRange = 0f..1024f,
-                    steps = 8
-                )
+                        Spacer(Modifier.height(Spacing.xs))
+                        SettingActionRow(
+                            title = "Scan keeps stopping?",
+                            subtitle = "Allow Safai to run in the background (ignore battery optimization)",
+                            onClick = {
+                                val res = com.example.core.SafeFileActions.openSystemIntent(
+                                    context = context,
+                                    primaryIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                                    fallbackIntent = StorageAccess.appDetailsIntent(context),
+                                    diagnostics = appContainer.diagnosticsLogger,
+                                    errorMessage = "Could not open battery optimization settings"
+                                )
+                                if (!res.success && res.message != null) onShowSnackbar(res.message)
+                            }
+                        )
 
-                Spacer(Modifier.height(Spacing.xs))
-                SettingActionRow(
-                    title = "Scan keeps stopping?",
-                    subtitle = "Allow Safai to run in the background (ignore battery optimization)",
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = "Excluded Folders (${settings.excludedFolders.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        settings.excludedFolders.forEach { folder ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { viewModel.removeExcludedFolder(folder) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { showFolderDialog = "excluded" },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Add Excluded Folder")
                         }
                     }
-                )
-
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = "Excluded Folders (${settings.excludedFolders.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                settings.excludedFolders.forEach { folder ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { viewModel.removeExcludedFolder(folder) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-                Button(
-                    onClick = { showFolderDialog = "excluded" },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Add Excluded Folder")
                 }
             }
         }
 
-        // 3. Cleaning Card
+        // 3. Cleaning, Duplicate Rules & Protected Folders Card
         item {
-            SafaiCard(tonal = true) {
-                Text(
-                    text = stringResource(R.string.settings_section_cleaning),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+            SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
+                CollapsibleSectionHeader(
+                    title = stringResource(R.string.settings_section_cleaning),
+                    subtitle = "${settings.duplicateRulePreset.label} · ${settings.protectedFolders.size} protected · ${settings.trashRetentionDays}d bin",
+                    expanded = cleaningExpanded,
+                    onToggle = { cleaningExpanded = !cleaningExpanded },
+                    tag = "settings_cleaning_toggle"
                 )
-                Spacer(Modifier.height(Spacing.sm))
-
-                Text("Recycle Bin Retention Period", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    listOf(7, 14, 30, 60).forEach { days ->
-                        FilterChip(
-                            selected = settings.trashRetentionDays == days,
-                            onClick = { viewModel.updateSettings { it.copy(trashRetentionDays = days) } },
-                            label = { Text("$days days") },
-                            shape = RoundedCornerShape(10.dp)
+                AnimatedVisibility(visible = cleaningExpanded) {
+                    Column(modifier = Modifier.padding(top = Spacing.sm)) {
+                        Text("Default Duplicate Rule Preset", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            DuplicateRulePreset.entries.take(2).forEach { preset ->
+                                val selected = settings.duplicateRulePreset == preset
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.setDuplicateRulePreset(preset) },
+                                    label = { Text(preset.label) },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(selected),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            DuplicateRulePreset.entries.drop(2).forEach { preset ->
+                                val selected = settings.duplicateRulePreset == preset
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.setDuplicateRulePreset(preset) },
+                                    label = { Text(preset.label) },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(selected),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Text(
+                            text = settings.duplicateRulePreset.summary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                }
 
-                Spacer(Modifier.height(Spacing.xs))
-                SettingSwitchRow("Confirm batch deletions", settings.confirmBatchDeletes) {
-                    viewModel.updateSettings { s -> s.copy(confirmBatchDeletes = it) }
-                }
-                SettingSwitchRow("Weekly auto-scan (idle & charging)", settings.autoScanWeekly) {
-                    viewModel.updateSettings { s -> s.copy(autoScanWeekly = it) }
-                }
-                SettingSwitchRow("Monthly cleanup reminder", settings.cleanupReminder) {
-                    viewModel.updateSettings { s -> s.copy(cleanupReminder = it) }
-                }
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            text = "Protected Folder Allowlist (${settings.protectedFolders.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Files inside protected folders are never selected for deletion by rule presets or Smart Clean.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            listOf("DCIM/Camera", "Music", "Documents").forEach { quick ->
+                                val active = settings.protectedFolders.any { it.equals(quick, ignoreCase = true) || it.endsWith("/$quick") }
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        if (active) viewModel.removeProtectedFolder(quick)
+                                        else viewModel.addProtectedFolder(quick)
+                                    },
+                                    label = { Text(quick.substringAfterLast('/')) },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(active),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
+                        settings.protectedFolders.forEach { folder ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { viewModel.removeProtectedFolder(folder) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove protected folder", tint = Danger, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showFolderDialog = "protected" },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("add_protected_folder_btn")
+                        ) {
+                            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Browse Protected Folder")
+                        }
 
-                Spacer(Modifier.height(Spacing.xs))
-                SettingActionRow(
-                    title = "Ignored duplicate pairs",
-                    subtitle = if (exclusionCount == 0) "No pairs currently ignored" else "$exclusionCount pairs ignored from scanning",
-                    onClick = { showExclusionsDialog = true }
-                )
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text("Recycle Bin Retention Period", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            listOf(7, 14, 30, 60).forEach { days ->
+                                val selected = settings.trashRetentionDays == days
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.updateSettings { it.copy(trashRetentionDays = days) } },
+                                    label = { Text("$days days") },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(selected),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
 
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = "Priority Keep Folders (${settings.priorityFolders.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Files in priority folders are always chosen as the keeper copy in duplicate groups.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                settings.priorityFolders.forEach { folder ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { viewModel.removePriorityFolder(folder) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.height(Spacing.xs))
+                        SettingSwitchRow("Confirm batch deletions", settings.confirmBatchDeletes) {
+                            viewModel.updateSettings { s -> s.copy(confirmBatchDeletes = it) }
+                        }
+                        SettingSwitchRow("Weekly auto-scan (idle & charging)", settings.autoScanWeekly) {
+                            viewModel.updateSettings { s -> s.copy(autoScanWeekly = it) }
+                        }
+                        SettingSwitchRow("Monthly cleanup reminder", settings.cleanupReminder) {
+                            viewModel.updateSettings { s -> s.copy(cleanupReminder = it) }
+                        }
+
+                        Spacer(Modifier.height(Spacing.xs))
+                        SettingActionRow(
+                            title = "Ignored duplicate pairs",
+                            subtitle = if (exclusionCount == 0) "No pairs currently ignored" else "$exclusionCount pairs ignored from scanning",
+                            onClick = { showExclusionsDialog = true }
+                        )
+
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = "Priority Keep Folders (${settings.priorityFolders.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        settings.priorityFolders.forEach { folder ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { viewModel.removePriorityFolder(folder) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { showFolderDialog = "priority" },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Add Priority Folder")
                         }
                     }
                 }
-                Button(
-                    onClick = { showFolderDialog = "priority" },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Add Priority Folder")
+            }
+        }
+
+        // 3b. Smart Auto-Clean Rules & Weekly Digest (Compact Expandable)
+        item {
+            SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
+                CollapsibleSectionHeader(
+                    title = "Smart Auto-Clean Rules",
+                    subtitle = if (settings.autoCleanWeekly) "Weekly schedule active" else "Paused · tap to configure",
+                    expanded = autoCleanExpanded,
+                    onToggle = { autoCleanExpanded = !autoCleanExpanded },
+                    tag = "settings_autoclean_toggle",
+                    badgeText = if (settings.autoCleanWeekly) "Active" else "Off",
+                    badgeTint = if (settings.autoCleanWeekly) Success else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                AnimatedVisibility(visible = autoCleanExpanded) {
+                    Column(modifier = Modifier.padding(top = Spacing.sm)) {
+                        SettingSwitchRow("Enable weekly Smart Auto-Clean", settings.autoCleanWeekly) {
+                            viewModel.updateSettings { s -> s.copy(autoCleanWeekly = it) }
+                        }
+                        SettingSwitchRow("Temp logs & residual crash files", settings.autoCleanTempLogs) {
+                            viewModel.updateSettings { s -> s.copy(autoCleanTempLogs = it) }
+                        }
+                        SettingSwitchRow("Cached image thumbnails", settings.autoCleanThumbnails) {
+                            viewModel.updateSettings { s -> s.copy(autoCleanThumbnails = it) }
+                        }
+                        SettingSwitchRow("Zero-byte files & empty folders", settings.autoCleanEmptyItems) {
+                            viewModel.updateSettings { s -> s.copy(autoCleanEmptyItems = it) }
+                        }
+                        SettingSwitchRow("Superseded APK installers (Trash)", settings.autoCleanOldApks) {
+                            viewModel.updateSettings { s -> s.copy(autoCleanOldApks = it) }
+                        }
+                        SettingSwitchRow("Weekly cleanup digest notification", settings.weeklyDigestEnabled) {
+                            viewModel.updateSettings { s -> s.copy(weeklyDigestEnabled = it) }
+                        }
+                        if (settings.lastAutoCleanAtMs > 0L) {
+                            Spacer(Modifier.height(Spacing.xs))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Text(
+                                    text = "Last run: ${Formatters.formatDate(settings.lastAutoCleanAtMs)} · Freed ${Formatters.formatBytes(settings.lastAutoCleanBytes)}",
+                                    style = MonoMetricStyle,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().padding(Spacing.sm)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
         // 4. Appearance Card
         item {
+            val isDark = LocalIsDarkTheme.current
             SafaiCard(tonal = true) {
                 Text(
                     text = stringResource(R.string.settings_section_appearance),
@@ -307,23 +483,139 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(Spacing.sm))
 
+                DualThemePreviewCard(settings = settings)
+                Spacer(Modifier.height(Spacing.sm))
+
                 Text("Theme Mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     ThemeMode.entries.forEach { mode ->
+                        val label = when (mode) {
+                            ThemeMode.SCHEDULE -> "Night"
+                            else -> mode.name.lowercase().replaceFirstChar { it.uppercase() }
+                        }
+                        val selected = settings.themeMode == mode
                         FilterChip(
-                            selected = settings.themeMode == mode,
+                            selected = selected,
                             onClick = { viewModel.updateSettings { it.copy(themeMode = mode) } },
-                            label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                            label = { Text(label) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(selected),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+                }
+                NightScheduleHoursPicker(
+                    startHour = settings.nightStartHour,
+                    endHour = settings.nightEndHour,
+                    scheduleEnabled = settings.themeMode == ThemeMode.SCHEDULE,
+                    onUpdateHours = { start, end ->
+                        viewModel.updateSettings { it.copy(nightStartHour = start, nightEndHour = end) }
+                    }
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                LightSurfaceStyleSelector(
+                    selected = settings.lightSurfaceStyle,
+                    onSelect = { style -> viewModel.updateSettings { it.copy(lightSurfaceStyle = style) } }
+                )
+
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = if (settings.dynamicColor) "Accent Palette (Dynamic Color Active)" else "Curated Accent Palette",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    AccentPalette.entries.forEach { pal ->
+                        val swatchColor = Color(if (isDark) pal.darkPrimaryHex else pal.lightPrimaryHex)
+                        val selected = settings.accentPalette == pal && !settings.dynamicColor
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    viewModel.updateSettings {
+                                        it.copy(accentPalette = pal, dynamicColor = false)
+                                    }
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) swatchColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) swatchColor else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        val checkTint = if (swatchColor.luminance() > 0.5f) {
+                                            Color(0xFF0F172A)
+                                        } else {
+                                            Color.White
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = checkTint,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = pal.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(Spacing.xs))
+                Text("Text Size Comfort", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    com.example.data.settings.FontScalePreset.entries.forEach { preset ->
+                        val selected = settings.fontScalePreset == preset
+                        FilterChip(
+                            selected = selected,
+                            onClick = { viewModel.updateSettings { it.copy(fontScalePreset = preset) } },
+                            label = { Text(preset.label) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(selected),
                             shape = RoundedCornerShape(10.dp)
                         )
                     }
                 }
 
+                Spacer(Modifier.height(Spacing.xs))
                 SettingSwitchRow("AMOLED pure black background", settings.amoledBlack) {
                     viewModel.updateSettings { s -> s.copy(amoledBlack = it) }
+                }
+                SettingSwitchRow("Auto-Dark on Battery Saver", settings.autoDarkOnBatterySaver) {
+                    viewModel.updateSettings { s -> s.copy(autoDarkOnBatterySaver = it) }
+                }
+                SettingSwitchRow("High-contrast card borders & text", settings.highContrastMode) {
+                    viewModel.updateSettings { s -> s.copy(highContrastMode = it) }
                 }
                 SettingSwitchRow("Material You dynamic color", settings.dynamicColor) {
                     viewModel.updateSettings { s -> s.copy(dynamicColor = it) }
@@ -333,6 +625,18 @@ fun SettingsScreen(
                 }
                 SettingSwitchRow("Reduce motion (instant animations)", settings.reduceMotion) {
                     viewModel.updateSettings { s -> s.copy(reduceMotion = it) }
+                }
+
+                if (settings.dismissedTips.isNotEmpty()) {
+                    Spacer(Modifier.height(Spacing.xs))
+                    SettingActionRow(
+                        title = "Show guided tips again",
+                        subtitle = "${settings.dismissedTips.size} dismissed tip(s) will reappear",
+                        onClick = {
+                            viewModel.updateSettings { s -> s.copy(dismissedTips = emptySet()) }
+                            onShowSnackbar("Guided tips restored")
+                        }
+                    )
                 }
             }
         }
@@ -362,6 +666,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(Spacing.xs))
 
                     val maxFreed = history.maxOfOrNull { it.freedBytes }.takeIf { it != null && it > 0 } ?: 1L
+                    val barColor = MaterialTheme.colorScheme.primary
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -376,7 +681,7 @@ fun SettingsScreen(
                             val left = index * (barWidth + gap)
                             val top = size.height - barHeight.coerceAtLeast(4f)
                             drawRoundRect(
-                                color = Teal400,
+                                color = barColor,
                                 topLeft = Offset(left, top),
                                 size = Size(barWidth, barHeight.coerceAtLeast(4f)),
                                 cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
@@ -395,63 +700,80 @@ fun SettingsScreen(
             }
         }
 
-        // 6. How Matching Works Card (Plain-text breakdown)
+        // 6. How Matching Works Card (Compact Expandable)
         item {
-            SafaiCard(tonal = true) {
-                Text(
-                    text = "How Matching Works",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+            SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
+                CollapsibleSectionHeader(
+                    title = "How Matching Works",
+                    subtitle = "Exact bytes · visual similarity · audio tags",
+                    expanded = matchingExpanded,
+                    onToggle = { matchingExpanded = !matchingExpanded },
+                    tag = "settings_matching_toggle"
                 )
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = "Safai uses strict on-device algorithms to detect duplicates without sending any data online:\n\n" +
-                        "• Exact duplicates: Byte-identical streaming SHA-256 hash match.\n" +
-                        "• Similar photos: 64-bit perceptual visual hash (dHash) comparing structural layout.\n" +
-                        "• Same song: Matching ID3 artist + title tags and duration.\n" +
-                        "• Name variations: Normalized filenames with copy suffixes like (1), - Copy, or _copy_2 stripped.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // How matching works (file 11 §5)
-        item {
-            SafaiCard(tonal = true) {
-                Text(
-                    text = "How Matching Works",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(
-                        text = "• Exact duplicates: Verified byte-for-byte using cryptographic SHA-256 binary hashing.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "• Similar photos: Visual perception hashing (dHash) robust to resizing, compression, and slight crops.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "• Audio tracks: Matched when embedded ID3 tags (track title + artist) and duration closely agree across bitrates or formats.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "• Copy names: Normalized filename comparison detecting copy suffixes like ' (1)', ' - Copy', and bracketed variations.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                AnimatedVisibility(visible = matchingExpanded) {
+                    Column(
+                        modifier = Modifier.padding(top = Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Text(
+                            text = "• Exact matches: Verified byte-for-byte so identical copies are 100% safe to clean.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "• Similar photos: Visual similarity catches resized, burst, and slightly cropped shots.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "• Audio tracks: Groups matching songs using embedded tags and duration across formats.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "• Copy names: Flags accidental re-downloads like '(1)' or '- Copy'.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
 
-        // 7. About Card & Crash Logging
+        // 7. Diagnostics & Health
+        item {
+            SafaiCard(tonal = true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Diagnostics & Health",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${diagnosticsEntries.size} recent event(s) logged locally",
+                            style = MonoMetricStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showDiagnosticsDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("open_diagnostics_btn")
+                    ) {
+                        Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("View Log")
+                    }
+                }
+            }
+        }
+
+        // 8. About Card & Crash Logging
         item {
             SafaiCard(tonal = true) {
                 Text(
@@ -461,7 +783,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
-                    text = "Safai v2.0",
+                    text = "Safai v4.0",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
@@ -472,7 +794,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "100% offline, verified SHA-256 duplicate detection, safe 30-day Recycle Bin, and complete user privacy.",
+                    text = "100% offline duplicate detection, 30-day Recycle Bin recovery, and zero data tracking.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -485,8 +807,15 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                viewModel.shareCrashLogIntent()?.let {
-                                    context.startActivity(Intent.createChooser(it, "Share crash log"))
+                                val shareIntent = viewModel.shareCrashLogIntent()
+                                if (shareIntent != null) {
+                                    val res = com.example.core.SafeFileActions.openSystemIntent(
+                                        context = context,
+                                        primaryIntent = Intent.createChooser(shareIntent, "Share crash log"),
+                                        diagnostics = appContainer.diagnosticsLogger,
+                                        errorMessage = "No app available to share crash log"
+                                    )
+                                    if (!res.success && res.message != null) onShowSnackbar(res.message)
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -509,8 +838,7 @@ fun SettingsScreen(
                 }
             }
         }
-
-        item { Spacer(Modifier.height(Spacing.xl)) }
+    }
     }
 
     // Folder selection dialog
@@ -521,6 +849,7 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showFolderDialog = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Select Folder") },
             text = {
                 Column(modifier = Modifier.heightIn(max = 300.dp)) {
@@ -558,6 +887,7 @@ fun SettingsScreen(
                         val path = currentDir.absolutePath
                         if (showFolderDialog == "excluded") viewModel.addExcludedFolder(path)
                         else if (showFolderDialog == "priority") viewModel.addPriorityFolder(path)
+                        else if (showFolderDialog == "protected") viewModel.addProtectedFolder(path)
                         showFolderDialog = null
                     }
                 ) {
@@ -576,6 +906,7 @@ fun SettingsScreen(
     if (showExclusionsDialog) {
         AlertDialog(
             onDismissRequest = { showExclusionsDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -629,6 +960,129 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showExclusionsDialog = false }) {
                     Text("Close")
+                }
+            }
+        )
+    }
+
+    // Diagnostics Log Dialog
+    if (showDiagnosticsDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiagnosticsDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Diagnostics Log (${diagnosticsEntries.size})")
+                    if (diagnosticsEntries.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                viewModel.clearDiagnostics()
+                                onShowSnackbar("Diagnostics log cleared")
+                            }
+                        ) {
+                            Text("Clear", color = Danger)
+                        }
+                    }
+                }
+            },
+            text = {
+                if (diagnosticsEntries.isEmpty()) {
+                    Text(
+                        text = "No errors or warnings recorded. Safai is running cleanly.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        items(diagnosticsEntries.reversed()) { entry ->
+                            val sevColor = when (entry.severity) {
+                                com.example.core.DiagnosticsSeverity.ERROR -> Danger
+                                com.example.core.DiagnosticsSeverity.WARNING -> Warning
+                                com.example.core.DiagnosticsSeverity.INFO -> MaterialTheme.colorScheme.primary
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(Spacing.xs),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${entry.severity.name} · ${entry.subsystem.name}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = sevColor
+                                        )
+                                        Text(
+                                            text = Formatters.formatDate(entry.timestampMs),
+                                            style = MonoMetricStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (!entry.detail.isNullOrBlank()) {
+                                        Text(
+                                            text = entry.detail,
+                                            style = MonoMetricStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    TextButton(
+                        onClick = {
+                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cb.setPrimaryClip(android.content.ClipData.newPlainText("Safai Diagnostics", viewModel.exportDiagnosticsText()))
+                            onShowSnackbar("Diagnostics copied to clipboard")
+                        }
+                    ) {
+                        Text("Copy")
+                    }
+                    TextButton(
+                        onClick = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Safai Diagnostics Log")
+                                putExtra(Intent.EXTRA_TEXT, viewModel.exportDiagnosticsText())
+                            }
+                            val res = com.example.core.SafeFileActions.openSystemIntent(
+                                context = context,
+                                primaryIntent = Intent.createChooser(share, "Share diagnostics"),
+                                diagnostics = appContainer.diagnosticsLogger,
+                                errorMessage = "No app available to share diagnostics"
+                            )
+                            if (!res.success && res.message != null) onShowSnackbar(res.message)
+                        }
+                    ) {
+                        Text("Share")
+                    }
+                    Button(onClick = { showDiagnosticsDialog = false }) {
+                        Text("Close")
+                    }
                 }
             }
         )
@@ -694,5 +1148,54 @@ private fun SettingActionRow(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun CollapsibleSectionHeader(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    tag: String,
+    badgeText: String? = null,
+    badgeTint: Color = MaterialTheme.colorScheme.primary
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 2.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            if (badgeText != null) {
+                SafetyBadgeChip(text = badgeText, tint = badgeTint)
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

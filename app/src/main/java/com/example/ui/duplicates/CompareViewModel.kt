@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
 import com.example.data.repository.FileRepository
 import com.example.domain.model.DuplicateGroupUi
 import com.example.domain.model.MediaCategory
@@ -25,7 +28,8 @@ class CompareViewModel(
     private val context: Context,
     private val fileRepository: FileRepository,
     private val trashUseCase: TrashUseCase,
-    private val targetGroupId: Long
+    private val targetGroupId: Long,
+    private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
 
     val playerCoordinator = PlayerCoordinator(context).apply {
@@ -34,6 +38,12 @@ class CompareViewModel(
 
     private val _currentIndex = MutableStateFlow(0)
     private val _fileKeepOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private val _errorState = MutableStateFlow<UiError?>(null)
+    val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    fun clearError() {
+        _errorState.value = null
+    }
 
     val uiState: StateFlow<CompareUiState> = combine(
         fileRepository.groupsUi(),
@@ -113,7 +123,24 @@ class CompareViewModel(
                 fileRepository.updateFileMetadata(path, title, artist, album)
                 onComplete()
             } catch (t: Throwable) {
-                android.util.Log.e("CompareViewModel", "updateMetadata error", t)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Failed updating tags", t)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Metadata Error", t.localizedMessage ?: "Failed")
+                onComplete()
+            }
+        }
+    }
+
+    fun updateBatchFullAudioMetadata(
+        updates: Map<String, com.example.ui.components.EntryMetadataState>,
+        onComplete: () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                fileRepository.batchUpdateFullAudioMetadata(updates)
+                onComplete()
+            } catch (t: Throwable) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Batch tag update failed", t)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Metadata Error", t.localizedMessage ?: "Failed")
                 onComplete()
             }
         }
@@ -126,7 +153,8 @@ class CompareViewModel(
                 fileRepository.markNotDuplicate(group)
                 onFinished()
             } catch (t: Throwable) {
-                android.util.Log.e("CompareViewModel", "markNotDuplicate error", t)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not ignore duplicate group", t)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Ignore Pair Failed", t.localizedMessage ?: "Failed")
             }
         }
     }
@@ -136,19 +164,26 @@ class CompareViewModel(
         viewModelScope.launch {
             try {
                 val overrides = _fileKeepOverrides.value
-                val filesToRemove = group.files.filter { m ->
+                var filesToRemove = group.files.filter { m ->
                     !(overrides[m.file.path] ?: m.recommendedKeep)
                 }.map { it.file }
+
+                if (filesToRemove.isEmpty() && group.files.size > 1) {
+                    val keeper = group.files.firstOrNull { it.recommendedKeep } ?: group.files.first()
+                    filesToRemove = group.files.filter { it.file.path != keeper.file.path }.map { it.file }
+                }
 
                 if (filesToRemove.isNotEmpty()) {
                     val result = trashUseCase.trashFromGroups(mapOf(group.id to filesToRemove))
                     onFinished(result)
                 } else {
-                    onFinished(BatchResult(emptyList(), emptyList()))
+                    onFinished(BatchResult(emptyList(), listOf("No duplicate copies found to clean"), 0L))
                 }
             } catch (t: Throwable) {
-                android.util.Log.e("CompareViewModel", "cleanGroup error", t)
-                onFinished(BatchResult(emptyList(), emptyList()))
+                val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed to clean duplicate set", t)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", t.localizedMessage ?: "Failed")
+                _errorState.value = err
+                onFinished(BatchResult(emptyList(), listOf(err.message), 0L))
             }
         }
     }

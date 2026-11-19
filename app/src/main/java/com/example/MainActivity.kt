@@ -2,9 +2,9 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -16,14 +16,23 @@ import com.example.data.settings.AppSettings
 import com.example.ui.nav.*
 import com.example.ui.theme.SafaiTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var initialRouteExtra: String? = null
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = androidx.activity.SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
 
         val container = (application as SafaiApp).container
         val settingsRepository = container.settingsRepository
@@ -48,6 +57,12 @@ class MainActivity : ComponentActivity() {
                         "storage" -> navController.navigate(Route.Storage.path)
                         "recycle_bin" -> navController.navigate(Route.RecycleBin.path)
                         "studio", "ai_music_studio" -> navController.navigate(Route.AiMusicStudio.path)
+                        "social_cleaner" -> navController.navigate(Route.SocialCleaner.path)
+                        "compressor" -> navController.navigate(Route.Compressor.path)
+                        "photo_audit" -> navController.navigate(Route.PhotoAudit.path)
+                        "private_vault", "vault" -> navController.navigate(Route.PrivateVault.path)
+                        "apk_inspector" -> navController.navigate(Route.ApkInspector.path)
+                        "quick_folders" -> navController.navigate(Route.QuickFolders.path)
                     }
                     initialRouteExtra = null
                 }

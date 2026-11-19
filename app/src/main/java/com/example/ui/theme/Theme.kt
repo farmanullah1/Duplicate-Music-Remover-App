@@ -1,81 +1,149 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
+import android.os.PowerManager
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.*
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
+import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
+import com.example.data.settings.FontScalePreset
+import com.example.data.settings.LightSurfaceStyle
 import com.example.data.settings.ThemeMode
+import com.example.data.settings.isNightScheduleActive
+import kotlinx.coroutines.delay
+import java.util.Calendar
+
+val LocalIsDarkTheme = staticCompositionLocalOf { true }
+val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.TEAL }
+val LocalHighContrast = staticCompositionLocalOf { false }
+val LocalFontScalePreset = staticCompositionLocalOf { FontScalePreset.STANDARD }
+val LocalLightSurfaceStyle = staticCompositionLocalOf { LightSurfaceStyle.CRISP_WHITE }
+val LocalHapticsEnabled = staticCompositionLocalOf { true }
+
+fun resolveIsDarkTheme(
+    mode: ThemeMode,
+    systemDark: Boolean,
+    nightScheduleActive: Boolean,
+    autoDarkOnBatterySaver: Boolean,
+    isPowerSaveMode: Boolean
+): Boolean {
+    if (autoDarkOnBatterySaver && isPowerSaveMode) return true
+    return when (mode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.SCHEDULE -> nightScheduleActive
+    }
+}
 
 @Composable
 fun SafaiTheme(
     settings: AppSettings,
     content: @Composable () -> Unit
 ) {
-    val dark = when (settings.themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        else -> isSystemInDarkTheme()
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+
+    val powerManager = remember(context) {
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    }
+    var isPowerSave by remember {
+        mutableStateOf(powerManager?.isPowerSaveMode == true)
     }
 
-    val context = LocalContext.current
-    val colorScheme = when {
-        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    DisposableEffect(context, powerManager) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                isPowerSave = powerManager?.isPowerSaveMode == true
+            }
         }
-        dark -> {
-            val bg = if (settings.amoledBlack) DarkBg else Color(0xFF0B0F14)
-            darkColorScheme(
-                primary = Teal400,
-                onPrimary = Color(0xFF00201C),
-                primaryContainer = Teal900,
-                onPrimaryContainer = Color(0xFFB9F5EC),
-                secondary = Violet400,
-                onSecondary = Color(0xFF1E0E62),
-                secondaryContainer = Color(0xFF37277E),
-                onSecondaryContainer = Color(0xFFE4DFFF),
-                tertiary = Gold400,
-                error = Danger,
-                background = bg,
-                surface = DarkSurface,
-                surfaceContainer = DarkSurface2,
-                surfaceContainerHigh = DarkSurface3,
-                outline = DarkOutline,
-                outlineVariant = DarkOutline.copy(alpha = 0.6f),
-                onSurface = DarkText,
-                onSurfaceVariant = DarkTextDim
-            )
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
         }
-        else -> {
-            lightColorScheme(
-                primary = Teal600,
-                onPrimary = Color.White,
-                primaryContainer = Color(0xFFB9F5EC),
-                onPrimaryContainer = Teal900,
-                secondary = Violet600,
-                onSecondary = Color.White,
-                secondaryContainer = Color(0xFFE4DFFF),
-                onSecondaryContainer = Color(0xFF1E0E62),
-                tertiary = Gold700,
-                error = Danger,
-                background = LightBg,
-                surface = LightSurface,
-                surfaceContainer = LightSurface2,
-                surfaceContainerHigh = Color(0xFFE2E8F0),
-                outline = LightOutline,
-                outlineVariant = LightOutline.copy(alpha = 0.6f),
-                onSurface = LightText,
-                onSurfaceVariant = LightTextDim
-            )
+        isPowerSave = powerManager?.isPowerSaveMode == true
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
         }
     }
+
+    var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    LaunchedEffect(settings.themeMode) {
+        while (settings.themeMode == ThemeMode.SCHEDULE) {
+            currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            delay(60_000L)
+        }
+    }
+
+    val nightActive = isNightScheduleActive(
+        hourOfDay = currentHour,
+        startHour = settings.nightStartHour,
+        endHour = settings.nightEndHour
+    )
+    val dark = resolveIsDarkTheme(
+        mode = settings.themeMode,
+        systemDark = systemDark,
+        nightScheduleActive = nightActive,
+        autoDarkOnBatterySaver = settings.autoDarkOnBatterySaver,
+        isPowerSaveMode = isPowerSave
+    )
+
+    val palette = settings.accentPalette
+    val highContrast = settings.highContrastMode
+    val lightStyle = settings.lightSurfaceStyle
+    val rawScheme = when {
+        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val dyn = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (dark) {
+                dyn.copy(
+                    onBackground = DarkText,
+                    onSurface = DarkText,
+                    onSurfaceVariant = DarkTextDim,
+                    onError = Color.White
+                )
+            } else {
+                dyn
+            }
+        }
+        dark -> buildDarkScheme(palette, settings.amoledBlack, highContrast)
+        else -> buildLightScheme(palette, highContrast, lightStyle)
+    }
+
+    val reduce = settings.reduceMotion || rememberAnimatorScaleZero()
+    val animatedScheme = animateColorScheme(rawScheme, reduce)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -88,17 +156,225 @@ fun SafaiTheme(
         }
     }
 
-    val reduce = settings.reduceMotion || rememberAnimatorScaleZero()
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, settings.fontScalePreset) {
+        Density(
+            density = baseDensity.density,
+            fontScale = baseDensity.fontScale * settings.fontScalePreset.scale
+        )
+    }
 
     CompositionLocalProvider(
         LocalReduceMotion provides reduce,
-        LocalSpacing provides Spacing
+        LocalSpacing provides Spacing,
+        LocalIsDarkTheme provides dark,
+        LocalAccentPalette provides palette,
+        LocalHighContrast provides highContrast,
+        LocalFontScalePreset provides settings.fontScalePreset,
+        LocalLightSurfaceStyle provides lightStyle,
+        LocalHapticsEnabled provides settings.haptics,
+        LocalDensity provides scaledDensity
     ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = animatedScheme,
             typography = SafaiTypography,
-            shapes = SafaiShapes,
-            content = content
-        )
+            shapes = SafaiShapes
+        ) {
+            CompositionLocalProvider(LocalContentColor provides animatedScheme.onBackground) {
+                Surface(
+                    color = animatedScheme.background,
+                    contentColor = animatedScheme.onBackground
+                ) {
+                    content()
+                }
+            }
+        }
     }
+}
+
+internal fun buildDarkScheme(
+    palette: AccentPalette,
+    amoledBlack: Boolean,
+    highContrast: Boolean
+): ColorScheme {
+    val bg = if (amoledBlack) DarkBg else DarkCanvas
+    val primary = Color(palette.darkPrimaryHex)
+    val secondary = Color(palette.darkSecondaryHex)
+    val primaryContainer = when (palette) {
+        AccentPalette.MONOCHROME -> Color(0xFF27303F)
+        AccentPalette.TEAL -> Color(0xFF0A3A35)
+        AccentPalette.INDIGO -> Color(0xFF282669)
+        AccentPalette.AMBER -> Color(0xFF472C05)
+        AccentPalette.ROSE -> Color(0xFF521325)
+    }
+    val onPrimaryContainer = when (palette) {
+        AccentPalette.MONOCHROME -> Color(0xFFFFFFFF)
+        AccentPalette.TEAL -> Color(0xFFB9F5EC)
+        AccentPalette.INDIGO -> Color(0xFFE0E7FF)
+        AccentPalette.AMBER -> Color(0xFFFEF3C7)
+        AccentPalette.ROSE -> Color(0xFFFFE4E6)
+    }
+    val onPrimary = when (palette) {
+        AccentPalette.MONOCHROME -> Color(0xFF0B0F14)
+        AccentPalette.INDIGO, AccentPalette.ROSE -> Color(0xFF0F172A)
+        AccentPalette.AMBER -> Color(0xFF1C1003)
+        AccentPalette.TEAL -> Color(0xFF05201D)
+    }
+
+    val cardBase = if (amoledBlack) Color(0xFF0C1016) else DarkSurface2
+    val cardHigh = if (amoledBlack) Color(0xFF151B24) else DarkSurface3
+    val outlineColor = if (highContrast) Color(0xFF64748B) else DarkOutline
+    val outlineVariantColor = if (highContrast) Color(0xFF475569) else DarkOutline.copy(alpha = if (amoledBlack) 0.92f else 0.85f)
+    val textDim = if (highContrast) Color(0xFFF1F5F9) else DarkTextDim
+
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        onSecondary = Color(0xFF0F172A),
+        secondaryContainer = DarkSurface3,
+        onSecondaryContainer = DarkText,
+        tertiary = Gold400,
+        onTertiary = Color(0xFF1C1003),
+        tertiaryContainer = Color(0xFF3F2B08),
+        onTertiaryContainer = Color(0xFFFEF3C7),
+        error = Danger,
+        onError = Color.White,
+        errorContainer = Color(0xFF5C1111),
+        onErrorContainer = Color(0xFFFEE2E2),
+        background = bg,
+        onBackground = DarkText,
+        surface = DarkSurface,
+        onSurface = DarkText,
+        surfaceVariant = cardBase,
+        onSurfaceVariant = textDim,
+        surfaceContainerLowest = bg,
+        surfaceContainerLow = DarkSurface,
+        surfaceContainer = cardBase,
+        surfaceContainerHigh = cardHigh,
+        surfaceContainerHighest = Color(0xFF283242),
+        inverseSurface = Color(0xFFF1F5F9),
+        inverseOnSurface = Color(0xFF0F172A),
+        inversePrimary = Color(palette.lightPrimaryHex),
+        surfaceTint = primary,
+        scrim = Color.Black,
+        outline = outlineColor,
+        outlineVariant = outlineVariantColor
+    )
+}
+
+internal fun buildLightScheme(
+    palette: AccentPalette,
+    highContrast: Boolean,
+    lightSurfaceStyle: LightSurfaceStyle = LightSurfaceStyle.CRISP_WHITE
+): ColorScheme {
+    val primary = Color(palette.lightPrimaryHex)
+    val secondary = Color(palette.lightSecondaryHex)
+    val primaryContainer = when (palette) {
+        AccentPalette.MONOCHROME -> Color(0xFFE2E8F0)
+        AccentPalette.TEAL -> Color(0xFFCCFBF1)
+        AccentPalette.INDIGO -> Color(0xFFE0E7FF)
+        AccentPalette.AMBER -> Color(0xFFFEF3C7)
+        AccentPalette.ROSE -> Color(0xFFFFE4E6)
+    }
+    val onPrimaryContainer = when (palette) {
+        AccentPalette.MONOCHROME -> Color(0xFF0F172A)
+        AccentPalette.TEAL -> Color(0xFF134E4A)
+        AccentPalette.INDIGO -> Color(0xFF312E81)
+        AccentPalette.AMBER -> Color(0xFF78350F)
+        AccentPalette.ROSE -> Color(0xFF881337)
+    }
+
+    val warm = lightSurfaceStyle == LightSurfaceStyle.WARM_PAPER
+    val bg = if (warm) WarmPaperBg else LightBg
+    val surf = if (warm) WarmPaperSurface else LightSurface
+    val surf2 = if (warm) WarmPaperSurface2 else LightSurface2
+    val surf3 = if (warm) WarmPaperSurface3 else LightSurface3
+    val ink = if (warm) WarmPaperText else LightText
+    val baseDim = if (warm) WarmPaperTextDim else LightTextDim
+    val baseOutline = if (warm) WarmPaperOutline else LightOutline
+
+    val outlineColor = if (highContrast) Color(0xFF64748B) else baseOutline
+    val outlineVariantColor = if (highContrast) Color(0xFF94A3B8) else baseOutline.copy(alpha = 0.85f)
+    val textDim = if (highContrast) ink.copy(alpha = 0.88f) else baseDim
+
+    return lightColorScheme(
+        primary = primary,
+        onPrimary = Color.White,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        onSecondary = Color.White,
+        secondaryContainer = surf3,
+        onSecondaryContainer = ink,
+        tertiary = Gold700,
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFFEF3C7),
+        onTertiaryContainer = Color(0xFF78350F),
+        error = Danger,
+        onError = Color.White,
+        errorContainer = Color(0xFFFEE2E2),
+        onErrorContainer = Color(0xFF7F1D1D),
+        background = bg,
+        onBackground = ink,
+        surface = surf,
+        onSurface = ink,
+        surfaceVariant = surf2,
+        onSurfaceVariant = textDim,
+        surfaceContainerLowest = surf,
+        surfaceContainerLow = surf,
+        surfaceContainer = surf,
+        surfaceContainerHigh = surf2,
+        surfaceContainerHighest = surf3,
+        inverseSurface = Color(0xFF1E293B),
+        inverseOnSurface = Color(0xFFF8FAFC),
+        inversePrimary = Color(palette.darkPrimaryHex),
+        surfaceTint = primary,
+        scrim = Color.Black,
+        outline = outlineColor,
+        outlineVariant = outlineVariantColor
+    )
+}
+
+@Composable
+private fun animateColorScheme(target: ColorScheme, reduceMotion: Boolean): ColorScheme {
+    val spec = tween<Color>(durationMillis = if (reduceMotion) 0 else 260)
+
+    @Composable
+    fun anim(c: Color, label: String): Color {
+        val v by animateColorAsState(targetValue = c, animationSpec = spec, label = label)
+        return v
+    }
+
+    return target.copy(
+        primary = anim(target.primary, "primary"),
+        onPrimary = anim(target.onPrimary, "onPrimary"),
+        primaryContainer = anim(target.primaryContainer, "primaryContainer"),
+        onPrimaryContainer = anim(target.onPrimaryContainer, "onPrimaryContainer"),
+        secondary = anim(target.secondary, "secondary"),
+        onSecondary = anim(target.onSecondary, "onSecondary"),
+        secondaryContainer = anim(target.secondaryContainer, "secondaryContainer"),
+        onSecondaryContainer = anim(target.onSecondaryContainer, "onSecondaryContainer"),
+        tertiary = anim(target.tertiary, "tertiary"),
+        onTertiary = anim(target.onTertiary, "onTertiary"),
+        error = anim(target.error, "error"),
+        onError = anim(target.onError, "onError"),
+        errorContainer = anim(target.errorContainer, "errorContainer"),
+        onErrorContainer = anim(target.onErrorContainer, "onErrorContainer"),
+        background = anim(target.background, "background"),
+        onBackground = anim(target.onBackground, "onBackground"),
+        surface = anim(target.surface, "surface"),
+        onSurface = anim(target.onSurface, "onSurface"),
+        surfaceVariant = anim(target.surfaceVariant, "surfaceVariant"),
+        onSurfaceVariant = anim(target.onSurfaceVariant, "onSurfaceVariant"),
+        surfaceContainerLowest = anim(target.surfaceContainerLowest, "surfaceContainerLowest"),
+        surfaceContainerLow = anim(target.surfaceContainerLow, "surfaceContainerLow"),
+        surfaceContainer = anim(target.surfaceContainer, "surfaceContainer"),
+        surfaceContainerHigh = anim(target.surfaceContainerHigh, "surfaceContainerHigh"),
+        surfaceContainerHighest = anim(target.surfaceContainerHighest, "surfaceContainerHighest"),
+        outline = anim(target.outline, "outline"),
+        outlineVariant = anim(target.outlineVariant, "outlineVariant")
+    )
 }

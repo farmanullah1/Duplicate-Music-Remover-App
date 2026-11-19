@@ -109,8 +109,164 @@ class FileRepository(
             .filter { it.category == MediaCategory.AUDIO }
     }
 
+    suspend fun getAllCompressibleMedia(): List<MediaFile> = withContext(ioDispatcher) {
+        scannedFileDao.all()
+            .map { it.toMediaFile() }
+            .filter { it.category == MediaCategory.AUDIO || it.category == MediaCategory.IMAGE }
+    }
+
     suspend fun updateFileMetadata(path: String, title: String?, artist: String?, album: String?) = withContext(ioDispatcher) {
         scannedFileDao.updateMetadata(path, title, artist, album)
+    }
+
+    suspend fun batchUpdateMetadata(paths: List<String>, artist: String?, album: String?) = withContext(ioDispatcher) {
+        for (path in paths) {
+            val existing = scannedFileDao.get(path)
+            scannedFileDao.updateMetadata(
+                path = path,
+                title = existing?.title,
+                artist = if (!artist.isNullOrBlank()) artist else existing?.artist,
+                album = if (!album.isNullOrBlank()) album else existing?.album
+            )
+        }
+    }
+
+    suspend fun batchUpdateFullAudioMetadata(
+        updates: Map<String, com.example.ui.components.EntryMetadataState>
+    ) = withContext(ioDispatcher) {
+        for ((path, data) in updates) {
+            val existing = scannedFileDao.get(path) ?: continue
+            val finalAlbum = if (data.year.isNotBlank()) {
+                val base = data.album.ifBlank { existing.album ?: "" }
+                if (base.isNotBlank() && !base.contains(data.year)) {
+                    "$base (${data.year})"
+                } else if (base.isNotBlank()) {
+                    base
+                } else {
+                    data.year
+                }
+            } else {
+                data.album.ifBlank { null } ?: existing.album
+            }
+
+            scannedFileDao.updateMetadata(
+                path = path,
+                title = data.title.ifBlank { null } ?: existing.title,
+                artist = data.artist.ifBlank { null } ?: existing.artist,
+                album = finalAlbum
+            )
+        }
+    }
+
+    suspend fun renameFile(oldPath: String, newName: String): Boolean = withContext(ioDispatcher) {
+        try {
+            val file = java.io.File(oldPath)
+            if (!file.exists()) return@withContext false
+            val parent = file.parentFile ?: return@withContext false
+            val target = java.io.File(parent, newName)
+            if (target.exists()) return@withContext false
+            val success = file.renameTo(target)
+            if (success) {
+                scannedFileDao.updatePathAndName(oldPath, target.absolutePath, newName)
+                duplicateDao.updateMemberPath(oldPath, target.absolutePath)
+                true
+            } else false
+        } catch (e: Exception) {
+            android.util.Log.e("FileRepository", "renameFile failed", e)
+            false
+        }
+    }
+
+    data class MoveResult(
+        val movedPairs: List<Pair<String, String>>,
+        val failed: List<String>
+    )
+
+    suspend fun moveFiles(paths: List<String>, targetDir: java.io.File): MoveResult = withContext(ioDispatcher) {
+        if (!targetDir.exists() && !targetDir.mkdirs()) {
+            return@withContext MoveResult(emptyList(), listOf("Could not create ${targetDir.name}"))
+        }
+        val moved = mutableListOf<Pair<String, String>>()
+        val failed = mutableListOf<String>()
+
+        for (srcPath in paths) {
+            val src = java.io.File(srcPath)
+            if (!src.exists() || !src.isFile) {
+                failed.add("${src.name}: File unavailable")
+                continue
+            }
+            if (src.parentFile?.absolutePath == targetDir.absolutePath) {
+                continue
+            }
+            var dest = java.io.File(targetDir, src.name)
+            if (dest.exists()) {
+                val base = src.nameWithoutExtension
+                val ext = src.extension
+                var suffix = 1
+                while (dest.exists()) {
+                    val candidateName = if (ext.isNotEmpty()) "${base}_$suffix.$ext" else "${base}_$suffix"
+                    dest = java.io.File(targetDir, candidateName)
+                    suffix++
+                }
+            }
+            val ok = runCatching {
+                if (src.renameTo(dest)) {
+                    true
+                } else {
+                    src.inputStream().use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (dest.length() == src.length()) {
+                        src.delete()
+                        true
+                    } else {
+                        dest.delete()
+                        false
+                    }
+                }
+            }.getOrDefault(false)
+
+            if (ok) {
+                scannedFileDao.updatePathAndName(src.absolutePath, dest.absolutePath, dest.name)
+                duplicateDao.updateMemberPath(src.absolutePath, dest.absolutePath)
+                moved.add(src.absolutePath to dest.absolutePath)
+            } else {
+                failed.add("${src.name}: Permission denied or I/O failure")
+            }
+        }
+        MoveResult(moved, failed)
+    }
+
+    suspend fun undoMove(movedPairs: List<Pair<String, String>>): Int = withContext(ioDispatcher) {
+        var restored = 0
+        for ((originalPath, currentPath) in movedPairs) {
+            val curr = java.io.File(currentPath)
+            val orig = java.io.File(originalPath)
+            if (!curr.exists()) continue
+            orig.parentFile?.mkdirs()
+            val ok = runCatching {
+                if (!orig.exists() && curr.renameTo(orig)) {
+                    true
+                } else if (!orig.exists()) {
+                    curr.inputStream().use { input ->
+                        orig.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (orig.length() == curr.length()) {
+                        curr.delete()
+                        true
+                    } else {
+                        orig.delete()
+                        false
+                    }
+                } else false
+            }.getOrDefault(false)
+            if (ok) {
+                scannedFileDao.updatePathAndName(currentPath, originalPath, orig.name)
+                duplicateDao.updateMemberPath(currentPath, originalPath)
+                restored++
+            }
+        }
+        restored
     }
 
     fun openGroupCount(): Flow<Int> = duplicateDao.openGroupCount()

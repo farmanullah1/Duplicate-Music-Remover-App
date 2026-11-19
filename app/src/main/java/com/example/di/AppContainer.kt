@@ -5,7 +5,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
+import com.example.core.DiagnosticsLogger
 import com.example.data.db.AppDatabase
+import com.example.data.inspector.ApkAndDownloadInspector
 import com.example.data.junk.JunkScanner
 import com.example.data.repository.FileRepository
 import com.example.data.repository.StatsRepository
@@ -17,6 +19,8 @@ import com.example.data.settings.SettingsRepository
 import com.example.data.storage.StorageAnalyzer
 import com.example.data.trash.FileOps
 import com.example.data.trash.RecycleBinManager
+import com.example.data.vault.VaultCryptoManager
+import com.example.data.vault.VaultRepository
 import com.example.domain.usecase.RecommendKeeperUseCase
 import com.example.domain.usecase.ScanUseCase
 import com.example.domain.usecase.SmartCleanUseCase
@@ -37,6 +41,7 @@ inline fun <reified VM : ViewModel> viewModelFactory(crossinline creator: () -> 
 interface AppContainer {
     val context: Context
     val database: AppDatabase
+    val diagnosticsLogger: DiagnosticsLogger
     val settingsRepository: SettingsRepository
     val fileRepository: FileRepository
     val statsRepository: StatsRepository
@@ -48,6 +53,11 @@ interface AppContainer {
     val fileOps: FileOps
     val junkScanner: JunkScanner
     val storageAnalyzer: StorageAnalyzer
+    val socialMediaScanner: com.example.data.social.SocialMediaScanner
+    val quickFolderScanner: com.example.data.cleaner.QuickFolderScanner
+    val vaultCryptoManager: VaultCryptoManager
+    val vaultRepository: VaultRepository
+    val apkAndDownloadInspector: ApkAndDownloadInspector
     val recommendKeeperUseCase: RecommendKeeperUseCase
     val scanUseCase: ScanUseCase
     val trashUseCase: TrashUseCase
@@ -66,7 +76,13 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             context,
             AppDatabase::class.java,
             "safai_db"
-        ).build()
+        )
+            .addMigrations(AppDatabase.MIGRATION_3_4)
+            .build()
+    }
+
+    override val diagnosticsLogger: DiagnosticsLogger by lazy {
+        DiagnosticsLogger(context.filesDir)
     }
 
     override val settingsRepository: SettingsRepository by lazy {
@@ -132,6 +148,38 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
 
     override val storageAnalyzer: StorageAnalyzer by lazy {
         StorageAnalyzer(fileScanner)
+    }
+
+    override val socialMediaScanner: com.example.data.social.SocialMediaScanner by lazy {
+        com.example.data.social.SocialMediaScanner()
+    }
+
+    override val quickFolderScanner: com.example.data.cleaner.QuickFolderScanner by lazy {
+        com.example.data.cleaner.QuickFolderScanner(ioDispatcher)
+    }
+
+    override val vaultCryptoManager: VaultCryptoManager by lazy {
+        VaultCryptoManager()
+    }
+
+    override val vaultRepository: VaultRepository by lazy {
+        VaultRepository(
+            context = context,
+            vaultDao = database.vaultDao(),
+            scannedFileDao = database.scannedFileDao(),
+            duplicateDao = database.duplicateDao(),
+            fileOps = fileOps,
+            cryptoManager = vaultCryptoManager,
+            io = ioDispatcher
+        )
+    }
+
+    override val apkAndDownloadInspector: ApkAndDownloadInspector by lazy {
+        ApkAndDownloadInspector(
+            context = context,
+            scannedFileDao = database.scannedFileDao(),
+            io = ioDispatcher
+        )
     }
 
     override val recommendKeeperUseCase: RecommendKeeperUseCase by lazy {

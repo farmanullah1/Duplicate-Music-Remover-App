@@ -37,9 +37,22 @@ class AutoScanWorker(
                 nm?.notify(2001, notif)
             }
 
+            diagnosticsLog(summary.groupsFound, summary.reclaimableBytes)
             Result.success()
         } catch (e: Exception) {
+            (applicationContext as? SafaiApp)?.container?.diagnosticsLogger?.logError(
+                com.example.core.DiagnosticsSubsystem.WORKER,
+                "Scheduled weekly scan failed",
+                e
+            )
             Result.failure()
         }
+    }
+
+    private fun diagnosticsLog(groups: Int, bytes: Long) {
+        (applicationContext as? SafaiApp)?.container?.diagnosticsLogger?.logInfo(
+            com.example.core.DiagnosticsSubsystem.WORKER,
+            "Weekly auto-scan found $groups duplicate groups (${Formatters.formatBytes(bytes)})"
+        )
     }
 }

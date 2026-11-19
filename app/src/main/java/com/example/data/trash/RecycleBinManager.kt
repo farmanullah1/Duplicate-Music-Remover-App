@@ -16,6 +16,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 sealed interface TrashOutcome {
     data class Ok(val entity: RecycleBinEntity) : TrashOutcome
@@ -156,6 +158,55 @@ class RecycleBinManager(
     suspend fun emptyTrash(): Int = withContext(io) {
         val all = dao.all()
         purge(all.map { it.id })
+    }
+
+    suspend fun autoPurge(days: Int): Int = purgeOlderThan(days)
+    suspend fun deletePermanently(ids: List<Long>): Int = purge(ids)
+    suspend fun emptyBin(): Int = emptyTrash()
+
+    suspend fun exportToZip(destUri: Uri, ids: List<Long>? = null): Pair<Int, Long> = withContext(io) {
+        val items = if (ids.isNullOrEmpty()) dao.all() else dao.byIds(ids)
+        if (items.isEmpty()) return@withContext (0 to 0L)
+
+        var exportedCount = 0
+        var exportedBytes = 0L
+        val usedNames = mutableSetOf<String>()
+
+        ctx.contentResolver.openOutputStream(destUri)?.use { outStream ->
+            ZipOutputStream(outStream).use { zos ->
+                for (item in items) {
+                    val src = File(item.trashPath)
+                    if (!src.exists() || !src.isFile) continue
+
+                    val uniqueName = deduplicateZipEntryName(item.name.ifBlank { "file_${item.id}" }, usedNames)
+                    usedNames.add(uniqueName)
+
+                    zos.putNextEntry(ZipEntry(uniqueName))
+                    FileInputStream(src).use { input ->
+                        input.copyTo(zos, 64 * 1024)
+                    }
+                    zos.closeEntry()
+
+                    exportedCount++
+                    exportedBytes += src.length()
+                }
+            }
+        }
+        exportedCount to exportedBytes
+    }
+
+    private fun deduplicateZipEntryName(original: String, usedNames: Set<String>): String {
+        if (original !in usedNames) return original
+        val base = original.substringBeforeLast('.', original)
+        val ext = original.substringAfterLast('.', "")
+        val dotExt = if (ext.isNotEmpty() && original.contains('.')) ".$ext" else ""
+        var index = 1
+        var candidate = "$base ($index)$dotExt"
+        while (candidate in usedNames) {
+            index++
+            candidate = "$base ($index)$dotExt"
+        }
+        return candidate
     }
 
     private fun resolveRestoreDestination(item: RecycleBinEntity): File {

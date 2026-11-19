@@ -203,7 +203,8 @@ object AudioSynthesizer {
             }
             uri
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("AudioSynthesizer", "Failed exporting audio to Music folder", e)
+            runCatching { resolver.delete(uri, null, null) }
             null
         }
     }
