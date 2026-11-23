@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -629,9 +630,12 @@ fun ProgressRing(
     modifier: Modifier = Modifier,
     centerContent: @Composable () -> Unit
 ) {
+    val reduce = LocalReduceMotion.current
+    var hasAppeared by remember { mutableStateOf(reduce) }
+    LaunchedEffect(Unit) { hasAppeared = true }
     val animProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(900, easing = Motion.Emphasized),
+        targetValue = if (hasAppeared) progress.coerceIn(0f, 1f) else 0f,
+        animationSpec = if (reduce) tween(0) else tween(900, easing = Motion.Emphasized),
         label = "ring_progress"
     )
 
@@ -811,6 +815,7 @@ fun ThumbnailImage(
                             albumArt = BitmapFactory.decodeByteArray(pic, 0, pic.size)
                         }
                     } catch (e: Exception) {
+                        android.util.Log.d("ThumbnailImage", "Album art read skipped for ${file.name}", e)
                     } finally {
                         runCatching { r.release() }
                     }
@@ -884,7 +889,7 @@ fun ThumbnailImage(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.InsertDriveFile,
+                    imageVector = Icons.AutoMirrored.Rounded.InsertDriveFile,
                     contentDescription = null,
                     tint = CatOther,
                     modifier = Modifier.size(size * 0.5f)

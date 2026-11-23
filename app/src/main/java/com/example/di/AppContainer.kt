@@ -9,6 +9,8 @@ import com.example.core.DiagnosticsLogger
 import com.example.data.db.AppDatabase
 import com.example.data.inspector.ApkAndDownloadInspector
 import com.example.data.junk.JunkScanner
+import com.example.data.quality.ScreenshotOcrIndexer
+import com.example.data.repository.CleanupHistoryRepository
 import com.example.data.repository.FileRepository
 import com.example.data.repository.StatsRepository
 import com.example.data.scan.FileScanner
@@ -17,10 +19,12 @@ import com.example.data.scan.MediaStoreScanner
 import com.example.data.scan.MetadataReader
 import com.example.data.settings.SettingsRepository
 import com.example.data.storage.StorageAnalyzer
+import com.example.data.privacy.ExifPrivacyStripper
 import com.example.data.trash.FileOps
 import com.example.data.trash.RecycleBinManager
 import com.example.data.vault.VaultCryptoManager
 import com.example.data.vault.VaultRepository
+import com.example.domain.usecase.ComputeStorageDiffUseCase
 import com.example.domain.usecase.RecommendKeeperUseCase
 import com.example.domain.usecase.ScanUseCase
 import com.example.domain.usecase.SmartCleanUseCase
@@ -62,6 +66,11 @@ interface AppContainer {
     val scanUseCase: ScanUseCase
     val trashUseCase: TrashUseCase
     val smartCleanUseCase: SmartCleanUseCase
+    val geminiAdvisorService: com.example.data.ai.GeminiAdvisorService
+    val exifPrivacyStripper: ExifPrivacyStripper
+    val computeStorageDiffUseCase: ComputeStorageDiffUseCase
+    val cleanupHistoryRepository: CleanupHistoryRepository
+    val screenshotOcrIndexer: ScreenshotOcrIndexer
     val ioDispatcher: CoroutineDispatcher
     val defaultDispatcher: CoroutineDispatcher
 }
@@ -77,7 +86,11 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             AppDatabase::class.java,
             "safai_db"
         )
-            .addMigrations(AppDatabase.MIGRATION_3_4)
+            .addMigrations(
+                AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6
+            )
             .build()
     }
 
@@ -199,7 +212,9 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             exclusionDao = database.exclusionDao(),
             scanSessionDao = database.scanSessionDao(),
             ioDispatcher = ioDispatcher,
-            defaultDispatcher = defaultDispatcher
+            defaultDispatcher = defaultDispatcher,
+            diagnosticsLogger = diagnosticsLogger,
+            scanSnapshotDao = database.scanSnapshotDao()
         )
     }
 
@@ -221,7 +236,49 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             scannedFileDao = database.scannedFileDao(),
             junkScanner = junkScanner,
             trashUseCase = trashUseCase,
-            settingsRepository = settingsRepository
+            settingsRepository = settingsRepository,
+            apkInspector = apkAndDownloadInspector,
+            quickFolderScanner = quickFolderScanner,
+            socialMediaScanner = socialMediaScanner,
+            diagnostics = diagnosticsLogger,
+            cleanupHistoryRepository = cleanupHistoryRepository
+        )
+    }
+
+    override val geminiAdvisorService: com.example.data.ai.GeminiAdvisorService by lazy {
+        com.example.data.ai.GeminiAdvisorService(diagnosticsLogger)
+    }
+
+    override val exifPrivacyStripper: ExifPrivacyStripper by lazy {
+        ExifPrivacyStripper(
+            context = context,
+            recycleBinManager = recycleBinManager,
+            diagnostics = diagnosticsLogger,
+            ioDispatcher = ioDispatcher
+        )
+    }
+
+    override val computeStorageDiffUseCase: ComputeStorageDiffUseCase by lazy {
+        ComputeStorageDiffUseCase(
+            scanSnapshotDao = database.scanSnapshotDao(),
+            scanSessionDao = database.scanSessionDao(),
+            ioDispatcher = ioDispatcher
+        )
+    }
+
+    override val cleanupHistoryRepository: CleanupHistoryRepository by lazy {
+        CleanupHistoryRepository(
+            dao = database.cleanupHistoryDao(),
+            trashUseCase = trashUseCase,
+            ioDispatcher = ioDispatcher
+        )
+    }
+
+    override val screenshotOcrIndexer: ScreenshotOcrIndexer by lazy {
+        ScreenshotOcrIndexer(
+            screenshotOcrDao = database.screenshotOcrDao(),
+            ioDispatcher = ioDispatcher,
+            diagnostics = diagnosticsLogger
         )
     }
 }

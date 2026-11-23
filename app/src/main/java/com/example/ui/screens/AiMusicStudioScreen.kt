@@ -83,6 +83,7 @@ import com.example.core.Formatters
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
+import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatAudio
@@ -273,362 +274,380 @@ fun AiMusicStudioScreen(
         onNavigateBack = onNavigateBack,
         modifier = modifier
     ) { contentModifier ->
-        LazyColumn(
-            modifier = contentModifier.padding(horizontal = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
-        ) {
-            // Hero Studio Header Card
-            item {
-                SafaiCard(brush = heroBrushFor(LocalAccentPalette.current, LocalIsDarkTheme.current)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        val heroCard: @Composable () -> Unit = {
+            SafaiCard(brush = heroBrushFor(LocalAccentPalette.current, LocalIsDarkTheme.current)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(CatAudio.copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = CatAudio,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Synthesize Original Music",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "100% on-device mathematical audio synthesis. Create, preview, and export lossless WAV tracks directly to your library.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+        }
+
+        val promptCard: @Composable () -> Unit = {
+            SafaiCard(tonal = true) {
+                Text(
+                    text = "Musical Vision & Theme",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(Spacing.xs))
+
+                OutlinedTextField(
+                    value = promptText,
+                    onValueChange = { promptText = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 84.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    placeholder = { Text("Describe mood, instruments, rhythm, or atmospheric vibe...") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    )
+                )
+
+                Spacer(Modifier.height(Spacing.sm))
+
+                Text(
+                    text = "Quick Inspiration Presets",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(Spacing.xs))
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    PROMPT_SUGGESTIONS.forEachIndexed { index, prompt ->
+                        val genre = GENRE_OPTIONS.getOrElse(index) { "Lo-Fi" }
+                        Surface(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(CatAudio.copy(alpha = 0.25f)),
-                            contentAlignment = Alignment.Center
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    promptText = prompt
+                                    selectedGenre = genre
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.GraphicEq,
-                                contentDescription = null,
-                                tint = CatAudio,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Synthesize Original Music",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "100% on-device mathematical audio synthesis. Create, preview, and export lossless WAV tracks directly to your library.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.8f)
+                                text = genre,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
                 }
             }
+        }
 
-            // Prompt Input Card
-            item {
-                SafaiCard(tonal = true) {
-                    Text(
-                        text = "Musical Vision & Theme",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(Spacing.xs))
+        val controlsCard: @Composable () -> Unit = {
+            SafaiCard(tonal = true) {
+                Text(
+                    text = "Style & Synthesizer Controls",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(Spacing.sm))
 
-                    OutlinedTextField(
-                        value = promptText,
-                        onValueChange = { promptText = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 84.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        placeholder = { Text("Describe mood, instruments, rhythm, or atmospheric vibe...") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    GENRE_OPTIONS.forEach { genre ->
+                        val isSelected = selectedGenre == genre
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedGenre = genre },
+                            label = { Text(genre) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(isSelected),
+                            shape = RoundedCornerShape(12.dp)
                         )
-                    )
+                    }
+                }
 
-                    Spacer(Modifier.height(Spacing.sm))
+                Spacer(Modifier.height(Spacing.md))
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = CatAudio, modifier = Modifier.size(18.dp))
+                        Text(text = "Tempo: $bpm BPM", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
                     Text(
-                        text = "Quick Inspiration Presets",
+                        text = when {
+                            bpm < 85 -> "Slow / Laid-back"
+                            bpm < 115 -> "Moderate Groove"
+                            else -> "High Energy"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(Spacing.xs))
+                }
 
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        PROMPT_SUGGESTIONS.forEachIndexed { index, prompt ->
-                            val genre = GENRE_OPTIONS.getOrElse(index) { "Lo-Fi" }
+                Slider(
+                    value = bpm.toFloat(),
+                    onValueChange = { bpm = it.toInt() },
+                    valueRange = 60f..160f,
+                    steps = 20,
+                    colors = SliderDefaults.colors(
+                        thumbColor = CatAudio,
+                        activeTrackColor = CatAudio
+                    )
+                )
+
+                Spacer(Modifier.height(Spacing.xs))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(text = "Duration", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        listOf(15, 20, 30, 45).forEach { dur ->
+                            val selected = durationSeconds == dur
                             Surface(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        promptText = prompt
-                                        selectedGenre = genre
-                                    },
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { durationSeconds = dur },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) CatAudio.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, if (selected) CatAudio else MaterialTheme.colorScheme.outlineVariant)
                             ) {
                                 Text(
-                                    text = genre,
+                                    text = "${dur}s",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) CatAudio else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
                 }
+
+                Spacer(Modifier.height(Spacing.md))
+
+                PrimaryButton(
+                    text = if (isGenerating) "Synthesizing Audio..." else "Compose & Synthesize Audio",
+                    onClick = { startGeneration() },
+                    enabled = !isGenerating,
+                    icon = Icons.Rounded.AutoAwesome,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
+        }
 
-            // Style & Audio Parameters Card
-            item {
-                SafaiCard(tonal = true) {
-                    Text(
-                        text = "Style & Synthesizer Controls",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(Spacing.sm))
-
-                    // Genre Selector Chips
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        val trackPreviewCard: @Composable (SynthesizedTrack) -> Unit = { track ->
+            SafaiCard(
+                modifier = Modifier.fillMaxWidth(),
+                tonal = true
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        GENRE_OPTIONS.forEach { genre ->
-                            val isSelected = selectedGenre == genre
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { selectedGenre = genre },
-                                label = { Text(genre) },
-                                colors = safaiFilterChipColors(),
-                                border = safaiFilterChipBorder(isSelected),
-                                shape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${track.genre} · ${track.bpm} BPM · Key of ${track.musicalKey}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    Spacer(Modifier.height(Spacing.md))
-
-                    // BPM Slider
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                        ) {
-                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = CatAudio, modifier = Modifier.size(18.dp))
-                            Text(text = "Tempo: $bpm BPM", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            text = when {
-                                bpm < 85 -> "Slow / Laid-back"
-                                bpm < 115 -> "Moderate Groove"
-                                else -> "High Energy"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Slider(
-                        value = bpm.toFloat(),
-                        onValueChange = { bpm = it.toInt() },
-                        valueRange = 60f..160f,
-                        steps = 20,
-                        colors = SliderDefaults.colors(
-                            thumbColor = CatAudio,
-                            activeTrackColor = CatAudio
-                        )
-                    )
-
-                    Spacer(Modifier.height(Spacing.xs))
-
-                    // Duration Selector
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(text = "Duration", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            listOf(15, 20, 30, 45).forEach { dur ->
-                                val selected = durationSeconds == dur
-                                Surface(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { durationSeconds = dur },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) CatAudio.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, if (selected) CatAudio else MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Text(
-                                        text = "${dur}s",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selected) CatAudio else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(Spacing.md))
-
-                    // Synthesize Action Button
-                    PrimaryButton(
-                        text = if (isGenerating) "Synthesizing Audio..." else "Compose & Synthesize Audio",
-                        onClick = { startGeneration() },
-                        enabled = !isGenerating,
-                        icon = Icons.Rounded.AutoAwesome,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            // Generated Track Preview Card
-            if (generatedTrack != null) {
-                val track = generatedTrack!!
-                item {
-                    SafaiCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        tonal = true
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                    if (track.isSavedToDevice) {
+                        Surface(
+                            color = Success.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                modifier = Modifier.weight(1f)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MusicNote,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = track.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "${track.genre} · ${track.bpm} BPM · Key of ${track.musicalKey}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            if (track.isSavedToDevice) {
-                                Surface(
-                                    color = Success.copy(alpha = 0.2f),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(12.dp))
-                                        Text("Saved", style = MaterialTheme.typography.labelSmall, color = Success, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(Spacing.sm))
-
-                        Text(
-                            text = track.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(Modifier.height(Spacing.md))
-
-                        // Waveform Visualizer
-                        InteractiveSynthWaveform(
-                            isPlaying = isPlaying,
-                            progressRatio = if (durationMs > 0) (playbackPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-                            onSeek = { frac ->
-                                val target = (frac * durationMs).toLong()
-                                exoPlayer.seekTo(target)
-                            }
-                        )
-
-                        Spacer(Modifier.height(Spacing.sm))
-
-                        // Controls Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    if (isPlaying) exoPlayer.pause()
-                                    else exoPlayer.play()
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            ) {
-                                Icon(
-                                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                val posStr = Formatters.formatDuration(playbackPositionMs)
-                                val durStr = Formatters.formatDuration(durationMs.coerceAtLeast(track.durationSeconds * 1000L))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(posStr, style = MonoMetricStyle.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(durStr, style = MonoMetricStyle.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-
-                            OutlinedButton(
-                                onClick = { saveToDeviceLibrary(track) },
-                                shape = RoundedCornerShape(12.dp),
-                                enabled = !track.isSavedToDevice
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Save to Library", style = MaterialTheme.typography.labelSmall)
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(12.dp))
+                                Text("Saved", style = MaterialTheme.typography.labelSmall, color = Success, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
-            }
 
-            item { Spacer(Modifier.height(Spacing.xxl)) }
+                Spacer(Modifier.height(Spacing.sm))
+
+                Text(
+                    text = track.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(Spacing.md))
+
+                InteractiveSynthWaveform(
+                    isPlaying = isPlaying,
+                    progressRatio = if (durationMs > 0) (playbackPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                    onSeek = { frac ->
+                        val target = (frac * durationMs).toLong()
+                        exoPlayer.seekTo(target)
+                    }
+                )
+
+                Spacer(Modifier.height(Spacing.sm))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    IconButton(
+                        onClick = {
+                            if (isPlaying) exoPlayer.pause()
+                            else exoPlayer.play()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        val posStr = Formatters.formatDuration(playbackPositionMs)
+                        val durStr = Formatters.formatDuration(durationMs.coerceAtLeast(track.durationSeconds * 1000L))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(posStr, style = MonoMetricStyle.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(durStr, style = MonoMetricStyle.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { saveToDeviceLibrary(track) },
+                        shape = RoundedCornerShape(12.dp),
+                        enabled = !track.isSavedToDevice
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Save to Library", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
+
+        TwoPaneSplitLayout(
+            modifier = contentModifier.padding(horizontal = Spacing.md),
+            primaryWeight = 0.45f,
+            secondaryWeight = 0.55f,
+            primaryPane = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
+                ) {
+                    item { heroCard() }
+                    item { promptCard() }
+                }
+            },
+            secondaryPane = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
+                ) {
+                    item { controlsCard() }
+                    generatedTrack?.let { track -> item { trackPreviewCard(track) } }
+                }
+            },
+            compactContent = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
+                ) {
+                    item { heroCard() }
+                    item { promptCard() }
+                    item { controlsCard() }
+                    generatedTrack?.let { track -> item { trackPreviewCard(track) } }
+                    item { Spacer(Modifier.height(Spacing.xxl)) }
+                }
+            }
+        )
     }
 }
 

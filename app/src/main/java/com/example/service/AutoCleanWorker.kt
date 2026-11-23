@@ -11,12 +11,15 @@ import com.example.MainActivity
 import com.example.NotificationChannels
 import com.example.R
 import com.example.SafaiApp
+import com.example.core.DiagnosticsSubsystem
 import com.example.core.Formatters
+import com.example.core.ProtectedPathMatcher
 import com.example.core.StorageAccess
 import com.example.domain.model.JunkKind
 import com.example.widget.WidgetUpdater
 import kotlinx.coroutines.flow.first
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 class AutoCleanWorker(
     appContext: Context,
@@ -36,6 +39,7 @@ class AutoCleanWorker(
             var freedBytes = 0L
             var removedCount = 0
             var failedCount = 0
+            val protected = settings.protectedFolders
 
             if (settings.autoCleanWeekly) {
                 val purgedCount = app.container.recycleBinManager.autoPurge(settings.trashRetentionDays)
@@ -52,10 +56,16 @@ class AutoCleanWorker(
                         if (settings.autoCleanOldApks) add(JunkKind.APK_INSTALLER)
                     }
                     if (enabledKinds.isNotEmpty()) {
+                        val apkMinAgeMs = TimeUnit.DAYS.toMillis(settings.autoCleanOldApksDays.coerceAtLeast(1).toLong())
+                        val now = System.currentTimeMillis()
                         val categories = app.container.junkScanner.scan(settings) { }
                         for (cat in categories) {
                             if (cat.kind in enabledKinds) {
                                 for (item in cat.items) {
+                                    if (ProtectedPathMatcher.isProtected(item.path, protected)) continue
+                                    if (cat.kind == JunkKind.APK_INSTALLER && (now - item.modifiedMs) < apkMinAgeMs) {
+                                        continue
+                                    }
                                     runCatching {
                                         val f = File(item.path)
                                         if (f.exists()) {
@@ -71,13 +81,36 @@ class AutoCleanWorker(
                                     }.onFailure { err ->
                                         failedCount++
                                         diagnostics.logWarning(
-                                            com.example.core.DiagnosticsSubsystem.WORKER,
+                                            DiagnosticsSubsystem.WORKER,
                                             "Auto-clean skipped ${File(item.path).name}",
                                             err.localizedMessage
                                         )
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Stale quick folders rule when autoCleanOldApks / stale age rule applies
+                    val quickDays = settings.autoCleanQuickFoldersDays
+                    if (quickDays in 7..365) {
+                        runCatching {
+                            val quickItems = app.container.quickFolderScanner.scan().items
+                            for (q in quickItems) {
+                                if (q.ageDays >= quickDays && !ProtectedPathMatcher.isProtected(q.file.path, protected)) {
+                                    val f = File(q.file.path)
+                                    if (f.exists() && f.isFile && f.delete()) {
+                                        freedBytes += q.file.sizeBytes
+                                        removedCount++
+                                    }
+                                }
+                            }
+                        }.onFailure { err ->
+                            diagnostics.logWarning(
+                                DiagnosticsSubsystem.WORKER,
+                                "Auto-clean quick folders skipped",
+                                err.localizedMessage
+                            )
                         }
                     }
                 }
@@ -88,6 +121,7 @@ class AutoCleanWorker(
                     if (latest != null) {
                         sessionDao.update(latest.copy(freedBytes = latest.freedBytes + freedBytes))
                     }
+                    settingsRepo.recordFreedTowardGoal(freedBytes)
                 }
 
                 settingsRepo.update {
@@ -98,15 +132,16 @@ class AutoCleanWorker(
                 }
 
                 diagnostics.logInfo(
-                    com.example.core.DiagnosticsSubsystem.WORKER,
+                    DiagnosticsSubsystem.WORKER,
                     "Weekly auto-clean completed: $removedCount removed (${Formatters.formatBytes(freedBytes)})",
                     if (failedCount > 0) "$failedCount items skipped due to access restrictions" else null
                 )
                 WidgetUpdater.updateAll(applicationContext)
             }
 
-            val shouldNotify = (settings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L)) ||
-                settings.weeklyDigestEnabled
+            val updatedSettings = settingsRepo.flow.first()
+            val shouldNotify = (updatedSettings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L)) ||
+                updatedSettings.weeklyDigestEnabled
             if (shouldNotify) {
                 val stats = app.container.statsRepository.snapshot()
                 val intent = Intent(applicationContext, MainActivity::class.java).apply {
@@ -120,11 +155,15 @@ class AutoCleanWorker(
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 val nm = applicationContext.getSystemService(NotificationManager::class.java)
-                val title = if (settings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L)) {
+                val title = if (updatedSettings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L)) {
                     "Safai Weekly Auto-Clean & Digest"
                 } else {
                     "Safai Weekly Storage Digest"
                 }
+                val goalPct = if (updatedSettings.storageSavingsGoalBytes > 0L) {
+                    ((updatedSettings.weeklyGoalProgressBytes * 100L) / updatedSettings.storageSavingsGoalBytes)
+                        .coerceIn(0L, 100L).toInt()
+                } else 0
                 val summaryText = buildString {
                     if (freedBytes > 0L) {
                         append("Cleaned $removedCount items (${Formatters.formatBytes(freedBytes)} freed)")
@@ -134,7 +173,11 @@ class AutoCleanWorker(
                         append("Storage hygiene check complete")
                     }
                     if (stats.reclaimableBytes > 0L) {
-                        append(" · ${Formatters.formatBytes(stats.reclaimableBytes)} duplicates ready to review")
+                        append(" · ${Formatters.formatBytes(stats.reclaimableBytes)} duplicates ready")
+                    }
+                    append(" · Goal $goalPct%")
+                    if (updatedSettings.cleanupStreakWeeks > 0) {
+                        append(" (${updatedSettings.cleanupStreakWeeks}w streak)")
                     }
                 }
                 val notif = NotificationCompat.Builder(applicationContext, NotificationChannels.CLEANUP)
@@ -151,7 +194,7 @@ class AutoCleanWorker(
             Result.success()
         } catch (e: Exception) {
             diagnostics.logError(
-                com.example.core.DiagnosticsSubsystem.WORKER,
+                DiagnosticsSubsystem.WORKER,
                 "Weekly auto-clean failed and will retry",
                 e
             )

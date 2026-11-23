@@ -1,28 +1,46 @@
 package com.example
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.core.content.IntentCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
+import com.example.core.configureAppCheck
 import com.example.data.settings.AppSettings
+import com.example.ui.components.ErrorBanner
+import com.example.ui.components.LocalOpenQuickActions
+import com.example.ui.components.QuickActionsModalSheet
 import com.example.ui.nav.*
 import com.example.ui.theme.SafaiTheme
+import com.example.ui.theme.Spacing
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
-    private var initialRouteExtra: String? = null
+    private var pendingRouteState by mutableStateOf<String?>(null)
+    private var pendingShareUrisState by mutableStateOf<List<Uri>>(emptyList())
+    private var autoOpenSmartCleanState by mutableStateOf(false)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
+
         enableEdgeToEdge(
             statusBarStyle = androidx.activity.SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -37,20 +55,59 @@ class MainActivity : FragmentActivity() {
         val container = (application as SafaiApp).container
         val settingsRepository = container.settingsRepository
 
-        initialRouteExtra = intent?.getStringExtra("route")
+        val (recoveredCrash, crashMessage) = SafaiApp.checkAndClearCrashMarker(this)
+        if (recoveredCrash) {
+            container.diagnosticsLogger.logWarning(
+                DiagnosticsSubsystem.STORAGE,
+                "Recovered from previous unexpected closure",
+                crashMessage
+            )
+        }
+
+        consumeIncomingIntent(intent)
 
         setContent {
             val settings by settingsRepository.flow.collectAsStateWithLifecycle(initialValue = AppSettings())
             val windowSizeClass = calculateWindowSizeClass(this)
             val navController = rememberNavController()
             val snackbarHostState = remember { SnackbarHostState() }
+            val coroutineScope = rememberCoroutineScope()
+
+            var showQuickActionsSheet by remember { mutableStateOf(false) }
+            var crashRecoveryBanner by remember {
+                mutableStateOf(
+                    if (recoveredCrash) {
+                        UiError(
+                            subsystem = DiagnosticsSubsystem.STORAGE,
+                            title = "Safai Recovered Safely",
+                            message = "Your previous session closed unexpectedly. No files were deleted.",
+                            detail = crashMessage,
+                            canRetry = false
+                        )
+                    } else null
+                )
+            }
 
             val startDest = if (!settings.onboardingDone) Route.Onboarding.path else Route.Home.path
 
-            LaunchedEffect(initialRouteExtra) {
-                val route = initialRouteExtra
-                if (!route.isNullOrBlank() && settings.onboardingDone) {
+            LaunchedEffect(pendingRouteState, pendingShareUrisState, settings.onboardingDone) {
+                if (!settings.onboardingDone) return@LaunchedEffect
+                if (pendingShareUrisState.isNotEmpty()) {
+                    navController.navigate(Route.PrivateVault.path) {
+                        launchSingleTop = true
+                    }
+                    pendingRouteState = null
+                    return@LaunchedEffect
+                }
+                val route = pendingRouteState
+                if (!route.isNullOrBlank()) {
                     when (route) {
+                        "smart_clean" -> {
+                            autoOpenSmartCleanState = true
+                            navController.navigate(Route.Home.path) {
+                                launchSingleTop = true
+                            }
+                        }
                         "home", "scan" -> navController.navigate(Route.Home.path)
                         "duplicates" -> navController.navigate(Route.Duplicates.path)
                         "junk" -> navController.navigate(Route.Junk.path)
@@ -64,13 +121,16 @@ class MainActivity : FragmentActivity() {
                         "apk_inspector" -> navController.navigate(Route.ApkInspector.path)
                         "quick_folders" -> navController.navigate(Route.QuickFolders.path)
                     }
-                    initialRouteExtra = null
+                    pendingRouteState = null
                 }
             }
 
             CompositionLocalProvider(
                 com.example.di.LocalAppContainer provides container,
-                LocalWindowWidthSizeClass provides windowSizeClass.widthSizeClass
+                LocalWindowWidthSizeClass provides windowSizeClass.widthSizeClass,
+                LocalOpenQuickActions provides if (settings.onboardingDone) {
+                    { showQuickActionsSheet = true }
+                } else null
             ) {
                 SafaiTheme(settings = settings) {
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -87,11 +147,63 @@ class MainActivity : FragmentActivity() {
                         },
                         snackbarHostState = snackbarHostState
                     ) { innerPadding ->
-                        SafaiNavHost(
-                            navController = navController,
-                            startDestination = startDest,
-                            snackbarHostState = snackbarHostState,
-                            innerPadding = innerPadding
+                        Column {
+                            crashRecoveryBanner?.let { err ->
+                                ErrorBanner(
+                                    error = err,
+                                    onRetry = null,
+                                    onDismiss = { crashRecoveryBanner = null },
+                                    onOpenDiagnostics = {
+                                        crashRecoveryBanner = null
+                                        navController.navigate(Route.Settings.path) {
+                                            popUpTo(Route.Home.path) { saveState = true }
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .statusBarsPadding()
+                                        .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                                )
+                            }
+                            SafaiNavHost(
+                                navController = navController,
+                                startDestination = startDest,
+                                snackbarHostState = snackbarHostState,
+                                innerPadding = innerPadding,
+                                autoOpenSmartClean = autoOpenSmartCleanState,
+                                onConsumeAutoSmartClean = { autoOpenSmartCleanState = false },
+                                pendingShareUris = pendingShareUrisState,
+                                onClearPendingShareUris = { pendingShareUrisState = emptyList() }
+                            )
+                        }
+
+                        QuickActionsModalSheet(
+                            visible = showQuickActionsSheet,
+                            currentRoute = currentRoute,
+                            settings = settings,
+                            onDismiss = { showQuickActionsSheet = false },
+                            onNavigateRoute = { dest ->
+                                navController.navigate(dest) {
+                                    popUpTo(Route.Home.path) { saveState = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onChangeThemeMode = { mode ->
+                                coroutineScope.launch {
+                                    settingsRepository.update { it.copy(themeMode = mode) }
+                                }
+                            },
+                            onChangeAccent = { palette ->
+                                coroutineScope.launch {
+                                    settingsRepository.update { it.copy(accentPalette = palette) }
+                                }
+                            },
+                            onOpenSettings = {
+                                navController.navigate(Route.Settings.path) {
+                                    popUpTo(Route.Home.path) { saveState = true }
+                                    launchSingleTop = true
+                                }
+                            }
                         )
                     }
                 }
@@ -102,6 +214,30 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        initialRouteExtra = intent.getStringExtra("route")
+        consumeIncomingIntent(intent)
+    }
+
+    private fun consumeIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        val extractedUris: List<Uri> = when (intent.action) {
+            Intent.ACTION_SEND -> {
+                listOfNotNull(
+                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                )
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?.filterNotNull()
+                    .orEmpty()
+            }
+            else -> emptyList()
+        }
+        if (extractedUris.isNotEmpty()) {
+            pendingShareUrisState = extractedUris
+        } else {
+            intent.getStringExtra("route")?.takeIf { it.isNotBlank() }?.let {
+                pendingRouteState = it
+            }
+        }
     }
 }

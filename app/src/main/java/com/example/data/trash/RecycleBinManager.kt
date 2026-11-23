@@ -62,6 +62,7 @@ class RecycleBinManager(
                     val count = ctx.contentResolver.delete(Uri.parse(file.uri), null, null)
                     deleted = count > 0
                 } catch (e: Exception) {
+                    android.util.Log.w("RecycleBinManager", "ContentResolver delete failed for ${file.uri}", e)
                 }
             }
             if (!deleted && src.exists()) {
@@ -126,6 +127,7 @@ class RecycleBinManager(
                     failed++
                 }
             } catch (e: Exception) {
+                android.util.Log.w("RecycleBinManager", "Failed to restore trashed file ${item.name}", e)
                 failed++
             }
         }
@@ -143,6 +145,7 @@ class RecycleBinManager(
                 if (f.exists()) f.delete()
                 deleted++
             } catch (e: Exception) {
+                android.util.Log.w("RecycleBinManager", "Failed to purge trashed file ${item.trashPath}", e)
             }
         }
         dao.delete(ids)

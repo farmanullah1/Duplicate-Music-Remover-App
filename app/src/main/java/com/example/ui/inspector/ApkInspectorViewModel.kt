@@ -9,13 +9,17 @@ import com.example.data.inspector.ApkAndDownloadInspector
 import com.example.data.inspector.ApkDownloadSnapshot
 import com.example.data.inspector.ApkInspectItem
 import com.example.data.inspector.OldDownloadItem
+import com.example.data.repository.CleanupHistoryRepository
 import com.example.data.repository.StatsRepository
 import com.example.data.settings.SettingsRepository
+import com.example.data.vault.VaultImportResult
+import com.example.data.vault.VaultRepository
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.model.SavingsMilestone
 import com.example.domain.model.SavingsMilestones
 import com.example.domain.usecase.TrashUseCase
+import com.example.ui.duplicates.DuplicatesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,9 +29,18 @@ import java.io.File
 
 enum class ApkInspectorFilter(val label: String) {
     ALL("All"),
-    DUPLICATE_VERSIONS("Old Versions"),
-    CORRUPT("Corrupt"),
-    OLD_DOWNLOADS("Old Downloads")
+    OLD_DOWNLOADS("Downloads"),
+    ARCHIVES("Archives"),
+    DUPLICATE_DOWNLOADS("Duplicate DLs"),
+    DUPLICATE_VERSIONS("Old APKs"),
+    CORRUPT("Corrupt APKs")
+}
+
+enum class DownloadAgeFilter(val label: String, val minDays: Int) {
+    ANY("Any Age", 0),
+    DAYS_7(">7d", 7),
+    DAYS_30(">30d", 30),
+    DAYS_90(">90d", 90)
 }
 
 data class InspectorSummary(
@@ -42,7 +55,9 @@ class ApkInspectorViewModel(
     private val settingsRepository: SettingsRepository,
     private val trashUseCase: TrashUseCase,
     private val statsRepository: StatsRepository,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val vaultRepository: VaultRepository? = null,
+    private val cleanupHistoryRepository: CleanupHistoryRepository? = null
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -53,6 +68,9 @@ class ApkInspectorViewModel(
 
     private val _filter = MutableStateFlow(ApkInspectorFilter.ALL)
     val filter: StateFlow<ApkInspectorFilter> = _filter.asStateFlow()
+
+    private val _ageFilter = MutableStateFlow(DownloadAgeFilter.ANY)
+    val ageFilter: StateFlow<DownloadAgeFilter> = _ageFilter.asStateFlow()
 
     private val _selectedPaths = MutableStateFlow<Set<String>>(emptySet())
     val selectedPaths: StateFlow<Set<String>> = _selectedPaths.asStateFlow()
@@ -80,7 +98,20 @@ class ApkInspectorViewModel(
             _isLoading.value = true
             try {
                 val settings = settingsRepository.flow.first()
-                _snapshot.value = inspector.inspect(settings)
+                val raw = inspector.inspect(settings)
+                val protected = settings.protectedFolders
+                val filteredApks = if (protected.isEmpty()) raw.apks
+                else raw.apks.filterNot { DuplicatesViewModel.isPathProtected(it.path, protected) }
+                val filteredDownloads = if (protected.isEmpty()) raw.oldDownloads
+                else raw.oldDownloads.filterNot { DuplicatesViewModel.isPathProtected(it.path, protected) }
+                _snapshot.value = raw.copy(
+                    apks = filteredApks,
+                    oldDownloads = filteredDownloads,
+                    duplicateApkBytes = filteredApks.filter { it.isSupersededDuplicate || it.isCorrupt }.sumOf { it.sizeBytes },
+                    totalReclaimableBytes = filteredApks.sumOf { it.sizeBytes } + filteredDownloads.sumOf { it.sizeBytes },
+                    archivesCount = filteredDownloads.count { it.isArchive },
+                    duplicateDownloadsCount = filteredDownloads.count { it.isDuplicateDownload }
+                )
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not inspect APKs & Downloads", e)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Inspector Error", e.localizedMessage ?: "Failed")
@@ -94,8 +125,13 @@ class ApkInspectorViewModel(
         _filter.value = filter
     }
 
+    fun setAgeFilter(ageFilter: DownloadAgeFilter) {
+        _ageFilter.value = ageFilter
+    }
+
     fun resetFilter() {
         _filter.value = ApkInspectorFilter.ALL
+        _ageFilter.value = DownloadAgeFilter.ANY
     }
 
     fun toggleSelection(path: String) {
@@ -104,17 +140,88 @@ class ApkInspectorViewModel(
         _selectedPaths.value = current
     }
 
+    fun setSelected(path: String, selected: Boolean) {
+        _selectedPaths.value = if (selected) _selectedPaths.value + path else _selectedPaths.value - path
+    }
+
+    fun selectAllVisible(paths: Collection<String>) {
+        _selectedPaths.value = paths.toSet()
+    }
+
     fun selectAllSupersededAndCorrupt() {
         val snap = _snapshot.value ?: return
-        val autoPaths = snap.apks
-            .filter { it.isSupersededDuplicate || it.isCorrupt }
-            .map { it.path }
-            .toSet()
+        val autoPaths = (
+            snap.apks
+                .filter { it.isSupersededDuplicate || it.isCorrupt }
+                .map { it.path } +
+                snap.oldDownloads
+                    .filter { it.isDuplicateDownload }
+                    .map { it.path }
+            ).toSet()
         _selectedPaths.value = autoPaths
     }
 
     fun clearSelection() {
         _selectedPaths.value = emptySet()
+    }
+
+    fun ignoreFolder(folderPath: String, onDone: () -> Unit = {}) {
+        if (folderPath.isBlank()) return
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(protectedFolders = it.protectedFolders + folderPath) }
+            val protected = settingsRepository.flow.first().protectedFolders
+            _snapshot.value?.let { raw ->
+                val filteredApks = raw.apks.filterNot { DuplicatesViewModel.isPathProtected(it.path, protected) }
+                val filteredDownloads = raw.oldDownloads.filterNot { DuplicatesViewModel.isPathProtected(it.path, protected) }
+                _snapshot.value = raw.copy(
+                    apks = filteredApks,
+                    oldDownloads = filteredDownloads,
+                    duplicateApkBytes = filteredApks.filter { it.isSupersededDuplicate || it.isCorrupt }.sumOf { it.sizeBytes },
+                    totalReclaimableBytes = filteredApks.sumOf { it.sizeBytes } + filteredDownloads.sumOf { it.sizeBytes },
+                    archivesCount = filteredDownloads.count { it.isArchive },
+                    duplicateDownloadsCount = filteredDownloads.count { it.isDuplicateDownload }
+                )
+                val validPaths = (filteredApks.map { it.path } + filteredDownloads.map { it.path }).toSet()
+                _selectedPaths.value = _selectedPaths.value.intersect(validPaths)
+            }
+            onDone()
+        }
+    }
+
+    fun undoIgnoreFolder(folderPath: String) {
+        if (folderPath.isBlank()) return
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(protectedFolders = it.protectedFolders - folderPath) }
+            refresh()
+        }
+    }
+
+    fun lockSelectedInVault(onMessage: (String) -> Unit) {
+        val vault = vaultRepository ?: return
+        val paths = _selectedPaths.value.toList()
+        if (paths.isEmpty()) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                var locked = 0
+                for (path in paths) {
+                    if (vault.importFromPath(path, deleteOriginal = true) is VaultImportResult.Success) {
+                        locked++
+                    }
+                }
+                _selectedPaths.value = emptySet()
+                statsRepository.refresh()
+                refresh()
+                onMessage(
+                    if (locked > 0) "Locked $locked item(s) into Private Vault"
+                    else "Could not move selected items to Private Vault"
+                )
+            } catch (e: Exception) {
+                onMessage(e.localizedMessage ?: "Vault lock failed")
+            } finally {
+                _isBusy.value = false
+            }
+        }
     }
 
     fun trashSelected(onMessage: (String) -> Unit) {
@@ -133,6 +240,22 @@ class ApkInspectorViewModel(
                 val res = trashUseCase.trashFromGroups(mapOf(0L to allMedia))
                 _selectedPaths.value = emptySet()
                 statsRepository.refresh()
+
+                if (res.bytes > 0L) {
+                    settingsRepository.recordFreedTowardGoal(res.bytes)
+                }
+                if (res.succeeded.isNotEmpty()) {
+                    runCatching {
+                        cleanupHistoryRepository?.recordRun(
+                            toolSource = "DOWNLOADS_ORGANIZER",
+                            summaryTitle = "Downloads & Archives (${res.succeeded.size} file${if (res.succeeded.size == 1) "" else "s"})",
+                            itemCount = res.succeeded.size,
+                            bytesFreed = res.bytes,
+                            trashIds = res.succeeded.map { it.id },
+                            sampleNames = res.succeeded.take(4).map { it.name }
+                        )
+                    }
+                }
 
                 val statsSnap = statsRepository.snapshot()
                 val curSettings = settingsRepository.flow.first()
@@ -157,7 +280,7 @@ class ApkInspectorViewModel(
                 }
                 refresh()
             } catch (e: Exception) {
-                val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed removing selected APKs", e)
+                val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed removing selected items", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Move Failed", e.localizedMessage ?: "Failed")
                 _errorState.value = err
                 onMessage(err.message)
@@ -172,7 +295,7 @@ class ApkInspectorViewModel(
     }
 }
 
-private fun ApkInspectItem.toMediaFile(): MediaFile = MediaFile(
+fun ApkInspectItem.toMediaFile(): MediaFile = MediaFile(
     path = path,
     name = fileName,
     sizeBytes = sizeBytes,
@@ -182,12 +305,13 @@ private fun ApkInspectItem.toMediaFile(): MediaFile = MediaFile(
     extension = File(path).extension
 )
 
-private fun OldDownloadItem.toMediaFile(): MediaFile = MediaFile(
+fun OldDownloadItem.toMediaFile(): MediaFile = MediaFile(
     path = path,
     name = fileName,
     sizeBytes = sizeBytes,
     modifiedMs = modifiedMs,
-    category = MediaCategory.OTHER,
+    category = if (isArchive) MediaCategory.ARCHIVE else MediaCategory.OTHER,
     mime = null,
     extension = extension.lowercase()
 )
+

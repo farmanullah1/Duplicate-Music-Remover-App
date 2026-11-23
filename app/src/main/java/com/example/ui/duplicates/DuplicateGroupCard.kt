@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,7 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +51,11 @@ fun DuplicateGroupCard(
     onTogglePlayAudio: ((MediaFile) -> Unit)? = null,
     playingProgressMs: Long = 0L,
     onInspectFile: ((MediaFile) -> Unit)? = null,
-    onShowMessage: ((String) -> Unit)? = null
+    onShowMessage: ((String) -> Unit)? = null,
+    onIgnoreFolder: ((String) -> Unit)? = null,
+    isAiPicking: Boolean = false,
+    aiRationale: String? = null,
+    onAiPickBest: (() -> Unit)? = null
 ) {
     val keeperMember = group.files.find { it.recommendedKeep } ?: group.files.first()
 
@@ -65,7 +72,9 @@ fun DuplicateGroupCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {}
             ) {
                 CategoryBadge(group.category)
                 Column {
@@ -86,6 +95,7 @@ fun DuplicateGroupCard(
                             text = when (group.matchType) {
                                 MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
                                 MatchType.SIMILAR_IMAGE -> "Similar photo ${(group.score * 100).toInt()}%"
+                                MatchType.SIMILAR_DOCUMENT -> "Similar doc ${(group.score * 100).toInt()}%"
                                 MatchType.SAME_AUDIO_TAGS -> "Same song tags"
                                 MatchType.NAME_VARIATION -> "Name variation"
                             },
@@ -177,6 +187,34 @@ fun DuplicateGroupCard(
             WaveformDifferenceBadge(fileA = fileA, fileB = fileB)
         }
 
+        if (!aiRationale.isNullOrBlank()) {
+            Spacer(Modifier.height(Spacing.xs))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = aiRationale,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(Spacing.md))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(Spacing.xs))
@@ -195,7 +233,8 @@ fun DuplicateGroupCard(
                 onTogglePlayAudio = { onTogglePlayAudio?.invoke(member.file) },
                 playingProgressMs = if (isAudioPlaying) playingProgressMs else 0L,
                 onInspectFile = onInspectFile,
-                onShowMessage = onShowMessage
+                onShowMessage = onShowMessage,
+                onIgnoreFolder = onIgnoreFolder
             )
             Spacer(Modifier.height(Spacing.xs))
         }
@@ -245,6 +284,35 @@ fun DuplicateGroupCard(
                         )
                     }
                 }
+
+                if (group.category == MediaCategory.IMAGE && group.files.size >= 2 && onAiPickBest != null) {
+                    OutlinedButton(
+                        onClick = onAiPickBest,
+                        enabled = !isAiPicking,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("dup_ai_pick_best_${group.id}")
+                    ) {
+                        if (isAiPicking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(Sizes.iconSm)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (isAiPicking) "Picking…" else "AI Pick Best",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
             }
 
             Button(
@@ -270,7 +338,8 @@ private fun DuplicateMemberRow(
     onTogglePlayAudio: (() -> Unit)? = null,
     playingProgressMs: Long = 0L,
     onInspectFile: ((MediaFile) -> Unit)? = null,
-    onShowMessage: ((String) -> Unit)? = null
+    onShowMessage: ((String) -> Unit)? = null,
+    onIgnoreFolder: ((String) -> Unit)? = null
 ) {
     val file = member.file
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -363,7 +432,15 @@ private fun DuplicateMemberRow(
                     }
                 }
 
-                // KEEP / REMOVE Toggle Button
+                // 1-tap Ignore Folder button + KEEP / REMOVE Toggle Button
+                if (onIgnoreFolder != null && file.folder.isNotBlank()) {
+                    OneTapIgnoreFolderButton(
+                        folderPath = file.folder,
+                        compact = true,
+                        onIgnoreFolder = onIgnoreFolder
+                    )
+                }
+
                 KeepRemoveToggle(
                     isKeep = isKeep,
                     onToggle = onToggle
@@ -432,7 +509,7 @@ private fun DuplicateMemberRow(
         ) {
             DropdownMenuItem(
                 text = { Text("Open") },
-                leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
                 onClick = {
                     showContextMenu = false
                     val res = com.example.core.SafeFileActions.openFile(context, java.io.File(file.path), file.mime, diagnostics)
@@ -490,6 +567,17 @@ private fun DuplicateMemberRow(
                     }
                 }
             )
+
+            if (onIgnoreFolder != null && file.folder.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("Ignore this folder") },
+                    leadingIcon = { Icon(Icons.Rounded.FolderOff, contentDescription = null) },
+                    onClick = {
+                        showContextMenu = false
+                        onIgnoreFolder(file.folder)
+                    }
+                )
+            }
         }
     }
 

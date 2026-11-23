@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
   <shortcut
+      android:shortcutId="smart_clean"
+      android:enabled="true"
+      android:icon="@drawable/ic_shortcut_clean"
+      android:shortcutShortLabel="@string/shortcut_smart_clean"
+      android:shortcutLongLabel="@string/shortcut_smart_clean_long">
+    <intent
+        android:action="android.intent.action.VIEW"
+        android:targetPackage="com.aistudio.duplicatemusic.remover"
+        android:targetClass="com.example.MainActivity">
+      <extra android:name="route" android:value="smart_clean" />
+    </intent>
+  </shortcut>
+  <shortcut
       android:shortcutId="scan"
       android:enabled="true"
       android:icon="@drawable/ic_shortcut_scan"
@@ -14,29 +27,29 @@
     </intent>
   </shortcut>
   <shortcut
-      android:shortcutId="duplicates"
+      android:shortcutId="quick_folders"
       android:enabled="true"
       android:icon="@drawable/ic_shortcut_copy"
-      android:shortcutShortLabel="@string/shortcut_duplicates"
-      android:shortcutLongLabel="@string/shortcut_duplicates_long">
+      android:shortcutShortLabel="@string/shortcut_quick_folders"
+      android:shortcutLongLabel="@string/shortcut_quick_folders_long">
     <intent
         android:action="android.intent.action.VIEW"
         android:targetPackage="com.aistudio.duplicatemusic.remover"
         android:targetClass="com.example.MainActivity">
-      <extra android:name="route" android:value="duplicates" />
+      <extra android:name="route" android:value="quick_folders" />
     </intent>
   </shortcut>
   <shortcut
-      android:shortcutId="junk"
+      android:shortcutId="private_vault"
       android:enabled="true"
       android:icon="@drawable/ic_shortcut_clean"
-      android:shortcutShortLabel="@string/shortcut_junk"
-      android:shortcutLongLabel="@string/shortcut_junk_long">
+      android:shortcutShortLabel="@string/shortcut_vault"
+      android:shortcutLongLabel="@string/shortcut_vault_long">
     <intent
         android:action="android.intent.action.VIEW"
         android:targetPackage="com.aistudio.duplicatemusic.remover"
         android:targetClass="com.example.MainActivity">
-      <extra android:name="route" android:value="junk" />
+      <extra android:name="route" android:value="private_vault" />
     </intent>
   </shortcut>
 </shortcuts>

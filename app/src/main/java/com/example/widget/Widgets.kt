@@ -216,8 +216,13 @@ class CleanedWidget : GlanceAppWidget() {
                         fontWeight = FontWeight.Bold
                     )
                 )
+                val goalBadge = if (theme.streakWeeks > 0) {
+                    "Goal ${theme.goalPercent}% · ${theme.streakWeeks}w"
+                } else {
+                    "Goal ${theme.goalPercent}%"
+                }
                 Text(
-                    text = WidgetData.relative(ctx, s.lastScanAt),
+                    text = "${WidgetData.relative(ctx, s.lastScanAt)} · $goalBadge",
                     style = TextStyle(color = theme.onSurface, fontSize = 10.sp),
                     maxLines = 1
                 )

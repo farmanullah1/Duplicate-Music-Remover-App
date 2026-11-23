@@ -13,12 +13,15 @@ import com.example.data.db.ScanSessionDao
 import com.example.data.db.ScannedFileDao
 import com.example.data.repository.FileRepository
 import com.example.data.repository.StatsRepository
+import com.example.data.settings.SettingsRepository
 import com.example.data.trash.RecycleBinManager
 import com.example.data.trash.TrashOutcome
 import com.example.domain.usecase.TrashUseCase
+import com.example.ui.duplicates.DuplicatesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -64,6 +67,7 @@ class QuickFolderCleanerViewModel(
     private val scanSessionDao: ScanSessionDao? = null,
     private val statsRepository: StatsRepository? = null,
     private val fileRepository: FileRepository? = null,
+    private val settingsRepository: SettingsRepository? = null,
     private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
 
@@ -83,15 +87,18 @@ class QuickFolderCleanerViewModel(
             _uiState.update { it.copy(isScanning = true) }
             try {
                 val res = scanner.scan()
+                val protected = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+                val allowedItems = filterProtected(res.items, protected)
+                val counts = allowedItems.groupingBy { it.source }.eachCount()
                 _uiState.update { curr ->
-                    val filtered = applyFilters(res.items, curr.sourceFilter, curr.ageFilter)
+                    val filtered = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter)
                     curr.copy(
                         isScanning = false,
                         hasScanned = true,
-                        allItems = res.items,
+                        allItems = allowedItems,
                         visibleItems = filtered,
-                        countsBySource = res.countsBySource,
-                        selectedPaths = curr.selectedPaths.intersect(res.items.map { it.file.path }.toSet())
+                        countsBySource = counts,
+                        selectedPaths = curr.selectedPaths.intersect(allowedItems.map { it.file.path }.toSet())
                     )
                 }
             } catch (e: Exception) {
@@ -138,6 +145,13 @@ class QuickFolderCleanerViewModel(
         }
     }
 
+    fun setSelected(path: String, selected: Boolean) {
+        _uiState.update { curr ->
+            val next = if (selected) curr.selectedPaths + path else curr.selectedPaths - path
+            curr.copy(selectedPaths = next)
+        }
+    }
+
     fun selectAllVisible() {
         _uiState.update { curr ->
             curr.copy(selectedPaths = curr.visibleItems.map { it.file.path }.toSet())
@@ -146,6 +160,33 @@ class QuickFolderCleanerViewModel(
 
     fun clearSelection() {
         _uiState.update { it.copy(selectedPaths = emptySet()) }
+    }
+
+    fun ignoreFolder(folderPath: String, onDone: () -> Unit = {}) {
+        if (folderPath.isBlank()) return
+        viewModelScope.launch {
+            settingsRepository?.update { it.copy(protectedFolders = it.protectedFolders + folderPath) }
+            val protectedNow = settingsRepository?.flow?.first()?.protectedFolders ?: setOf(folderPath)
+            _uiState.update { curr ->
+                val remaining = filterProtected(curr.allItems, protectedNow)
+                val visible = applyFilters(remaining, curr.sourceFilter, curr.ageFilter)
+                curr.copy(
+                    allItems = remaining,
+                    visibleItems = visible,
+                    countsBySource = remaining.groupingBy { it.source }.eachCount(),
+                    selectedPaths = curr.selectedPaths.intersect(remaining.map { it.file.path }.toSet())
+                )
+            }
+            onDone()
+        }
+    }
+
+    fun undoIgnoreFolder(folderPath: String) {
+        if (folderPath.isBlank()) return
+        viewModelScope.launch {
+            settingsRepository?.update { it.copy(protectedFolders = it.protectedFolders - folderPath) }
+            scan()
+        }
     }
 
     fun trashSelected(onDone: (QuickFolderTrashSummary) -> Unit) {
@@ -189,12 +230,14 @@ class QuickFolderCleanerViewModel(
                 }
                 statsRepository?.refresh()
                 val res = scanner.scan()
+                val protected = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+                val allowedItems = filterProtected(res.items, protected)
                 _uiState.update { curr ->
                     curr.copy(
                         isCleaning = false,
-                        allItems = res.items,
-                        visibleItems = applyFilters(res.items, curr.sourceFilter, curr.ageFilter),
-                        countsBySource = res.countsBySource,
+                        allItems = allowedItems,
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        countsBySource = allowedItems.groupingBy { it.source }.eachCount(),
                         selectedPaths = emptySet()
                     )
                 }
@@ -223,11 +266,13 @@ class QuickFolderCleanerViewModel(
                 val restored = trashUseCase.restore(ids).restored
                 statsRepository?.refresh()
                 val res = scanner.scan()
+                val protected = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+                val allowedItems = filterProtected(res.items, protected)
                 _uiState.update { curr ->
                     curr.copy(
-                        allItems = res.items,
-                        visibleItems = applyFilters(res.items, curr.sourceFilter, curr.ageFilter),
-                        countsBySource = res.countsBySource
+                        allItems = allowedItems,
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        countsBySource = allowedItems.groupingBy { it.source }.eachCount()
                     )
                 }
                 onDone(restored)
@@ -253,6 +298,11 @@ class QuickFolderCleanerViewModel(
                 onDone(msg)
             }
         }
+    }
+
+    private fun filterProtected(items: List<QuickFolderItem>, protectedFolders: Set<String>): List<QuickFolderItem> {
+        if (protectedFolders.isEmpty()) return items
+        return items.filterNot { DuplicatesViewModel.isPathProtected(it.file.path, protectedFolders) }
     }
 
     private fun applyFilters(

@@ -16,6 +16,12 @@
     <string name="shortcut_duplicates_long">View duplicate files</string>
     <string name="shortcut_junk">Junk</string>
     <string name="shortcut_junk_long">Clean junk files</string>
+    <string name="shortcut_smart_clean">Smart Clean</string>
+    <string name="shortcut_smart_clean_long">Run 1-tap Smart Clean</string>
+    <string name="shortcut_quick_folders">Folders</string>
+    <string name="shortcut_quick_folders_long">Clean WhatsApp &amp; Downloads</string>
+    <string name="shortcut_vault">Vault</string>
+    <string name="shortcut_vault_long">Open Private Vault</string>
 
     <!-- Notification Channels -->
     <string name="channel_scan_progress_name">Scan Progress</string>
@@ -159,6 +165,8 @@
     <string name="vault_unlock_btn">Unlock Vault</string>
     <string name="apk_inspector_title">APK &amp; Downloads Inspector</string>
     <string name="global_search_hint">Search all scanned files, songs, APKs…</string>
+    <string name="share_to_vault_label">Lock in Safai Vault</string>
+    <string name="qs_tile_label">Smart Clean</string>
 
     <!-- Plurals -->
     <plurals name="files_count">

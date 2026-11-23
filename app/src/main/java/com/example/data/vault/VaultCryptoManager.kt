@@ -4,19 +4,218 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.FilterInputStream
+import java.io.FilterOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Pure JVM PBKDF2-HMAC-SHA256 PIN hashing & password-based AES-256 key derivation helpers.
+ */
+object VaultPinCrypto {
+    private const val PBKDF2_ALGO = "PBKDF2WithHmacSHA256"
+    private const val PIN_ITERATIONS = 60_000
+    private const val KEY_BITS = 256
+    private const val ARCHIVE_MAGIC = 0x53465642 // "SFVB"
+    private const val ARCHIVE_VERSION = 1
+    private const val GCM_TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val GCM_TAG_BITS = 128
+    private const val STREAM_CHUNK_BYTES = 64 * 1024
+
+    fun generateSaltHex(bytes: Int = 16): String {
+        val raw = ByteArray(bytes)
+        SecureRandom().nextBytes(raw)
+        return raw.toHex()
+    }
+
+    fun hashPin(pin: String, saltHex: String): String {
+        val salt = saltHex.fromHex()
+        val spec = PBEKeySpec(pin.toCharArray(), salt, PIN_ITERATIONS, KEY_BITS)
+        val factory = SecretKeyFactory.getInstance(PBKDF2_ALGO)
+        val derived = factory.generateSecret(spec).encoded
+        spec.clearPassword()
+        return derived.toHex()
+    }
+
+    fun verifyPin(pin: String, saltHex: String?, expectedHashHex: String?): Boolean {
+        if (pin.isBlank() || saltHex.isNullOrBlank() || expectedHashHex.isNullOrBlank()) return false
+        val actual = hashPin(pin, saltHex).fromHex()
+        val expected = expectedHashHex.fromHex()
+        return actual.size == expected.size && MessageDigest.isEqual(actual, expected)
+    }
+
+    fun deriveArchiveKey(passphrase: CharArray, salt: ByteArray): SecretKey {
+        val spec = PBEKeySpec(passphrase, salt, 80_000, KEY_BITS)
+        val factory = SecretKeyFactory.getInstance(PBKDF2_ALGO)
+        val encoded = factory.generateSecret(spec).encoded
+        spec.clearPassword()
+        return SecretKeySpec(encoded, "AES")
+    }
+
+    fun openPasswordEncryptingOutputStream(output: OutputStream, passphrase: String): OutputStream {
+        require(passphrase.length >= 4) { "Passphrase must be at least 4 characters" }
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val key = deriveArchiveKey(passphrase.toCharArray(), salt)
+        val dos = DataOutputStream(output)
+        dos.writeInt(ARCHIVE_MAGIC)
+        dos.writeInt(ARCHIVE_VERSION)
+        dos.writeInt(salt.size)
+        dos.write(salt)
+        return ChunkedAesGcmOutputStream(dos, key)
+    }
+
+    fun openPasswordDecryptingInputStream(input: InputStream, passphrase: String): InputStream {
+        require(passphrase.isNotEmpty()) { "Passphrase required" }
+        val dis = DataInputStream(input)
+        val magic = dis.readInt()
+        require(magic == ARCHIVE_MAGIC) { "Not a valid Safai Vault archive (.sfvault)" }
+        val version = dis.readInt()
+        require(version == ARCHIVE_VERSION) { "Unsupported vault archive version ($version)" }
+        val saltLen = dis.readInt()
+        require(saltLen in 8..64) { "Invalid archive header" }
+        val salt = ByteArray(saltLen)
+        dis.readFully(salt)
+        val key = deriveArchiveKey(passphrase.toCharArray(), salt)
+        return ChunkedAesGcmInputStream(dis, key)
+    }
+
+    private class ChunkedAesGcmOutputStream(
+        private val dos: DataOutputStream,
+        private val key: SecretKey
+    ) : FilterOutputStream(dos) {
+        private val buffer = ByteArray(STREAM_CHUNK_BYTES)
+        private var count = 0
+        private var closed = false
+
+        override fun write(b: Int) {
+            if (count == buffer.size) flushChunk()
+            buffer[count++] = b.toByte()
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var offset = off
+            var remaining = len
+            while (remaining > 0) {
+                if (count == buffer.size) flushChunk()
+                val toCopy = minOf(remaining, buffer.size - count)
+                System.arraycopy(b, offset, buffer, count, toCopy)
+                count += toCopy
+                offset += toCopy
+                remaining -= toCopy
+            }
+        }
+
+        private fun flushChunk() {
+            if (count == 0) return
+            val cipher = Cipher.getInstance(GCM_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val encrypted = cipher.doFinal(buffer, 0, count)
+            dos.writeInt(iv.size)
+            dos.write(iv)
+            dos.writeInt(encrypted.size)
+            dos.write(encrypted)
+            count = 0
+        }
+
+        override fun flush() {
+            flushChunk()
+            dos.flush()
+        }
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            try {
+                flushChunk()
+                dos.writeInt(-1)
+                dos.flush()
+            } finally {
+                buffer.fill(0)
+                dos.close()
+            }
+        }
+    }
+
+    private class ChunkedAesGcmInputStream(
+        private val dis: DataInputStream,
+        private val key: SecretKey
+    ) : FilterInputStream(dis) {
+        private var currentPlain = ByteArray(0)
+        private var pos = 0
+        private var eof = false
+
+        private fun refill(): Boolean {
+            if (eof) return false
+            val ivLen = dis.readInt()
+            if (ivLen == -1) {
+                eof = true
+                return false
+            }
+            require(ivLen in 8..32) { "Corrupt archive IV header" }
+            val iv = ByteArray(ivLen)
+            dis.readFully(iv)
+            val encLen = dis.readInt()
+            require(encLen > 0) { "Corrupt archive encrypted block" }
+            val enc = ByteArray(encLen)
+            dis.readFully(enc)
+
+            val cipher = Cipher.getInstance(GCM_TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            currentPlain = cipher.doFinal(enc)
+            pos = 0
+            return currentPlain.isNotEmpty() || refill()
+        }
+
+        override fun read(): Int {
+            while (pos >= currentPlain.size) {
+                if (!refill()) return -1
+            }
+            return currentPlain[pos++].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            while (pos >= currentPlain.size) {
+                if (!refill()) return -1
+            }
+            val avail = minOf(len, currentPlain.size - pos)
+            System.arraycopy(currentPlain, pos, b, off, avail)
+            pos += avail
+            return avail
+        }
+
+        override fun close() {
+            currentPlain.fill(0)
+            dis.close()
+        }
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+    private fun String.fromHex(): ByteArray {
+        if (length % 2 != 0) return ByteArray(0)
+        return ByteArray(length / 2) { i ->
+            substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+    }
+}
 
 /**
  * Chunked AES-256-GCM encryption backed by AndroidKeyStore.
  * Supports arbitrary file sizes (photos, videos, PDFs) without buffering entire files in RAM.
  */
-class VaultCryptoManager {
+open class VaultCryptoManager {
 
     companion object {
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -27,7 +226,7 @@ class VaultCryptoManager {
         private const val MAGIC_HEADER = 0x53414656 // "SAFV"
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    protected open fun getOrCreateKey(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
         val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
         if (existing != null) return existing.secretKey

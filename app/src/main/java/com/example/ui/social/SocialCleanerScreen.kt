@@ -21,16 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
@@ -83,6 +83,7 @@ import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
 import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.UnifiedFilterBar
 import com.example.ui.theme.rememberSafaiHaptics
 import com.example.ui.theme.CatApk
@@ -232,109 +233,204 @@ fun SocialCleanerScreen(
                 modifier = contentModifier
             )
         } else {
-            LazyColumn(
-                modifier = contentModifier.padding(horizontal = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
-            ) {
-                // Header summary card
-                item {
-                    SafaiCard(tonal = true) {
+            val categories = remember {
+                listOf(
+                    SocialCategory.VOICE_NOTES to Icons.Rounded.Mic,
+                    SocialCategory.SENT_DUPLICATES to Icons.AutoMirrored.Rounded.Send,
+                    SocialCategory.STATUS_CACHE to Icons.Rounded.Timer,
+                    SocialCategory.STICKERS_GIFS to Icons.Rounded.SentimentSatisfied
+                )
+            }
+            val summaryHeader: @Composable () -> Unit = {
+                SafaiCard(tonal = true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                IconBadge(
-                                    icon = Icons.Rounded.Chat,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    size = 48.dp
-                                )
-                                Column {
-                                    Text(
-                                        text = Formatters.formatBytes(totalBytes),
-                                        style = MonoMetricStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "$totalCount chat clutter items found",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            if (uiState.isScanning) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp,
+                            IconBadge(
+                                icon = Icons.AutoMirrored.Rounded.Chat,
+                                tint = MaterialTheme.colorScheme.primary,
+                                size = 48.dp
+                            )
+                            Column {
+                                Text(
+                                    text = Formatters.formatBytes(totalBytes),
+                                    style = MonoMetricStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "$totalCount chat clutter items found",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Spacer(Modifier.height(Spacing.xs))
-                        SafetyBadgeChip(
-                            text = "Moves safely to 30-day Recycle Bin",
-                            tint = Success
-                        )
+
+                        if (uiState.isScanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
-                }
-
-                if (result != null) {
-                    // Category rows
-                    val categories = listOf(
-                        SocialCategory.VOICE_NOTES to Icons.Rounded.Mic,
-                        SocialCategory.SENT_DUPLICATES to Icons.Rounded.Send,
-                        SocialCategory.STATUS_CACHE to Icons.Rounded.Timer,
-                        SocialCategory.STICKERS_GIFS to Icons.Rounded.SentimentSatisfied
+                    Spacer(Modifier.height(Spacing.xs))
+                    SafetyBadgeChip(
+                        text = "Moves safely to 30-day Recycle Bin",
+                        tint = Success
                     )
+                }
+            }
 
-                    items(categories) { (cat, icon) ->
-                        val summary = viewModel.filteredSummaryFor(cat)
-                        val isExpanded = expandedCategory == cat
-
-                        SocialCategoryCard(
-                            summary = summary,
-                            icon = icon,
-                            isExpanded = isExpanded,
-                            onToggleExpand = {
-                                expandedCategory = if (isExpanded) null else cat
-                            },
-                            onPurge = { categoryToPurge = cat },
-                            onOpenFile = { file ->
-                                val outcome = SafeFileActions.openFile(
-                                    context = context,
-                                    file = file,
-                                    mime = "*/*",
-                                    diagnostics = appContainer.diagnosticsLogger
+            TwoPaneSplitLayout(
+                modifier = contentModifier.padding(horizontal = Spacing.md),
+                primaryWeight = 0.38f,
+                secondaryWeight = 0.62f,
+                primaryPane = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(end = Spacing.sm, top = Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        summaryHeader()
+                        if (result != null) {
+                            SafaiCard(tonal = false) {
+                                Text(
+                                    text = "Category Breakdown",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
                                 )
-                                if (!outcome.success && outcome.message != null) {
-                                    onShowSnackbar(outcome.message)
-                                }
-                            },
-                            onDeleteFile = { item ->
-                                viewModel.cleanSingleFileWithIds(item) { ids ->
-                                    val msg = "Moved ${item.file.name} to Recycle Bin"
-                                    if (ids.isNotEmpty()) {
-                                        onShowSnackbarWithAction(msg, "Undo") {
-                                            viewModel.undoTrash(ids) { restored ->
-                                                onShowSnackbar("Restored $restored file(s)")
-                                            }
-                                        }
-                                    } else {
-                                        onShowSnackbar(msg)
+                                Spacer(Modifier.height(Spacing.xs))
+                                categories.forEach { (cat, _) ->
+                                    val s = viewModel.filteredSummaryFor(cat)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = cat.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "${s.itemCount} · ${Formatters.formatBytes(s.totalBytes)}",
+                                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
                             }
-                        )
+                        }
+                    }
+                },
+                secondaryPane = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+                    ) {
+                        if (result != null) {
+                            items(categories) { (cat, icon) ->
+                                val summary = viewModel.filteredSummaryFor(cat)
+                                val isExpanded = expandedCategory == cat
+
+                                SocialCategoryCard(
+                                    summary = summary,
+                                    icon = icon,
+                                    isExpanded = isExpanded,
+                                    onToggleExpand = {
+                                        expandedCategory = if (isExpanded) null else cat
+                                    },
+                                    onPurge = { categoryToPurge = cat },
+                                    onOpenFile = { file ->
+                                        val outcome = SafeFileActions.openFile(
+                                            context = context,
+                                            file = file,
+                                            mime = "*/*",
+                                            diagnostics = appContainer.diagnosticsLogger
+                                        )
+                                        if (!outcome.success && outcome.message != null) {
+                                            onShowSnackbar(outcome.message)
+                                        }
+                                    },
+                                    onDeleteFile = { item ->
+                                        viewModel.cleanSingleFileWithIds(item) { ids ->
+                                            val msg = "Moved ${item.file.name} to Recycle Bin"
+                                            if (ids.isNotEmpty()) {
+                                                onShowSnackbarWithAction(msg, "Undo") {
+                                                    viewModel.undoTrash(ids) { restored ->
+                                                        onShowSnackbar("Restored $restored file(s)")
+                                                    }
+                                                }
+                                            } else {
+                                                onShowSnackbar(msg)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                },
+                compactContent = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+                    ) {
+                        item { summaryHeader() }
+
+                        if (result != null) {
+                            items(categories) { (cat, icon) ->
+                                val summary = viewModel.filteredSummaryFor(cat)
+                                val isExpanded = expandedCategory == cat
+
+                                SocialCategoryCard(
+                                    summary = summary,
+                                    icon = icon,
+                                    isExpanded = isExpanded,
+                                    onToggleExpand = {
+                                        expandedCategory = if (isExpanded) null else cat
+                                    },
+                                    onPurge = { categoryToPurge = cat },
+                                    onOpenFile = { file ->
+                                        val outcome = SafeFileActions.openFile(
+                                            context = context,
+                                            file = file,
+                                            mime = "*/*",
+                                            diagnostics = appContainer.diagnosticsLogger
+                                        )
+                                        if (!outcome.success && outcome.message != null) {
+                                            onShowSnackbar(outcome.message)
+                                        }
+                                    },
+                                    onDeleteFile = { item ->
+                                        viewModel.cleanSingleFileWithIds(item) { ids ->
+                                            val msg = "Moved ${item.file.name} to Recycle Bin"
+                                            if (ids.isNotEmpty()) {
+                                                onShowSnackbarWithAction(msg, "Undo") {
+                                                    viewModel.undoTrash(ids) { restored ->
+                                                        onShowSnackbar("Restored $restored file(s)")
+                                                    }
+                                                }
+                                            } else {
+                                                onShowSnackbar(msg)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
-            }
+            )
         }
     }
 
@@ -577,7 +673,7 @@ private fun SocialFileItemRow(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open", modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open", modifier = Modifier.size(18.dp))
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Danger, modifier = Modifier.size(18.dp))

@@ -12,7 +12,8 @@ enum class JunkKind {
     SCREENSHOTS,
     OLD_DOWNLOADS,
     BLURRY_PHOTOS,
-    DARK_PHOTOS
+    DARK_PHOTOS,
+    ORPHANED_FOLDERS
 }
 
 data class JunkItem(

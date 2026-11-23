@@ -19,11 +19,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FormatListNumbered
-import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -178,7 +178,7 @@ fun BatchMetadataAndRenameDialog(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         text = { Text("ID3 Tags") },
-                        icon = { Icon(Icons.Rounded.Label, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        icon = { Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                 }
 

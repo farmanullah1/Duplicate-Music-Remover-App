@@ -76,6 +76,7 @@ import com.example.ui.theme.CatDocument
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatOther
 import com.example.ui.theme.CatVideo
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -413,11 +414,17 @@ private fun RechartsDonutChart(
     onSelectSlice: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var animationPlayed by remember { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
+    var animationPlayed by remember { mutableStateOf(reduce) }
     val animatedProgress by animateFloatAsState(
         targetValue = if (animationPlayed) 1f else 0f,
-        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        animationSpec = if (reduce) tween(0) else tween(durationMillis = 850, easing = FastOutSlowInEasing),
         label = "donut_animation"
+    )
+    val animatedUsedPct by animateFloatAsState(
+        targetValue = if (animationPlayed) usedFraction * 100f else 0f,
+        animationSpec = if (reduce) tween(0) else tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        label = "donut_used_pct"
     )
 
     LaunchedEffect(Unit) {
@@ -540,7 +547,7 @@ private fun RechartsDonutChart(
                 )
             } else {
                 Text(
-                    text = "${(usedFraction * 100).toInt()}%",
+                    text = "${animatedUsedPct.toInt()}%",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface

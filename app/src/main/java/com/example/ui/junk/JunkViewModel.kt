@@ -4,10 +4,16 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.UiError
 import com.example.data.db.ScanSessionDao
+import com.example.data.db.ScannedFileDao
+import com.example.data.db.ScannedFileEntity
 import com.example.data.junk.JunkScanner
 import com.example.data.repository.FileRepository
 import com.example.data.repository.StatsRepository
@@ -23,11 +29,15 @@ import com.example.domain.model.MediaFile
 import com.example.domain.model.SavingsMilestone
 import com.example.domain.model.SavingsMilestones
 import com.example.domain.usecase.TrashUseCase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -49,7 +59,8 @@ class JunkViewModel(
     private val settingsRepository: SettingsRepository,
     private val statsRepository: StatsRepository? = null,
     private val fileRepository: FileRepository? = null,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val scannedFileDao: ScannedFileDao? = null
 ) : ViewModel() {
 
     val settings = settingsRepository.flow.stateIn(
@@ -82,6 +93,24 @@ class JunkViewModel(
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
+    private val _largeThresholdMb = MutableStateFlow(100)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pagedLargeFiles: Flow<PagingData<ScannedFileEntity>> = _largeThresholdMb
+        .flatMapLatest { mb ->
+            val dao = scannedFileDao
+            if (dao == null) {
+                flowOf(PagingData.empty())
+            } else {
+                Pager(
+                    PagingConfig(pageSize = 60, prefetchDistance = 20, enablePlaceholders = false)
+                ) {
+                    dao.pagedLargeFiles(mb.toLong() * 1024L * 1024L)
+                }.flow
+            }
+        }
+        .cachedIn(viewModelScope)
+
     fun clearError() {
         _errorState.value = null
     }
@@ -108,6 +137,7 @@ class JunkViewModel(
     }
 
     fun loadLargeFiles(minSizeMb: Int) {
+        _largeThresholdMb.value = minSizeMb
         viewModelScope.launch {
             try {
                 val list = junkScanner.findLargeFiles(minSizeMb)
@@ -135,8 +165,36 @@ class JunkViewModel(
         _selectedLargeFiles.value = current
     }
 
+    fun setLargeFileSelected(path: String, selected: Boolean) {
+        val current = _selectedLargeFiles.value.toMutableSet()
+        if (selected) current.add(path) else current.remove(path)
+        _selectedLargeFiles.value = current
+    }
+
+    fun selectAllLargeFiles(paths: Collection<String>) {
+        val current = _selectedLargeFiles.value.toMutableSet()
+        current.addAll(paths)
+        _selectedLargeFiles.value = current
+    }
+
     fun clearSelectedLargeFiles() {
         _selectedLargeFiles.value = emptySet()
+    }
+
+    fun ignoreFolder(folderPath: String, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(protectedFolders = it.protectedFolders + folderPath) }
+            _largeFiles.value = _largeFiles.value.filterNot { it.path.startsWith("$folderPath/") || it.path == folderPath }
+            _selectedLargeFiles.value = _selectedLargeFiles.value.filterNot { it.startsWith("$folderPath/") }.toSet()
+            onDone()
+        }
+    }
+
+    fun undoIgnoreFolder(folderPath: String) {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(protectedFolders = it.protectedFolders - folderPath) }
+            loadLargeFiles(_largeThresholdMb.value)
+        }
     }
 
     fun cleanSelectedJunk(onFinished: (CleanResult) -> Unit) {
@@ -154,36 +212,64 @@ class JunkViewModel(
                     JunkKind.APK_INSTALLER,
                     JunkKind.MESSAGING_MEDIA,
                     JunkKind.SCREENSHOTS,
-                    JunkKind.OLD_DOWNLOADS
+                    JunkKind.OLD_DOWNLOADS,
+                    JunkKind.ORPHANED_FOLDERS
                 )
 
                 for (cat in categories) {
                     if (cat.kind in selected) {
                         var catFreed = 0L
                         if (cat.kind in recycleBinKinds) {
-                            // Safe move to recycle bin
-                            val mediaFiles = cat.items.map { item ->
+                            // Safe move to recycle bin (expanding directories recursively into MediaFile entries)
+                            val mediaFiles = cat.items.flatMap { item ->
                                 val f = File(item.path)
                                 val catType = when (cat.kind) {
                                     JunkKind.APK_INSTALLER -> MediaCategory.APK
                                     JunkKind.SCREENSHOTS -> MediaCategory.IMAGE
                                     JunkKind.OLD_DOWNLOADS -> MediaCategory.DOCUMENT
-                                    JunkKind.MESSAGING_MEDIA -> MediaCategory.OTHER
+                                    JunkKind.MESSAGING_MEDIA, JunkKind.ORPHANED_FOLDERS -> MediaCategory.OTHER
                                     else -> MediaCategory.OTHER
                                 }
-                                MediaFile(
-                                    path = item.path,
-                                    name = f.name,
-                                    sizeBytes = item.sizeBytes,
-                                    modifiedMs = item.modifiedMs,
-                                    category = catType,
-                                    mime = null,
-                                    extension = item.path.substringAfterLast('.', "")
-                                )
+                                if (item.isDir && f.isDirectory) {
+                                    f.walkTopDown()
+                                        .filter { it.isFile }
+                                        .map { child ->
+                                            MediaFile(
+                                                path = child.absolutePath,
+                                                name = child.name,
+                                                sizeBytes = child.length(),
+                                                modifiedMs = child.lastModified(),
+                                                category = catType,
+                                                mime = null,
+                                                extension = child.extension
+                                            )
+                                        }
+                                        .toList()
+                                } else {
+                                    listOf(
+                                        MediaFile(
+                                            path = item.path,
+                                            name = f.name,
+                                            sizeBytes = item.sizeBytes,
+                                            modifiedMs = item.modifiedMs,
+                                            category = catType,
+                                            mime = null,
+                                            extension = item.path.substringAfterLast('.', "")
+                                        )
+                                    )
+                                }
                             }
                             val res = trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))
+                            if (cat.kind == JunkKind.ORPHANED_FOLDERS) {
+                                cat.items.forEach { dirItem ->
+                                    val d = File(dirItem.path)
+                                    if (d.exists() && d.isDirectory && d.walkTopDown().none { it.isFile }) {
+                                        runCatching { d.deleteRecursively() }
+                                    }
+                                }
+                            }
                             cleanedCount += res.succeeded.size
-                            catFreed = cat.totalBytes
+                            catFreed = res.bytes
                         } else {
                             // Direct removal for temporary, cache, and empty files/folders
                             for (item in cat.items) {
@@ -312,16 +398,19 @@ class JunkViewModel(
     fun trashLargeFilesWithIds(paths: Set<String>, onFinished: (Int, List<Long>) -> Unit) {
         viewModelScope.launch {
             try {
-                val items = _largeFiles.value.filter { it.path in paths }
-                val mediaFiles = items.map {
+                val knownByPath = _largeFiles.value.associateBy { it.path }
+                val mediaFiles = paths.mapNotNull { path ->
+                    val known = knownByPath[path]
+                    val f = File(path)
+                    if (!f.exists() && known == null) return@mapNotNull null
                     MediaFile(
-                        path = it.path,
-                        name = File(it.path).name,
-                        sizeBytes = it.sizeBytes,
-                        modifiedMs = it.modifiedMs,
+                        path = path,
+                        name = f.name,
+                        sizeBytes = known?.sizeBytes ?: f.length(),
+                        modifiedMs = known?.modifiedMs ?: f.lastModified(),
                         category = MediaCategory.OTHER,
                         mime = null,
-                        extension = it.path.substringAfterLast('.', "")
+                        extension = path.substringAfterLast('.', "")
                     )
                 }
                 val res = trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))

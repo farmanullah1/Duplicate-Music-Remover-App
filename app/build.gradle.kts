@@ -2,6 +2,7 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
+  alias(libs.plugins.google.services)
 }
 
 android {
@@ -55,7 +56,18 @@ android {
   packaging {
     resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty(
+          "robolectric.dependency.repo.url",
+          "https://maven-central.storage-download.googleapis.com/maven2"
+        )
+        it.systemProperty("robolectric.dependency.repo.id", "maven-central-mirror")
+      }
+    }
+  }
 }
 
 ksp {
@@ -80,7 +92,13 @@ dependencies {
 
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)
+  implementation(libs.androidx.room.paging)
   ksp(libs.androidx.room.compiler)
+
+  implementation(libs.androidx.paging.runtime)
+  implementation(libs.androidx.paging.compose)
+  implementation(libs.androidx.exifinterface)
+  implementation(libs.mlkit.text.recognition)
 
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.work.runtime.ktx)
@@ -88,6 +106,8 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.media3.common)
+  implementation(libs.androidx.media3.transformer)
+  implementation(libs.androidx.media3.effect)
 
   implementation(libs.coil.compose)
   implementation(libs.coil.video)
@@ -99,7 +119,17 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.androidx.biometric)
 
+  implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.ai)
+  implementation(libs.firebase.appcheck.recaptcha)
+  implementation(libs.firebase.appcheck.debug)
+
   testImplementation(libs.junit)
   testImplementation("org.json:json:20231013")
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.core)
+  testImplementation(libs.kotlinx.coroutines.test)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

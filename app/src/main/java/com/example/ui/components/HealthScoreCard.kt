@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -39,20 +40,29 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.example.core.Formatters
 import com.example.data.db.ScanSessionEntity
 import com.example.data.repository.HomeStats
@@ -64,6 +74,7 @@ import com.example.domain.usecase.HealthGrade
 import com.example.ui.nav.Route
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.Danger
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Motion
 import com.example.ui.theme.Spacing
@@ -87,10 +98,18 @@ fun HealthScoreCard(
     }
 
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
+    var hasAppeared by remember { mutableStateOf(reduce) }
+    LaunchedEffect(Unit) { hasAppeared = true }
     val animScore by animateFloatAsState(
-        targetValue = breakdown.score / 100f,
-        animationSpec = tween(850, easing = Motion.Emphasized),
+        targetValue = if (hasAppeared) breakdown.score / 100f else 0f,
+        animationSpec = if (reduce) tween(0) else tween(850, easing = Motion.Emphasized),
         label = "health_score_arc"
+    )
+    val animDisplayScore by animateIntAsState(
+        targetValue = if (hasAppeared) breakdown.score else 0,
+        animationSpec = if (reduce) tween(0) else tween(850, easing = Motion.Emphasized),
+        label = "health_score_num"
     )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
@@ -137,7 +156,7 @@ fun HealthScoreCard(
                         )
                     }
                     Text(
-                        text = "${breakdown.score}",
+                        text = "$animDisplayScore",
                         style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -184,6 +203,20 @@ fun HealthScoreCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        // Storage Health Trend Sparkline across scans
+        val trendSessions = remember(history) {
+            history.filter { it.healthScore != null }
+                .sortedBy { it.startedAt }
+                .takeLast(12)
+        }
+        if (trendSessions.size >= 2) {
+            Spacer(Modifier.height(Spacing.sm))
+            HealthTrendSparklineSection(
+                sessions = trendSessions,
+                accentColor = gradeColor
+            )
         }
 
         // Expandable factors list
@@ -315,3 +348,157 @@ private fun HealthFactorRow(
         }
     }
 }
+
+@Composable
+private fun HealthTrendSparklineSection(
+    sessions: List<ScanSessionEntity>,
+    accentColor: Color
+) {
+    var selectedIdx by remember(sessions) { mutableStateOf(sessions.lastIndex) }
+    val firstScore = sessions.first().healthScore ?: 0
+    val latestScore = sessions.last().healthScore ?: 0
+    val delta = latestScore - firstScore
+    val deltaColor = when {
+        delta > 0 -> Success
+        delta < 0 -> Danger
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val deltaText = when {
+        delta > 0 -> "+$delta pts"
+        delta < 0 -> "$delta pts"
+        else -> "Steady"
+    }
+    val inspected = sessions.getOrNull(selectedIdx) ?: sessions.last()
+    val dotCenterTint = MaterialTheme.colorScheme.surfaceContainer
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Health Trend (${sessions.size} scans)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = deltaColor.copy(alpha = 0.14f),
+                    modifier = Modifier.testTag("health_delta_badge")
+                ) {
+                    Text(
+                        text = deltaText,
+                        style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                        color = deltaColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .pointerInput(sessions) {
+                        detectTapGestures { offset ->
+                            if (sessions.size > 1 && size.width > 0) {
+                                val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                selectedIdx = (frac * (sessions.size - 1)).roundToInt().coerceIn(0, sessions.lastIndex)
+                            }
+                        }
+                    }
+                    .testTag("health_sparkline_canvas")
+            ) {
+                val padX = 8.dp.toPx()
+                val padY = 8.dp.toPx()
+                val plotW = (size.width - padX * 2f).coerceAtLeast(1f)
+                val plotH = (size.height - padY * 2f).coerceAtLeast(1f)
+                val scores = sessions.map { (it.healthScore ?: 0).coerceIn(0, 100) }
+                val minScore = (scores.minOrNull() ?: 0).coerceAtMost(85)
+                val maxScore = (scores.maxOrNull() ?: 100).coerceAtLeast(minScore + 10)
+                val range = (maxScore - minScore).toFloat()
+
+                val points = scores.mapIndexed { idx, score ->
+                    val x = if (scores.size == 1) padX + plotW / 2f else padX + (idx.toFloat() / (scores.size - 1)) * plotW
+                    val normY = ((score - minScore).toFloat() / range).coerceIn(0f, 1f)
+                    val y = padY + plotH * (1f - normY)
+                    Offset(x, y)
+                }
+
+                if (points.size >= 2) {
+                    val linePath = Path().apply {
+                        moveTo(points.first().x, points.first().y)
+                        for (i in 1 until points.size) {
+                            lineTo(points[i].x, points[i].y)
+                        }
+                    }
+                    val fillPath = Path().apply {
+                        addPath(linePath)
+                        lineTo(points.last().x, padY + plotH)
+                        lineTo(points.first().x, padY + plotH)
+                        close()
+                    }
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(accentColor.copy(alpha = 0.28f), accentColor.copy(alpha = 0.02f)),
+                            startY = padY,
+                            endY = padY + plotH
+                        )
+                    )
+                    drawPath(
+                        path = linePath,
+                        color = accentColor,
+                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+
+                points.forEachIndexed { idx, pt ->
+                    val isSelected = idx == selectedIdx
+                    drawCircle(
+                        color = if (isSelected) accentColor else accentColor.copy(alpha = 0.7f),
+                        radius = if (isSelected) 5.dp.toPx() else 3.dp.toPx(),
+                        center = pt
+                    )
+                    if (isSelected) {
+                        drawCircle(
+                            color = dotCenterTint,
+                            radius = 2.2.dp.toPx(),
+                            center = pt
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = Formatters.formatDate(inspected.startedAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val freeSnippet = inspected.freeBytesSnapshot?.let { " · ${Formatters.formatBytes(it)} free" } ?: ""
+                Text(
+                    text = "Score ${inspected.healthScore ?: 0}$freeSnippet",
+                    style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -134,12 +135,8 @@ fun CompareScreen(
                 )
             }
         } else {
-            Column(
-                modifier = contentModifier
-                    .padding(horizontal = Spacing.md)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
-            ) {
+            @Composable
+            fun PreviewSection() {
                 // Match Header Card
                 SafaiCard {
                     Row(
@@ -157,6 +154,7 @@ fun CompareScreen(
                                     text = when (group.matchType) {
                                         MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
                                         MatchType.SIMILAR_IMAGE -> "Similar photo ${(group.score * 100).toInt()}%"
+                                        MatchType.SIMILAR_DOCUMENT -> "Similar doc ${(group.score * 100).toInt()}%"
                                         MatchType.SAME_AUDIO_TAGS -> "Same song tags"
                                         MatchType.NAME_VARIATION -> "Name variation"
                                     },
@@ -247,7 +245,10 @@ fun CompareScreen(
                         )
                     }
                 }
+            }
 
+            @Composable
+            fun DecisionSection() {
                 // Comparison Matrix
                 ComparisonMatrixCard(
                     group = group,
@@ -319,6 +320,65 @@ fun CompareScreen(
                         }
                     }
 
+                    if (group.category == MediaCategory.IMAGE && group.files.size >= 2) {
+                        if (!uiState.aiRationale.isNullOrBlank()) {
+                            Spacer(Modifier.height(Spacing.xs))
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = uiState.aiRationale!!,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(Spacing.xs))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            AssistChip(
+                                onClick = {
+                                    viewModel.aiPickBestForCurrentGroup(appContainer.geminiAdvisorService) { msg ->
+                                        onShowSnackbar(msg)
+                                    }
+                                },
+                                enabled = !uiState.aiPicking,
+                                label = { Text(if (uiState.aiPicking) "Analyzing…" else "AI Pick Best Shot") },
+                                leadingIcon = {
+                                    if (uiState.aiPicking) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(
+                                            Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("compare_ai_pick_best_btn")
+                            )
+                        }
+                    }
+
                     Spacer(Modifier.height(Spacing.sm))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -346,9 +406,50 @@ fun CompareScreen(
                         )
                     }
                 }
-
-                Spacer(Modifier.height(Spacing.xl))
             }
+
+            TwoPaneSplitLayout(
+                modifier = contentModifier,
+                primaryWeight = 0.50f,
+                secondaryWeight = 0.50f,
+                primaryPane = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = Spacing.md)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                    ) {
+                        PreviewSection()
+                        Spacer(Modifier.height(Spacing.xl))
+                    }
+                },
+                secondaryPane = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = Spacing.sm)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                    ) {
+                        DecisionSection()
+                        Spacer(Modifier.height(Spacing.xl))
+                    }
+                },
+                compactContent = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = Spacing.md)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                    ) {
+                        PreviewSection()
+                        DecisionSection()
+                        Spacer(Modifier.height(Spacing.xl))
+                    }
+                }
+            )
         }
     }
 
@@ -424,7 +525,8 @@ fun CompareScreen(
                 }
                 showBatchAudioMetadataDialog = false
             },
-            onDismiss = { showBatchAudioMetadataDialog = false }
+            onDismiss = { showBatchAudioMetadataDialog = false },
+            onAiSuggestTags = { files -> appContainer.geminiAdvisorService.suggestAudioTagsBatch(files) }
         )
     }
 }

@@ -6,6 +6,9 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.example.core.DiagnosticsEntry
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
@@ -19,12 +22,12 @@ import com.example.data.repository.FileRepository
 import com.example.data.settings.AppSettings
 import com.example.data.settings.DuplicateRulePreset
 import com.example.data.settings.SettingsRepository
-import com.example.data.settings.ThemeMode
+import com.example.data.vault.VaultPinCrypto
+import com.example.service.AutoCleanWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -88,6 +91,71 @@ class SettingsViewModel(
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Failed saving preference", err)
                     ?: UiError(DiagnosticsSubsystem.STORAGE, "Settings Error", err.localizedMessage ?: "Failed saving setting")
             }
+        }
+    }
+
+    fun setSavingsGoalBytes(goalBytes: Long) {
+        updateSettings { it.copy(storageSavingsGoalBytes = goalBytes.coerceAtLeast(100_000_000L)) }
+    }
+
+    fun runAutoCleanNow() {
+        runCatching {
+            val req = OneTimeWorkRequestBuilder<AutoCleanWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "safai_manual_autoclean_now",
+                ExistingWorkPolicy.REPLACE,
+                req
+            )
+            diagnostics?.logInfo(DiagnosticsSubsystem.WORKER, "Manual Auto-Clean worker enqueued")
+        }.onFailure { err ->
+            _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.WORKER, "Could not schedule Auto-Clean", err)
+        }
+    }
+
+    fun setVaultDisguisePins(realPin: String, decoyPin: String?): Result<Unit> {
+        val cleanReal = realPin.trim()
+        val cleanDecoy = decoyPin?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanReal.length < 4 || !cleanReal.all { it.isDigit() }) {
+            return Result.failure(IllegalArgumentException("Real PIN must be at least 4 digits (0-9)."))
+        }
+        if (cleanDecoy != null) {
+            if (cleanDecoy.length < 4 || !cleanDecoy.all { it.isDigit() }) {
+                return Result.failure(IllegalArgumentException("Decoy PIN must be at least 4 digits (0-9)."))
+            }
+            if (cleanDecoy == cleanReal) {
+                return Result.failure(IllegalArgumentException("Decoy PIN must be different from Real PIN."))
+            }
+        }
+
+        val realSalt = VaultPinCrypto.generateSaltHex()
+        val realHash = VaultPinCrypto.hashPin(cleanReal, realSalt)
+        val decoySalt = cleanDecoy?.let { VaultPinCrypto.generateSaltHex() }
+        val decoyHash = if (cleanDecoy != null && decoySalt != null) {
+            VaultPinCrypto.hashPin(cleanDecoy, decoySalt)
+        } else null
+
+        updateSettings { s ->
+            s.copy(
+                vaultDisguiseEnabled = true,
+                vaultPinHash = realHash,
+                vaultPinSalt = realSalt,
+                vaultDecoyPinHash = decoyHash,
+                vaultDecoyPinSalt = decoySalt
+            )
+        }
+        diagnostics?.logInfo(DiagnosticsSubsystem.VAULT, "Calculator PIN disguise configured")
+        return Result.success(Unit)
+    }
+
+    fun disableVaultDisguise() {
+        updateSettings { s ->
+            s.copy(
+                vaultDisguiseEnabled = false,
+                vaultPinHash = null,
+                vaultPinSalt = null,
+                vaultDecoyPinHash = null,
+                vaultDecoyPinSalt = null
+            )
         }
     }
 

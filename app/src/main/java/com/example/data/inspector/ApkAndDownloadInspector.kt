@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Environment
 import com.example.data.db.ScannedFileDao
+import com.example.data.scan.Names
 import com.example.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -34,14 +35,18 @@ data class OldDownloadItem(
     val extension: String,
     val sizeBytes: Long,
     val modifiedMs: Long,
-    val ageDays: Int
+    val ageDays: Int,
+    val isArchive: Boolean = false,
+    val isDuplicateDownload: Boolean = false
 )
 
 data class ApkDownloadSnapshot(
     val apks: List<ApkInspectItem>,
     val oldDownloads: List<OldDownloadItem>,
     val duplicateApkBytes: Long,
-    val totalReclaimableBytes: Long
+    val totalReclaimableBytes: Long,
+    val archivesCount: Int = 0,
+    val duplicateDownloadsCount: Int = 0
 )
 
 class ApkAndDownloadInspector(
@@ -72,8 +77,19 @@ class ApkAndDownloadInspector(
         }
 
         val rawApks = mutableListOf<ApkInspectItem>()
-        val oldDownloads = mutableListOf<OldDownloadItem>()
+        val downloadItems = mutableListOf<OldDownloadItem>()
         val oldDaysThreshold = settings.oldDownloadsDays.coerceAtLeast(1)
+
+        // Track normalized download signatures (baseName + sizeBytes) to flag "(1)" / copy downloads
+        val downloadSignatureCounts = HashMap<Pair<String, Long>, Int>()
+        for (file in candidates.values) {
+            val ext = file.extension.lowercase()
+            if (ext != "apk" && file.absolutePath.contains("/Download", ignoreCase = true)) {
+                val (base, _) = Names.base(file.name)
+                val sig = base to file.length()
+                downloadSignatureCounts[sig] = (downloadSignatureCounts[sig] ?: 0) + 1
+            }
+        }
 
         for (file in candidates.values) {
             val ext = file.extension.lowercase()
@@ -128,17 +144,27 @@ class ApkAndDownloadInspector(
                         icon = icon
                     )
                 )
-            } else if (file.absolutePath.contains("/Download", ignoreCase = true) && ageDays >= oldDaysThreshold) {
-                oldDownloads.add(
-                    OldDownloadItem(
-                        path = file.absolutePath,
-                        fileName = file.name,
-                        extension = ext.uppercase().ifBlank { "FILE" },
-                        sizeBytes = size,
-                        modifiedMs = mod,
-                        ageDays = ageDays
+            } else {
+                val isArchive = ext in ARCHIVE_EXTENSIONS
+                val inDownloads = file.absolutePath.contains("/Download", ignoreCase = true)
+                val (base, hadSuffix) = Names.base(file.name)
+                val isDupDownload = inDownloads && (
+                    hadSuffix || (downloadSignatureCounts[base to size] ?: 0) > 1
                     )
-                )
+                if (isArchive || isDupDownload || (inDownloads && ageDays >= oldDaysThreshold)) {
+                    downloadItems.add(
+                        OldDownloadItem(
+                            path = file.absolutePath,
+                            fileName = file.name,
+                            extension = ext.uppercase().ifBlank { "FILE" },
+                            sizeBytes = size,
+                            modifiedMs = mod,
+                            ageDays = ageDays,
+                            isArchive = isArchive,
+                            isDuplicateDownload = isDupDownload
+                        )
+                    )
+                }
             }
         }
 
@@ -165,15 +191,21 @@ class ApkAndDownloadInspector(
             }
             .sortedByDescending { it.sizeBytes }
 
-        val sortedOldDownloads = oldDownloads.sortedByDescending { it.sizeBytes }
+        val sortedDownloads = downloadItems.sortedByDescending { it.sizeBytes }
         val dupBytes = finalApks.filter { it.isSupersededDuplicate || it.isCorrupt }.sumOf { it.sizeBytes }
-        val totalBytes = finalApks.sumOf { it.sizeBytes } + sortedOldDownloads.sumOf { it.sizeBytes }
+        val totalBytes = finalApks.sumOf { it.sizeBytes } + sortedDownloads.sumOf { it.sizeBytes }
 
         ApkDownloadSnapshot(
             apks = finalApks,
-            oldDownloads = sortedOldDownloads,
+            oldDownloads = sortedDownloads,
             duplicateApkBytes = dupBytes,
-            totalReclaimableBytes = totalBytes
+            totalReclaimableBytes = totalBytes,
+            archivesCount = sortedDownloads.count { it.isArchive },
+            duplicateDownloadsCount = sortedDownloads.count { it.isDuplicateDownload }
         )
+    }
+
+    companion object {
+        val ARCHIVE_EXTENSIONS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso")
     }
 }

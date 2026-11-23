@@ -40,6 +40,13 @@ class FileMoveRepositoryTest {
         override suspend fun apksAndDownloads(): List<ScannedFileEntity> = emptyList()
         override fun searchFlow(query: String): Flow<List<ScannedFileEntity>> = flowOf(emptyList())
         override fun largestFlow(): Flow<List<ScannedFileEntity>> = flowOf(emptyList())
+        override suspend fun largest(limit: Int): List<ScannedFileEntity> = emptyList()
+        override suspend fun markSeenBatch(scanId: Long, paths: List<String>) {}
+        override suspend fun byPaths(paths: List<String>): List<ScannedFileEntity> = emptyList()
+        override fun pagedByFilter(category: String?, query: String): androidx.paging.PagingSource<Int, ScannedFileEntity> =
+            throw UnsupportedOperationException("Not used in move test")
+        override fun pagedLargeFiles(minBytes: Long): androidx.paging.PagingSource<Int, ScannedFileEntity> =
+            throw UnsupportedOperationException("Not used in move test")
     }
 
     private class FakeDuplicateDao : DuplicateDao {

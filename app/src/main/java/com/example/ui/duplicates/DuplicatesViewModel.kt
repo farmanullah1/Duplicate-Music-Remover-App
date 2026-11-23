@@ -39,7 +39,9 @@ data class DuplicatesUiState(
     val totalReclaimable: Long = 0L,
     val totalSelectedBytes: Long = 0L,
     val totalSelectedCount: Int = 0,
-    val reviewSheetOpen: Boolean = false
+    val reviewSheetOpen: Boolean = false,
+    val aiAnalyzingGroupId: Long? = null,
+    val aiGroupRationale: Map<Long, String> = emptyMap()
 )
 
 class DuplicatesViewModel(
@@ -56,6 +58,7 @@ class DuplicatesViewModel(
     private val _confidenceFilter = MutableStateFlow(setOf("Certain", "Likely", "Review"))
     private val _fileKeepOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     private val _reviewSheetOpen = MutableStateFlow(false)
+    private val _aiState = MutableStateFlow<Pair<Long?, Map<Long, String>>>(null to emptyMap())
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
@@ -81,7 +84,8 @@ class DuplicatesViewModel(
         _confidenceFilter,
         _fileKeepOverrides,
         _reviewSheetOpen,
-        settingsFlow
+        settingsFlow,
+        _aiState
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val groups = args[0] as List<DuplicateGroupUi>
@@ -95,6 +99,8 @@ class DuplicatesViewModel(
         val overrides = args[6] as Map<String, Boolean>
         val sheetOpen = args[7] as Boolean
         val settings = args[8] as AppSettings
+        @Suppress("UNCHECKED_CAST")
+        val aiState = args[9] as Pair<Long?, Map<Long, String>>
 
         val allAudio = groups.flatMap { g -> g.files.map { it.file } }
             .filter { it.category == MediaCategory.AUDIO }
@@ -155,7 +161,9 @@ class DuplicatesViewModel(
             totalReclaimable = groups.sumOf { it.reclaimableBytes },
             totalSelectedBytes = selectedBytes,
             totalSelectedCount = selectedCount,
-            reviewSheetOpen = sheetOpen
+            reviewSheetOpen = sheetOpen,
+            aiAnalyzingGroupId = aiState.first,
+            aiGroupRationale = aiState.second
         )
     }.stateIn(
         viewModelScope,
@@ -329,6 +337,39 @@ class DuplicatesViewModel(
             overrides[member.file.path] = (member.file.path == keeper.file.path)
         }
         _fileKeepOverrides.value = overrides
+    }
+
+    fun aiPickBestForGroup(
+        group: DuplicateGroupUi,
+        geminiAdvisorService: com.example.data.ai.GeminiAdvisorService,
+        onResult: (String) -> Unit
+    ) {
+        if (group.category != MediaCategory.IMAGE || group.files.size < 2) return
+        viewModelScope.launch {
+            val currentRationales = _aiState.value.second
+            _aiState.value = group.id to currentRationales
+            val res = geminiAdvisorService.pickBestBurstKeeper(group.files.map { it.file })
+            res.onSuccess { rec ->
+                val protected = uiState.value.protectedFolders
+                val overrides = _fileKeepOverrides.value.toMutableMap()
+                group.files.forEach { member ->
+                    overrides[member.file.path] =
+                        (member.file.path == rec.bestPath) || isPathProtected(member.file.path, protected)
+                }
+                _fileKeepOverrides.value = overrides
+                val updatedMap = _aiState.value.second.toMutableMap().apply {
+                    put(group.id, "${rec.confidenceLabel} confidence: ${rec.rationale}")
+                }
+                _aiState.value = null to updatedMap
+                val chosenName = group.files.firstOrNull { it.file.path == rec.bestPath }?.file?.name ?: "best photo"
+                onResult("AI selected \"$chosenName\" to keep")
+            }.onFailure { err ->
+                _aiState.value = null to _aiState.value.second
+                val msg = err.localizedMessage ?: "Could not evaluate burst photos right now"
+                _errorState.value = UiError(DiagnosticsSubsystem.SCAN, "AI Photo Picker Failed", msg, canRetry = false)
+                onResult(msg)
+            }
+        }
     }
 
     // --- BATCH SELECTION PRESETS ---
@@ -648,6 +689,21 @@ class DuplicatesViewModel(
                     e
                 ) ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", e.localizedMessage ?: "Restore failed")
             }
+        }
+    }
+
+    fun ignoreFolder(folderPath: String, onDone: () -> Unit = {}) {
+        val repo = settingsRepository ?: return
+        viewModelScope.launch {
+            repo.update { it.copy(protectedFolders = it.protectedFolders + folderPath) }
+            onDone()
+        }
+    }
+
+    fun undoIgnoreFolder(folderPath: String) {
+        val repo = settingsRepository ?: return
+        viewModelScope.launch {
+            repo.update { it.copy(protectedFolders = it.protectedFolders - folderPath) }
         }
     }
 }

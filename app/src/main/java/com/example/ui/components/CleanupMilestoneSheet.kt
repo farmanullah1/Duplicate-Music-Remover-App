@@ -133,6 +133,52 @@ fun MilestoneProgressCard(
     }
 }
 
+@Composable
+fun CelebrationBurstOverlay(
+    visible: Boolean,
+    triggerKey: Any?,
+    modifier: Modifier = Modifier
+) {
+    val reduce = LocalReduceMotion.current
+    if (!visible || reduce) return
+    val burst = remember(triggerKey) { Animatable(0f) }
+    LaunchedEffect(triggerKey, visible) {
+        if (visible) {
+            burst.snapTo(0f)
+            burst.animateTo(1f, animationSpec = tween(900, easing = FastOutSlowInEasing))
+        }
+    }
+    val confettiPalette = listOf(
+        MaterialTheme.colorScheme.primary,
+        Gold400,
+        Success,
+        MaterialTheme.colorScheme.secondary,
+        CatImage
+    )
+    Canvas(
+        modifier = modifier.testTag("celebration_burst_overlay")
+    ) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val progress = burst.value
+        if (progress > 0f && progress < 1f) {
+            val particles = 20
+            for (i in 0 until particles) {
+                val angle = (i.toFloat() / particles) * 6.283185f
+                val radius = (32f + (i % 3) * 28f) * progress * 2.1f
+                val x = cx + cos(angle) * radius
+                val y = cy + sin(angle) * radius
+                val color = confettiPalette[i % confettiPalette.size].copy(alpha = 1f - progress)
+                drawCircle(
+                    color = color,
+                    radius = (4.dp.toPx()) * (1f - progress * 0.5f),
+                    center = Offset(x, y)
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CleanupSummaryMilestoneSheet(
@@ -144,28 +190,18 @@ fun CleanupSummaryMilestoneSheet(
 ) {
     val haptics = rememberSafaiHaptics()
     val reduce = LocalReduceMotion.current
-    val burst = remember { Animatable(0f) }
     val cardScale = remember { Animatable(if (reduce) 1f else 0.85f) }
 
     LaunchedEffect(freedThisRunBytes) {
-        haptics.confirm()
+        haptics.celebrate()
         if (!reduce) {
             cardScale.animateTo(1f, animationSpec = Motion.springBouncy())
-            burst.animateTo(1f, animationSpec = tween(900, easing = FastOutSlowInEasing))
         } else {
             cardScale.snapTo(1f)
-            burst.snapTo(1f)
         }
     }
 
     val eval = remember(totalFreedBytes) { SavingsMilestones.evaluate(totalFreedBytes) }
-    val confettiPalette = listOf(
-        MaterialTheme.colorScheme.primary,
-        Gold400,
-        Success,
-        MaterialTheme.colorScheme.secondary,
-        CatImage
-    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -178,33 +214,14 @@ fun CleanupSummaryMilestoneSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = Spacing.lg, vertical = Spacing.md)
         ) {
-            if (!reduce) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .align(Alignment.TopCenter)
-                ) {
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val progress = burst.value
-                    if (progress > 0f && progress < 1f) {
-                        val particles = 18
-                        for (i in 0 until particles) {
-                            val angle = (i.toFloat() / particles) * 6.283185f
-                            val radius = (32f + (i % 3) * 28f) * progress * 2.1f
-                            val x = cx + cos(angle) * radius
-                            val y = cy + sin(angle) * radius
-                            val color = confettiPalette[i % confettiPalette.size].copy(alpha = 1f - progress)
-                            drawCircle(
-                                color = color,
-                                radius = (4.dp.toPx()) * (1f - progress * 0.5f),
-                                center = Offset(x, y)
-                            )
-                        }
-                    }
-                }
-            }
+            CelebrationBurstOverlay(
+                visible = true,
+                triggerKey = freedThisRunBytes,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp)
+                    .align(Alignment.TopCenter)
+            )
 
             Column(
                 modifier = Modifier

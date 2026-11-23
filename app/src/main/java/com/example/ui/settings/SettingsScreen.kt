@@ -1,7 +1,10 @@
 package com.example.ui.settings
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon as AndroidIcon
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,6 +51,7 @@ import com.example.data.settings.LightSurfaceStyle
 import com.example.data.settings.ThemeMode
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
+import com.example.service.SafaiQuickCleanTileService
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import java.io.File
@@ -82,11 +87,14 @@ fun SettingsScreen(
     var showFolderDialog by remember { mutableStateOf<String?>(null) } // "excluded", "priority", or "protected"
     var showExclusionsDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var showVaultPinSetupDialog by remember { mutableStateOf(false) }
+    var diagSeverityFilter by remember { mutableStateOf<com.example.core.DiagnosticsSeverity?>(null) }
     var hasCrashLog by remember { mutableStateOf(viewModel.hasCrashLog()) }
 
     var scanningExpanded by rememberSaveable { mutableStateOf(false) }
     var cleaningExpanded by rememberSaveable { mutableStateOf(true) }
     var autoCleanExpanded by rememberSaveable { mutableStateOf(false) }
+    var vaultSecurityExpanded by rememberSaveable { mutableStateOf(false) }
     var matchingExpanded by rememberSaveable { mutableStateOf(false) }
 
     val csvLauncher = rememberLauncherForActivityResult(
@@ -106,14 +114,7 @@ fun SettingsScreen(
         onDismissError = { viewModel.clearError() },
         modifier = modifier
     ) { contentModifier ->
-        LazyColumn(
-            modifier = contentModifier.padding(horizontal = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
-        ) {
-
-        // 1. Permissions Card
-        item {
+        val permissionsCard: @Composable () -> Unit = {
             val mode = StorageAccess.mode(context)
             SafaiCard(tonal = true) {
                 Row(
@@ -158,8 +159,7 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Scanning Preferences Card (Compact Expandable)
-        item {
+        val scanningCard: @Composable () -> Unit = {
             SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
                 CollapsibleSectionHeader(
                     title = stringResource(R.string.settings_section_scanning),
@@ -247,8 +247,7 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Cleaning, Duplicate Rules & Protected Folders Card
-        item {
+        val cleaningCard: @Composable () -> Unit = {
             SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
                 CollapsibleSectionHeader(
                     title = stringResource(R.string.settings_section_cleaning),
@@ -420,8 +419,7 @@ fun SettingsScreen(
             }
         }
 
-        // 3b. Smart Auto-Clean Rules & Weekly Digest (Compact Expandable)
-        item {
+        val autoCleanCard: @Composable () -> Unit = {
             SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
                 CollapsibleSectionHeader(
                     title = "Smart Auto-Clean Rules",
@@ -452,6 +450,61 @@ fun SettingsScreen(
                         SettingSwitchRow("Weekly cleanup digest notification", settings.weeklyDigestEnabled) {
                             viewModel.updateSettings { s -> s.copy(weeklyDigestEnabled = it) }
                         }
+
+                        if (settings.autoCleanOldApks) {
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text("APK installer age threshold", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                listOf(14, 30, 60).forEach { days ->
+                                    val selected = settings.autoCleanOldApksDays == days
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { viewModel.updateSettings { it.copy(autoCleanOldApksDays = days) } },
+                                        label = { Text("${days}d+") },
+                                        colors = safaiFilterChipColors(),
+                                        border = safaiFilterChipBorder(selected),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text("Quick Folders stale threshold", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            listOf(30, 60, 90).forEach { days ->
+                                val selected = settings.autoCleanQuickFoldersDays == days
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.updateSettings { it.copy(autoCleanQuickFoldersDays = days) } },
+                                    label = { Text("${days}d+") },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(selected),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(Spacing.xs))
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.runAutoCleanNow()
+                                onShowSnackbar("Background Auto-Clean queued")
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("run_autoclean_now_btn")
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Run Auto-Clean Now")
+                        }
+
                         if (settings.lastAutoCleanAtMs > 0L) {
                             Spacer(Modifier.height(Spacing.xs))
                             Surface(
@@ -472,8 +525,113 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Appearance Card
-        item {
+        val savingsGoalCard: @Composable () -> Unit = {
+            val goalBytes = settings.storageSavingsGoalBytes.coerceAtLeast(1L)
+            val progressFraction = (settings.weeklyGoalProgressBytes.toFloat() / goalBytes.toFloat()).coerceIn(0f, 1f)
+            SafaiCard(tonal = true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Weekly Savings Goal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${Formatters.formatBytes(settings.weeklyGoalProgressBytes)} / ${Formatters.formatBytes(goalBytes)} this week",
+                            style = MonoMetricStyle,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    SafetyBadgeChip(
+                        text = "${settings.cleanupStreakWeeks}w streak",
+                        icon = Icons.Rounded.LocalFireDepartment,
+                        tint = if (settings.cleanupStreakWeeks > 0) Gold400 else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                LinearProgressIndicator(
+                    progress = { progressFraction },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    listOf(
+                        1_000_000_000L to "1 GB",
+                        2_000_000_000L to "2 GB",
+                        5_000_000_000L to "5 GB",
+                        10_000_000_000L to "10 GB"
+                    ).forEach { (bytes, label) ->
+                        val selected = settings.storageSavingsGoalBytes == bytes
+                        FilterChip(
+                            selected = selected,
+                            onClick = { viewModel.setSavingsGoalBytes(bytes) },
+                            label = { Text(label) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(selected),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        val vaultDisguiseCard: @Composable () -> Unit = {
+            SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
+                CollapsibleSectionHeader(
+                    title = "Private Vault Disguise PIN",
+                    subtitle = if (settings.vaultDisguiseEnabled) "Disguised Calculator Keypad enabled" else "Standard Biometric lock active",
+                    expanded = vaultSecurityExpanded,
+                    onToggle = { vaultSecurityExpanded = !vaultSecurityExpanded },
+                    tag = "settings_vault_disguise_toggle",
+                    badgeText = if (settings.vaultDisguiseEnabled) "Disguised" else "Off",
+                    badgeTint = if (settings.vaultDisguiseEnabled) Success else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                AnimatedVisibility(visible = vaultSecurityExpanded) {
+                    Column(
+                        modifier = Modifier.padding(top = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Text(
+                            text = "Replace the Vault lock screen with a working Calculator keypad. Type your Real PIN and press '=' to unlock your vault, or type an optional Decoy PIN to open an empty decoy view.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            Button(
+                                onClick = { showVaultPinSetupDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).testTag("configure_vault_pin_btn")
+                            ) {
+                                Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (settings.vaultDisguiseEnabled) "Update PINs" else "Set Disguise PIN")
+                            }
+                            if (settings.vaultDisguiseEnabled) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.disableVaultDisguise()
+                                        onShowSnackbar("Calculator disguise disabled")
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.testTag("disable_vault_pin_btn")
+                                ) {
+                                    Text("Disable", color = Danger)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val appearanceCard: @Composable () -> Unit = {
             val isDark = LocalIsDarkTheme.current
             SafaiCard(tonal = true) {
                 Text(
@@ -641,8 +799,7 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Cleaning History & Export Card
-        item {
+        val historyCard: @Composable () -> Unit = {
             SafaiCard(tonal = true) {
                 Text(
                     text = stringResource(R.string.settings_section_history),
@@ -700,8 +857,7 @@ fun SettingsScreen(
             }
         }
 
-        // 6. How Matching Works Card (Compact Expandable)
-        item {
+        val matchingCard: @Composable () -> Unit = {
             SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
                 CollapsibleSectionHeader(
                     title = "How Matching Works",
@@ -740,8 +896,70 @@ fun SettingsScreen(
             }
         }
 
-        // 7. Diagnostics & Health
-        item {
+        val quickTileCard: @Composable () -> Unit = {
+            SafaiCard(tonal = true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = Spacing.sm)
+                    ) {
+                        Text(
+                            text = "Quick Settings Shade Tile",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Launch Smart Clean and view reclaimable junk directly from your notification shade.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val sbm = context.getSystemService(StatusBarManager::class.java)
+                                if (sbm != null) {
+                                    sbm.requestAddTileService(
+                                        ComponentName(context, SafaiQuickCleanTileService::class.java),
+                                        context.getString(R.string.qs_tile_label),
+                                        AndroidIcon.createWithResource(context, R.drawable.ic_shortcut_clean),
+                                        context.mainExecutor
+                                    ) { resultCode ->
+                                        when (resultCode) {
+                                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
+                                                onShowSnackbar("Added Smart Clean tile to Quick Settings")
+                                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                                                onShowSnackbar("Smart Clean tile is already in Quick Settings")
+                                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED ->
+                                                onShowSnackbar("Tile was not added")
+                                            else ->
+                                                onShowSnackbar("Could not add Quick Settings tile ($resultCode)")
+                                        }
+                                    }
+                                } else {
+                                    onShowSnackbar("Status bar service unavailable on this device")
+                                }
+                            } else {
+                                onShowSnackbar("Swipe down twice -> tap Edit (pencil) -> drag \"Smart Clean\" into Quick Settings")
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("settings_add_qs_tile_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add Tile")
+                    }
+                }
+            }
+        }
+
+        val diagnosticsCard: @Composable () -> Unit = {
             SafaiCard(tonal = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -773,8 +991,7 @@ fun SettingsScreen(
             }
         }
 
-        // 8. About Card & Crash Logging
-        item {
+        val aboutCard: @Composable () -> Unit = {
             SafaiCard(tonal = true) {
                 Text(
                     text = stringResource(R.string.settings_section_about),
@@ -838,7 +1055,60 @@ fun SettingsScreen(
                 }
             }
         }
-    }
+
+        TwoPaneSplitLayout(
+            modifier = contentModifier.padding(horizontal = Spacing.md),
+            primaryWeight = 0.48f,
+            secondaryWeight = 0.52f,
+            primaryPane = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                ) {
+                    item { permissionsCard() }
+                    item { scanningCard() }
+                    item { cleaningCard() }
+                    item { autoCleanCard() }
+                    item { savingsGoalCard() }
+                }
+            },
+            secondaryPane = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                ) {
+                    item { vaultDisguiseCard() }
+                    item { quickTileCard() }
+                    item { appearanceCard() }
+                    item { historyCard() }
+                    item { matchingCard() }
+                    item { diagnosticsCard() }
+                    item { aboutCard() }
+                }
+            },
+            compactContent = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                ) {
+                    item { permissionsCard() }
+                    item { scanningCard() }
+                    item { cleaningCard() }
+                    item { autoCleanCard() }
+                    item { savingsGoalCard() }
+                    item { vaultDisguiseCard() }
+                    item { quickTileCard() }
+                    item { appearanceCard() }
+                    item { historyCard() }
+                    item { matchingCard() }
+                    item { diagnosticsCard() }
+                    item { aboutCard() }
+                }
+            }
+        )
     }
 
     // Folder selection dialog
@@ -967,6 +1237,11 @@ fun SettingsScreen(
 
     // Diagnostics Log Dialog
     if (showDiagnosticsDialog) {
+        val visibleDiagEntries = remember(diagnosticsEntries, diagSeverityFilter) {
+            diagnosticsEntries.reversed().filter { entry ->
+                diagSeverityFilter == null || entry.severity == diagSeverityFilter
+            }
+        }
         AlertDialog(
             onDismissRequest = { showDiagnosticsDialog = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -976,7 +1251,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Diagnostics Log (${diagnosticsEntries.size})")
+                    Text("Diagnostics (${visibleDiagEntries.size})")
                     if (diagnosticsEntries.isNotEmpty()) {
                         TextButton(
                             onClick = {
@@ -990,60 +1265,86 @@ fun SettingsScreen(
                 }
             },
             text = {
-                if (diagnosticsEntries.isEmpty()) {
-                    Text(
-                        text = "No errors or warnings recorded. Safai is running cleanly.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        items(diagnosticsEntries.reversed()) { entry ->
-                            val sevColor = when (entry.severity) {
-                                com.example.core.DiagnosticsSeverity.ERROR -> Danger
-                                com.example.core.DiagnosticsSeverity.WARNING -> Warning
-                                com.example.core.DiagnosticsSeverity.INFO -> MaterialTheme.colorScheme.primary
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(Spacing.xs),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                        listOf(
+                            null to "All",
+                            com.example.core.DiagnosticsSeverity.ERROR to "Errors",
+                            com.example.core.DiagnosticsSeverity.WARNING to "Warnings"
+                        ).forEach { (sev, label) ->
+                            val selected = diagSeverityFilter == sev
+                            FilterChip(
+                                selected = selected,
+                                onClick = { diagSeverityFilter = sev },
+                                label = { Text(label) },
+                                colors = safaiFilterChipColors(),
+                                border = safaiFilterChipBorder(selected),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        }
+                    }
+                    if (visibleDiagEntries.isEmpty()) {
+                        Text(
+                            text = if (diagnosticsEntries.isEmpty()) {
+                                "No errors or warnings recorded. Safai is running cleanly."
+                            } else {
+                                "No entries match this filter."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 300.dp),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            items(visibleDiagEntries) { entry ->
+                                val sevColor = when (entry.severity) {
+                                    com.example.core.DiagnosticsSeverity.ERROR -> Danger
+                                    com.example.core.DiagnosticsSeverity.WARNING -> Warning
+                                    com.example.core.DiagnosticsSeverity.INFO -> MaterialTheme.colorScheme.primary
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(Spacing.xs),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "${entry.severity.name} · ${entry.subsystem.name}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = sevColor
+                                            )
+                                            Text(
+                                                text = Formatters.formatDate(entry.timestampMs),
+                                                style = MonoMetricStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                         Text(
-                                            text = "${entry.severity.name} · ${entry.subsystem.name}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = sevColor
+                                            text = entry.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        Text(
-                                            text = Formatters.formatDate(entry.timestampMs),
-                                            style = MonoMetricStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = entry.message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (!entry.detail.isNullOrBlank()) {
-                                        Text(
-                                            text = entry.detail,
-                                            style = MonoMetricStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2
-                                        )
+                                        if (!entry.detail.isNullOrBlank()) {
+                                            Text(
+                                                text = entry.detail,
+                                                style = MonoMetricStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1084,6 +1385,66 @@ fun SettingsScreen(
                         Text("Close")
                     }
                 }
+            }
+        )
+    }
+
+    if (showVaultPinSetupDialog) {
+        var realPin by remember { mutableStateOf("") }
+        var decoyPin by remember { mutableStateOf("") }
+        var pinErr by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showVaultPinSetupDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Configure Calculator Vault PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(
+                        text = "Enter numeric PINs (4+ digits). Press '=' on the disguised calculator keypad to unlock.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = realPin,
+                        onValueChange = { if (it.length <= 10 && it.all { c -> c.isDigit() }) realPin = it },
+                        label = { Text("Real Vault PIN (4+ digits)") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().testTag("setup_real_pin_input")
+                    )
+                    OutlinedTextField(
+                        value = decoyPin,
+                        onValueChange = { if (it.length <= 10 && it.all { c -> c.isDigit() }) decoyPin = it },
+                        label = { Text("Decoy PIN (optional, shows empty vault)") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().testTag("setup_decoy_pin_input")
+                    )
+                    if (pinErr != null) {
+                        Text(pinErr!!, style = MaterialTheme.typography.labelSmall, color = Danger)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setVaultDisguisePins(realPin, decoyPin)
+                            .onSuccess {
+                                showVaultPinSetupDialog = false
+                                onShowSnackbar("Vault Calculator Disguise PIN saved")
+                            }
+                            .onFailure { err ->
+                                pinErr = err.localizedMessage ?: "Invalid PIN"
+                            }
+                    },
+                    modifier = Modifier.testTag("save_vault_pin_btn")
+                ) {
+                    Text("Save PINs")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVaultPinSetupDialog = false }) { Text("Cancel") }
             }
         )
     }

@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,7 +51,8 @@ fun CleanupTimelineCard(
     history: List<ScanSessionEntity>,
     totalFreedBytes: Long,
     modifier: Modifier = Modifier,
-    initiallyExpanded: Boolean = false
+    initiallyExpanded: Boolean = false,
+    onOpenActivityTimeline: (() -> Unit)? = null
 ) {
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val recent = history.take(6)
@@ -125,6 +129,24 @@ fun CleanupTimelineCard(
                         )
                     }
                 }
+            }
+        }
+
+        if (onOpenActivityTimeline != null) {
+            Spacer(Modifier.height(Spacing.sm))
+            FilledTonalButton(
+                onClick = onOpenActivityTimeline,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("timeline_open_history_btn")
+            ) {
+                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Activity Log & Batch Undo", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
     }

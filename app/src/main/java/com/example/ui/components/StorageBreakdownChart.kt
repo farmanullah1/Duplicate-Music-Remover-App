@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -53,6 +54,7 @@ import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.Danger
 import com.example.ui.theme.Gold400
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -102,9 +104,10 @@ fun StorageBreakdownChart(
         (duplicateSavingsBytes.toFloat() / totalSizeBytes).coerceIn(0f, 1f)
     } else 0f
 
+    val reduce = LocalReduceMotion.current
     val animatedWasteRatio by animateFloatAsState(
         targetValue = duplicateWasteRatio,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = if (reduce) tween(0) else tween(durationMillis = 800),
         label = "waste_ratio"
     )
 
@@ -142,6 +145,7 @@ fun StorageBreakdownChart(
     }
 
     var selectedFormat by remember { mutableStateOf<String?>(null) }
+    var selectedTierName by remember { mutableStateOf<String?>(null) }
 
     SafaiCard(
         modifier = modifier.fillMaxWidth(),
@@ -271,7 +275,7 @@ fun StorageBreakdownChart(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            // Multi-color segmented distribution bar
+            // Multi-color interactive segmented distribution bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -281,12 +285,20 @@ fun StorageBreakdownChart(
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     formatBreakdowns.forEach { item ->
+                        val isSelected = selectedFormat == item.format
                         val weight = item.percentage.coerceAtLeast(0.01f)
                         Box(
                             modifier = Modifier
                                 .weight(weight)
                                 .fillMaxHeight()
-                                .background(item.color)
+                                .background(
+                                    if (selectedFormat == null || isSelected) item.color
+                                    else item.color.copy(alpha = 0.35f)
+                                )
+                                .clickable {
+                                    selectedFormat = if (isSelected) null else item.format
+                                    onSelectFormatFilter?.invoke(selectedFormat)
+                                }
                         )
                     }
                 }
@@ -351,11 +363,20 @@ fun StorageBreakdownChart(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 qualityTiers.forEach { tier ->
+                    val isTierSelected = selectedTierName == tier.first
                     Surface(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                selectedTierName = if (isTierSelected) null else tier.first
+                            },
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, tier.third.copy(alpha = 0.4f))
+                        color = if (isTierSelected) tier.third.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            if (isTierSelected) 1.5.dp else 1.dp,
+                            if (isTierSelected) tier.third else tier.third.copy(alpha = 0.4f)
+                        )
                     ) {
                         Column(
                             modifier = Modifier.padding(8.dp),
@@ -374,6 +395,27 @@ fun StorageBreakdownChart(
                                 fontSize = 9.sp
                             )
                         }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = selectedTierName != null) {
+                val activeTier = qualityTiers.firstOrNull { it.first == selectedTierName }
+                if (activeTier != null) {
+                    val sharePct = if (audioFiles.isNotEmpty()) (activeTier.second * 100f / audioFiles.size) else 0f
+                    Spacer(Modifier.height(Spacing.xs))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = activeTier.third.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, activeTier.third.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${activeTier.first}: ${activeTier.second} of ${audioFiles.size} tracks (${sharePct.toInt()}%)",
+                            style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }

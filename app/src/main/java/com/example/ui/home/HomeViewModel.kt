@@ -12,6 +12,8 @@ import com.example.core.UiError
 import com.example.data.db.ScanSessionEntity
 import com.example.data.db.ScannedFileDao
 import com.example.data.db.ScannedFileEntity
+import com.example.data.db.ScreenshotOcrDao
+import com.example.data.db.ScreenshotOcrEntity
 import com.example.data.repository.FileRepository
 import com.example.data.repository.HomeStats
 import com.example.data.repository.StatsRepository
@@ -26,13 +28,24 @@ import com.example.data.settings.SettingsRepository
 import com.example.data.settings.ThemeMode
 import com.example.data.vault.VaultImportResult
 import com.example.data.vault.VaultRepository
+import com.example.data.ai.AiCleanupAdvice
+import com.example.data.ai.ClutterSummarySnapshot
+import com.example.data.ai.GeminiAdvisorService
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.model.SavingsMilestone
 import com.example.domain.model.SavingsMilestones
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.example.domain.usecase.BatchResult
+import com.example.domain.usecase.ComputeHealthScoreUseCase
+import com.example.domain.usecase.ComputeStorageDiffUseCase
 import com.example.domain.usecase.SmartCleanUseCase
 import com.example.domain.usecase.SmartPlan
+import com.example.domain.usecase.SmartSimulationReport
+import com.example.domain.usecase.StorageGrowthDiff
 import com.example.domain.usecase.TrashUseCase
 import com.example.service.ScanService
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +88,21 @@ enum class GlobalSearchFilter(val label: String) {
     LARGE(">10 MB")
 }
 
+sealed interface AiAdvisorUiState {
+    data object Idle : AiAdvisorUiState
+    data object Loading : AiAdvisorUiState
+    data class Success(val advice: AiCleanupAdvice) : AiAdvisorUiState
+    data class Error(val message: String) : AiAdvisorUiState
+}
+
+data class GlobalSearchToolItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val route: com.example.ui.nav.Route?,
+    val keywords: List<String>
+)
+
 class HomeViewModel(
     private val context: Context,
     private val statsRepository: StatsRepository,
@@ -84,7 +112,10 @@ class HomeViewModel(
     private val trashUseCase: TrashUseCase? = null,
     private val vaultRepository: VaultRepository? = null,
     private val fileRepository: FileRepository? = null,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val geminiAdvisorService: GeminiAdvisorService? = null,
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val computeStorageDiffUseCase: ComputeStorageDiffUseCase? = null,
+    private val screenshotOcrDao: ScreenshotOcrDao? = null
 ) : ViewModel() {
 
     val stats: StateFlow<HomeStats?> = statsRepository.stats.stateIn(
@@ -139,9 +170,49 @@ class HomeViewModel(
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
+    private val _aiAdvisorState = MutableStateFlow<AiAdvisorUiState>(AiAdvisorUiState.Idle)
+    val aiAdvisorState: StateFlow<AiAdvisorUiState> = _aiAdvisorState.asStateFlow()
+
+    private val _storageDiff = MutableStateFlow<StorageGrowthDiff?>(null)
+    val storageDiff: StateFlow<StorageGrowthDiff?> = _storageDiff.asStateFlow()
+
+    private val _simulationReport = MutableStateFlow<SmartSimulationReport?>(null)
+    val simulationReport: StateFlow<SmartSimulationReport?> = _simulationReport.asStateFlow()
+
+    private val _previewOcrEntry = MutableStateFlow<ScreenshotOcrEntity?>(null)
+    val previewOcrEntry: StateFlow<ScreenshotOcrEntity?> = _previewOcrEntry.asStateFlow()
+
+    private val computeHealthUseCase = ComputeHealthScoreUseCase()
+
     fun clearError() {
         _errorState.value = null
     }
+
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val toolSearchMatches: StateFlow<List<GlobalSearchToolItem>> =
+        _searchQuery.debounce(80)
+            .combine(_searchActive) { q, active ->
+                val trimmed = q.trim().lowercase()
+                if (!active || trimmed.length < 2) emptyList()
+                else TOOL_SEARCH_CATALOG.filter { item ->
+                    item.title.lowercase().contains(trimmed) ||
+                        item.subtitle.lowercase().contains(trimmed) ||
+                        item.keywords.any { kw -> kw.contains(trimmed) || trimmed.contains(kw) }
+                }.take(6)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val ocrSearchMatches: StateFlow<List<ScreenshotOcrEntity>> =
+        _searchQuery.debounce(180)
+            .flatMapLatest { q ->
+                val trimmed = q.trim()
+                val dao = screenshotOcrDao
+                if (dao == null || trimmed.length < 2) {
+                    kotlinx.coroutines.flow.flowOf(emptyList())
+                } else {
+                    dao.searchFlow(trimmed)
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     val searchResults: StateFlow<List<ScannedFileEntity>> =
@@ -167,12 +238,51 @@ class HomeViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    val pagedSearchResults: kotlinx.coroutines.flow.Flow<PagingData<ScannedFileEntity>> =
+        combine(_searchQuery.debounce(180), _searchFilter) { q, filter ->
+            q.trim() to filter
+        }.flatMapLatest { (q, filter) ->
+            val dao = scannedFileDao
+            if (dao == null) {
+                kotlinx.coroutines.flow.flowOf(PagingData.empty())
+            } else {
+                Pager(
+                    PagingConfig(pageSize = 50, prefetchDistance = 15, enablePlaceholders = false)
+                ) {
+                    if (filter == GlobalSearchFilter.LARGE && q.isEmpty()) {
+                        dao.pagedLargeFiles(10L * 1024L * 1024L)
+                    } else {
+                        val catParam = when (filter) {
+                            GlobalSearchFilter.IMAGE -> MediaCategory.IMAGE.name
+                            GlobalSearchFilter.AUDIO -> MediaCategory.AUDIO.name
+                            GlobalSearchFilter.VIDEO -> MediaCategory.VIDEO.name
+                            GlobalSearchFilter.DOCUMENT -> MediaCategory.DOCUMENT.name
+                            GlobalSearchFilter.APK -> MediaCategory.APK.name
+                            GlobalSearchFilter.ALL, GlobalSearchFilter.LARGE -> null
+                        }
+                        dao.pagedByFilter(catParam, q)
+                    }
+                }.flow
+            }
+        }.cachedIn(viewModelScope)
+
     init {
-        statsRepository.refresh()
+        refreshStats()
+        viewModelScope.launch {
+            ScanStateHolder.state.collect { st ->
+                if (st is ScanState.Finished) {
+                    refreshStats()
+                }
+            }
+        }
     }
 
     fun refreshStats() {
         statsRepository.refresh()
+        viewModelScope.launch {
+            _storageDiff.value = runCatching { computeStorageDiffUseCase?.computeLatest() }.getOrNull()
+        }
     }
 
     fun setSearchActive(active: Boolean) {
@@ -194,6 +304,16 @@ class HomeViewModel(
     fun resetSearchFilters() {
         _searchQuery.value = ""
         _searchFilter.value = GlobalSearchFilter.ALL
+    }
+
+    fun loadPreviewOcr(path: String?) {
+        if (path == null) {
+            _previewOcrEntry.value = null
+            return
+        }
+        viewModelScope.launch {
+            _previewOcrEntry.value = runCatching { screenshotOcrDao?.byPath(path) }.getOrNull()
+        }
     }
 
     fun renameSearchItem(entity: ScannedFileEntity, newName: String, onResult: (String) -> Unit) {
@@ -413,14 +533,75 @@ class HomeViewModel(
         }
     }
 
-    fun executeSmartClean(onFinished: (BatchResult) -> Unit) {
+    fun analyzeWithAi() {
+        val advisor = geminiAdvisorService
+        if (advisor == null) {
+            _aiAdvisorState.value = AiAdvisorUiState.Error("AI Advisor service is unavailable.")
+            return
+        }
+        viewModelScope.launch {
+            _aiAdvisorState.value = AiAdvisorUiState.Loading
+            try {
+                val snap = statsRepository.snapshot()
+                val history = scanHistory.value
+                val health = computeHealthUseCase.compute(snap, history)
+                val largest = scannedFileDao?.largest(6)?.map { it.name } ?: emptyList()
+                val latestSession = history.firstOrNull()
+                val clutter = ClutterSummarySnapshot(
+                    freeBytes = snap.freeBytes,
+                    totalBytes = snap.totalBytes,
+                    duplicateGroups = snap.openGroups,
+                    duplicateReclaimableBytes = snap.reclaimableBytes,
+                    junkBytes = latestSession?.junkBytes ?: 0L,
+                    recycleBinBytes = snap.trashBytes,
+                    quickFoldersBytes = _smartPlan.value?.staleQuickFolderItems?.sumOf { it.file.sizeBytes } ?: 0L,
+                    apkLeftoverBytes = snap.categoryTotals[MediaCategory.APK]?.bytes ?: 0L,
+                    healthScore = health.score,
+                    sampleLargeNames = largest
+                )
+                advisor.analyzeStorageClutter(clutter)
+                    .onSuccess { advice ->
+                        _aiAdvisorState.value = AiAdvisorUiState.Success(advice)
+                    }
+                    .onFailure { err ->
+                        _aiAdvisorState.value = AiAdvisorUiState.Error(
+                            err.localizedMessage ?: "Could not generate cleanup plan right now."
+                        )
+                    }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "AI storage advice failed", e.localizedMessage)
+                _aiAdvisorState.value = AiAdvisorUiState.Error(
+                    e.localizedMessage ?: "Failed to analyze storage clutter."
+                )
+            }
+        }
+    }
+
+    fun setSavingsGoalBytes(goalBytes: Long) {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(storageSavingsGoalBytes = goalBytes.coerceAtLeast(100_000_000L)) }
+        }
+    }
+
+    fun executeSmartClean(
+        selectedPaths: Set<String>? = null,
+        onFinished: (BatchResult) -> Unit
+    ) {
         val plan = _smartPlan.value ?: return
         viewModelScope.launch {
             _isSmartCleaning.value = true
             try {
-                val allPaths = plan.exactDuplicateFiles.map { it.path }.toSet()
-                val junkCount = plan.junk.sumOf { it.items.size }
-                val result = smartCleanUseCase.execute(plan, allPaths)
+                val allDefaultPaths = buildSet {
+                    plan.exactDuplicateFiles.forEach { add(it.path) }
+                    plan.junk.forEach { cat -> cat.items.forEach { add(it.path) } }
+                    plan.oldApks.forEach { add(it.path) }
+                    plan.staleQuickFolderItems.forEach { add(it.file.path) }
+                    plan.socialCacheItems.forEach { add(it.file.absolutePath) }
+                }
+                val pathsToClean = selectedPaths ?: allDefaultPaths
+                val selectedJunkCount = plan.junk.sumOf { cat -> cat.items.count { it.path in pathsToClean } }
+                val result = smartCleanUseCase.execute(plan, pathsToClean)
                 _smartPlan.value = null
                 statsRepository.refresh()
                 val snap = statsRepository.snapshot()
@@ -441,7 +622,7 @@ class HomeViewModel(
                 if (result.bytes > 0L || result.succeeded.isNotEmpty()) {
                     _cleanupSummary.value = CleanupSummaryInfo(
                         freedThisRunBytes = result.bytes,
-                        filesCount = result.succeeded.size + junkCount,
+                        filesCount = result.succeeded.size + selectedJunkCount,
                         totalFreedBytes = snap.totalFreedBytes,
                         unlockedMilestone = newly.lastOrNull()
                     )
@@ -463,8 +644,18 @@ class HomeViewModel(
         _cleanupSummary.value = null
     }
 
+    fun simulateSmartPlan(selectedPaths: Set<String>) {
+        val plan = _smartPlan.value ?: return
+        _simulationReport.value = smartCleanUseCase.simulate(plan, selectedPaths)
+    }
+
+    fun dismissSimulation() {
+        _simulationReport.value = null
+    }
+
     fun clearSmartPlan() {
         _smartPlan.value = null
+        _simulationReport.value = null
     }
 
     fun toggleDarkLight(currentlyDark: Boolean) {
@@ -537,5 +728,40 @@ class HomeViewModel(
         viewModelScope.launch {
             settingsRepository.update { it.copy(dismissedTips = it.dismissedTips + tipId) }
         }
+    }
+
+    fun updateHomeTools(order: List<String>, hidden: Set<String>) {
+        viewModelScope.launch {
+            settingsRepository.updateHomeTools(order, hidden)
+        }
+    }
+
+    fun resetHomeTools() {
+        viewModelScope.launch {
+            settingsRepository.updateHomeTools(com.example.data.settings.DEFAULT_HOME_TOOL_ORDER, emptySet())
+        }
+    }
+
+    fun setWeeklyDigestEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(weeklyDigestEnabled = enabled) }
+        }
+    }
+
+    companion object {
+        val TOOL_SEARCH_CATALOG = listOf(
+            GlobalSearchToolItem("smart_clean", "Smart Clean & Dry-Run", "Auto-pick duplicates, caches & old APKs", null, listOf("smart", "clean", "simulate", "dry run", "wizard")),
+            GlobalSearchToolItem("photo_audit", "Photo Audit & OCR", "Swipe blurry photos, receipts & search OCR text", com.example.ui.nav.Route.PhotoAudit, listOf("photo", "blur", "receipt", "ocr", "screenshot", "otp", "exif", "gps")),
+            GlobalSearchToolItem("downloads_archives", "Downloads & Archives", "Inspect APKs, ZIP archives & stale downloads", com.example.ui.nav.Route.ApkInspector, listOf("apk", "download", "zip", "archive", "rar", "7z", "iso", "installer")),
+            GlobalSearchToolItem("cleanup_history", "Activity & Rollback Log", "Review cleanup history & restore runs", com.example.ui.nav.Route.CleanupHistory, listOf("history", "timeline", "undo", "rollback", "activity", "log")),
+            GlobalSearchToolItem("duplicates", "Duplicates Finder", "Compare exact, similar photos & audio", com.example.ui.nav.Route.Duplicates, listOf("duplicate", "copy", "similar", "music", "audio", "pdf")),
+            GlobalSearchToolItem("private_vault", "Private Vault", "AES-256 encrypted storage & backup", com.example.ui.nav.Route.PrivateVault, listOf("vault", "lock", "encrypt", "pin", "backup", "restore", "secret")),
+            GlobalSearchToolItem("junk", "Junk & Cache Cleaner", "Orphaned app folders & empty dirs", com.example.ui.nav.Route.Junk, listOf("junk", "cache", "temp", "orphan", "empty")),
+            GlobalSearchToolItem("compressor", "Media Compressor", "Resize photos & HEVC video shrinker", com.example.ui.nav.Route.Compressor, listOf("compress", "shrink", "hevc", "video", "resize")),
+            GlobalSearchToolItem("social_cleaner", "Social Media Cleaner", "WhatsApp & Telegram statuses/sent items", com.example.ui.nav.Route.SocialCleaner, listOf("whatsapp", "telegram", "social", "status")),
+            GlobalSearchToolItem("storage", "Storage & Explorer", "Treemap heatmap, forecast & folder tree", com.example.ui.nav.Route.Storage, listOf("storage", "treemap", "folder", "explorer", "disk")),
+            GlobalSearchToolItem("recycle_bin", "Recycle Bin", "Restore trashed files or export ZIP", com.example.ui.nav.Route.RecycleBin, listOf("recycle", "trash", "restore", "bin")),
+            GlobalSearchToolItem("quick_folders", "Quick Folders", "Scan Downloads, DCIM & Screenshots quickly", com.example.ui.nav.Route.QuickFolders, listOf("quick", "screenshots", "downloads"))
+        )
     }
 }

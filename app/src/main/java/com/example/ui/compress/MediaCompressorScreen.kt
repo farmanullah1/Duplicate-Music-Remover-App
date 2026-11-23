@@ -20,24 +20,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,14 +77,22 @@ import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.domain.model.MediaCategory
 import com.example.ui.components.EmptyState
+import com.example.ui.components.FastScrollThumb
 import com.example.ui.components.IconBadge
+import com.example.ui.components.ImageCurtainComparison
 import com.example.ui.components.PreScanGuardDialog
 import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
+import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.UnifiedFilterBar
+import com.example.ui.components.dragMultiselect
+import com.example.ui.components.rememberIsWideLayout
+import com.example.ui.components.safaiKeyboardShortcuts
+import com.example.data.compress.VideoCompressionPreset
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.CatImage
+import com.example.ui.theme.CatVideo
 import com.example.ui.theme.rememberSafaiHaptics
 import com.example.ui.theme.LocalAccentPalette
 import com.example.ui.theme.LocalIsDarkTheme
@@ -84,7 +100,9 @@ import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.heroBrushFor
+import java.io.File
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaCompressorScreen(
     onNavigateBack: () -> Unit,
@@ -99,7 +117,10 @@ fun MediaCompressorScreen(
                 mediaCompressor = compressor,
                 fileRepository = c.fileRepository,
                 statsRepository = c.statsRepository,
-                diagnostics = c.diagnosticsLogger
+                settingsRepository = c.settingsRepository,
+                diagnostics = c.diagnosticsLogger,
+                exifPrivacyStripper = c.exifPrivacyStripper,
+                recycleBinManager = c.recycleBinManager
             )
         })
     }
@@ -111,6 +132,7 @@ fun MediaCompressorScreen(
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     var showConfirmCompressDialog by remember { mutableStateOf(false) }
     var guardReport by remember { mutableStateOf<HealthGuardReport?>(null) }
+    val isWide = rememberIsWideLayout()
 
     fun requestLoad() {
         val report = PermissionHealthGuard.inspect(context)
@@ -128,6 +150,27 @@ fun MediaCompressorScreen(
         subtitle = if (uiState.items.isNotEmpty()) "${uiState.items.size} compressible items" else null,
         onNavigateBack = onNavigateBack,
         actions = {
+            if (uiState.items.any { it.category == MediaCategory.IMAGE && it.file.path in uiState.selectedPaths }) {
+                IconButton(
+                    onClick = {
+                        haptics.snap()
+                        viewModel.stripExifForSelectedPhotos { res ->
+                            val msg = if (res.processedCount > 0) {
+                                "Stripped ${res.strippedTagsCount} EXIF/GPS tags from ${res.processedCount} photo(s)"
+                            } else {
+                                "No GPS or sensitive EXIF tags found in selected photos"
+                            }
+                            onShowSnackbar(msg)
+                        }
+                    },
+                    enabled = !uiState.isLoading && !uiState.isCompressing,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("compressor_strip_exif_btn")
+                ) {
+                    Icon(Icons.Rounded.PrivacyTip, contentDescription = "Strip GPS & EXIF metadata")
+                }
+            }
             IconButton(
                 onClick = {
                     haptics.tap()
@@ -181,118 +224,93 @@ fun MediaCompressorScreen(
                 }
             }
         },
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onSelectAll = { viewModel.selectAll() },
+            onEscape = { viewModel.deselectAll() }
+        )
     ) { contentModifier ->
-        Box(modifier = contentModifier) {
+        val summaryAndPresetsBlock: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                val palette = LocalAccentPalette.current
+                val isDark = LocalIsDarkTheme.current
+                SafaiCard(brush = heroBrushFor(palette, isDark)) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Estimated Space Savings",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                                Text(
+                                    text = Formatters.formatBytes(uiState.totalSelectedSavingsBytes),
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+                            IconBadge(
+                                icon = Icons.Rounded.Speed,
+                                tint = Color.White,
+                                size = 48.dp
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = "${uiState.totalSelectedCount} of ${uiState.items.size} selected · Originals backed up safely in Recycle Bin for 30 days",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+
+                MediaCompressorPresetCard(
+                    imageQuality = uiState.quality,
+                    videoPreset = uiState.videoPreset,
+                    onSelectImageQuality = { viewModel.setQuality(it) },
+                    onSelectVideoPreset = { viewModel.setVideoPreset(it) }
+                )
+            }
+        }
+
+        val itemsListPane: @Composable (includeHeaderInList: Boolean) -> Unit = { includeHeader ->
+            val listState = rememberLazyListState()
+            val headerSlotCount = if (includeHeader) 2 else 1
+            val visibleItems = uiState.filteredItems
+            Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = Spacing.md),
+                    .padding(horizontal = Spacing.md)
+                    .dragMultiselect(
+                        listState = listState,
+                        enabled = visibleItems.isNotEmpty() && !uiState.isCompressing,
+                        keyAtListIndex = { idx -> visibleItems.getOrNull(idx - headerSlotCount)?.file?.path },
+                        isSelected = { path -> path in uiState.selectedPaths },
+                        onSetSelected = { path, sel -> viewModel.setSelected(path, sel) },
+                        onTick = { haptics.tap() }
+                    ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 contentPadding = PaddingValues(bottom = Spacing.xl, top = Spacing.xs)
             ) {
-                // 1. Hero Summary Card
-                item {
-                    val palette = LocalAccentPalette.current
-                    val isDark = LocalIsDarkTheme.current
-                    SafaiCard(brush = heroBrushFor(palette, isDark)) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Estimated Space Savings",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
-                                    Text(
-                                        text = Formatters.formatBytes(uiState.totalSelectedSavingsBytes),
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
-                                    )
-                                }
-                                IconBadge(
-                                    icon = Icons.Rounded.Speed,
-                                    tint = Color.White,
-                                    size = 48.dp
-                                )
-                            }
-                            Spacer(Modifier.height(Spacing.xs))
-                            Text(
-                                text = "${uiState.totalSelectedCount} of ${uiState.items.size} selected · Originals backed up safely in Recycle Bin for 30 days",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
+                if (includeHeader) {
+                    item { summaryAndPresetsBlock() }
                 }
 
-                // 2. Compression Quality Profile Selector
-                item {
-                    SafaiCard(tonal = true) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                        ) {
-                            Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Text("Compression Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.height(Spacing.xs))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                        ) {
-                            listOf(
-                                Triple(85, "High Quality", "WebP 85%"),
-                                Triple(75, "Balanced", "WebP 75% (Best)"),
-                                Triple(60, "Max Savings", "WebP 60%")
-                            ).forEach { (q, title, subtitle) ->
-                                val selected = uiState.quality == q
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { viewModel.setQuality(q) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(Spacing.sm),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. Category Filter & Batch Selection Controls
                 item {
                     val imageCount = uiState.items.count { it.category == MediaCategory.IMAGE }
+                    val videoCount = uiState.items.count { it.category == MediaCategory.VIDEO }
                     val audioCount = uiState.items.count { it.category == MediaCategory.AUDIO }
-                    val filterOptions = remember(uiState.items.size, imageCount, audioCount) {
+                    val filterOptions = remember(uiState.items.size, imageCount, videoCount, audioCount) {
                         listOf(
                             QuickFilterOption<MediaCategory?>(null, "All", uiState.items.size),
                             QuickFilterOption<MediaCategory?>(MediaCategory.IMAGE, "Photos", imageCount),
+                            QuickFilterOption<MediaCategory?>(MediaCategory.VIDEO, "Videos", videoCount),
                             QuickFilterOption<MediaCategory?>(MediaCategory.AUDIO, "Audio", audioCount)
                         )
                     }
@@ -332,7 +350,6 @@ fun MediaCompressorScreen(
                     }
                 }
 
-                // 4. Loading State
                 if (uiState.isLoading) {
                     item {
                         Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
@@ -349,13 +366,20 @@ fun MediaCompressorScreen(
                         )
                     }
                 } else {
-                    // 5. Items List
                     items(uiState.filteredItems, key = { it.file.path }) { item ->
                         val isSelected = item.file.path in uiState.selectedPaths
+                        val isPreviewed = uiState.inspectingItem?.file?.path == item.file.path
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    isPreviewed -> MaterialTheme.colorScheme.secondary
+                                    isSelected -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
@@ -364,7 +388,7 @@ fun MediaCompressorScreen(
                             Row(
                                 modifier = Modifier.padding(Spacing.sm),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Checkbox(
                                     checked = isSelected,
@@ -372,9 +396,17 @@ fun MediaCompressorScreen(
                                 )
 
                                 IconBadge(
-                                    icon = if (item.category == MediaCategory.IMAGE) Icons.Rounded.Image else Icons.Rounded.Audiotrack,
-                                    tint = if (item.category == MediaCategory.IMAGE) CatImage else CatAudio,
-                                    size = 40.dp
+                                    icon = when (item.category) {
+                                        MediaCategory.IMAGE -> Icons.Rounded.Image
+                                        MediaCategory.VIDEO -> Icons.Rounded.Videocam
+                                        else -> Icons.Rounded.Audiotrack
+                                    },
+                                    tint = when (item.category) {
+                                        MediaCategory.IMAGE -> CatImage
+                                        MediaCategory.VIDEO -> CatVideo
+                                        else -> CatAudio
+                                    },
+                                    size = 38.dp
                                 )
 
                                 Column(modifier = Modifier.weight(1f)) {
@@ -390,6 +422,24 @@ fun MediaCompressorScreen(
                                         style = MonoMetricStyle.copy(fontSize = 11.sp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+
+                                if (item.category == MediaCategory.IMAGE) {
+                                    IconButton(
+                                        onClick = {
+                                            haptics.tap()
+                                            viewModel.inspectItem(item)
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("compress_preview_${item.file.name}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Compare,
+                                            contentDescription = "Before/After quality preview",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
 
                                 Surface(
@@ -409,6 +459,40 @@ fun MediaCompressorScreen(
                     }
                 }
             }
+            FastScrollThumb(
+                listState = listState,
+                totalItemsCount = visibleItems.size + headerSlotCount,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+            }
+        }
+
+        Box(modifier = contentModifier) {
+            TwoPaneSplitLayout(
+                primaryWeight = 0.45f,
+                secondaryWeight = 0.55f,
+                primaryPane = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xl)
+                    ) {
+                        item { summaryAndPresetsBlock() }
+                        item {
+                            CompressionPreviewPane(
+                                uiState = uiState,
+                                onClear = { viewModel.clearPreview() },
+                                onOpenFile = { file ->
+                                    val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                                    if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
+                                }
+                            )
+                        }
+                    }
+                },
+                secondaryPane = { itemsListPane(false) },
+                compactContent = { itemsListPane(true) }
+            )
 
             // Compression in progress overlay
             if (uiState.isCompressing) {
@@ -435,21 +519,61 @@ fun MediaCompressorScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (uiState.currentFileName.isNotBlank()) {
+                                    Text(
+                                        text = uiState.currentFileName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
-                                    text = "Processing ${uiState.progress.first} of ${uiState.progress.second} files",
+                                    text = "File ${uiState.progress.first} of ${uiState.progress.second} · ${(uiState.currentItemProgress * 100).toInt()}%",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 LinearProgressIndicator(
                                     progress = {
-                                        if (uiState.progress.second > 0) uiState.progress.first.toFloat() / uiState.progress.second else 0f
+                                        val total = uiState.progress.second.coerceAtLeast(1)
+                                        val completed = (uiState.progress.first - 1).coerceAtLeast(0)
+                                        ((completed + uiState.currentItemProgress) / total.toFloat()).coerceIn(0f, 1f)
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                OutlinedButton(
+                                    onClick = { viewModel.cancelCompression() },
+                                    modifier = Modifier.testTag("compress_cancel_btn")
+                                ) {
+                                    Text("Cancel")
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Compact-mode Before/After preview modal bottom sheet
+    if (!isWide && (uiState.inspectingItem != null || uiState.isGeneratingPreview)) {
+        ModalBottomSheet(
+            onDismissRequest = { viewModel.clearPreview() },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md)
+                    .padding(bottom = Spacing.lg)
+            ) {
+                CompressionPreviewPane(
+                    uiState = uiState,
+                    onClear = { viewModel.clearPreview() },
+                    onOpenFile = { file ->
+                        val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                        if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
+                    }
+                )
             }
         }
     }
@@ -528,5 +652,218 @@ fun MediaCompressorScreen(
             },
             onDismiss = { guardReport = null }
         )
+    }
+}
+
+@Composable
+private fun CompressionPreviewPane(
+    uiState: CompressorUiState,
+    onClear: () -> Unit,
+    onOpenFile: (com.example.domain.model.MediaFile) -> Unit
+) {
+    val inspecting = uiState.inspectingItem
+    val preview = uiState.previewResult
+    if (inspecting == null) {
+        SafaiCard(tonal = true) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                IconBadge(Icons.Rounded.Compare, MaterialTheme.colorScheme.primary, size = 40.dp)
+                Column {
+                    Text(
+                        text = "Before / After Quality Inspector",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Tap the compare icon on any photo to preview WebP ${uiState.quality}% quality side-by-side before compressing.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    SafaiCard(tonal = true) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Quality Preview (${uiState.quality}% WebP)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = inspecting.file.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close preview")
+                }
+            }
+
+            if (uiState.isGeneratingPreview) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            } else if (preview != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${Formatters.formatBytes(preview.originalSizeBytes)} -> ${Formatters.formatBytes(preview.previewSizeBytes)}",
+                        style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    val pct = if (preview.originalSizeBytes > 0) {
+                        ((preview.estimatedSavingsBytes.toFloat() / preview.originalSizeBytes) * 100f).toInt().coerceIn(0, 99)
+                    } else 0
+                    Text(
+                        text = "Saves ${Formatters.formatBytes(preview.estimatedSavingsBytes)} ($pct%)",
+                        style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                        color = Success
+                    )
+                }
+                ImageCurtainComparison(
+                    fileA = preview.originalFile,
+                    fileB = preview.previewFile,
+                    onOpenFile = onOpenFile
+                )
+            } else {
+                Text(
+                    text = "Unable to decode preview for this image format.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MediaCompressorPresetCard(
+    imageQuality: Int,
+    videoPreset: VideoCompressionPreset,
+    onSelectImageQuality: (Int) -> Unit,
+    onSelectVideoPreset: (VideoCompressionPreset) -> Unit
+) {
+    SafaiCard(tonal = true) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Text("Compression Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(Spacing.xs))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            listOf(
+                Triple(85, "High Quality", "WebP 85%"),
+                Triple(75, "Balanced", "WebP 75% (Best)"),
+                Triple(60, "Max Savings", "WebP 60%")
+            ).forEach { (q, title, subtitle) ->
+                val selected = imageQuality == q
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectImageQuality(q) }
+                        .testTag("photo_preset_$q"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.sm),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            Icon(Icons.Rounded.Videocam, contentDescription = null, tint = CatVideo, modifier = Modifier.size(16.dp))
+            Text("Video HEVC / MP4 Preset", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(Spacing.xxs))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            VideoCompressionPreset.entries.forEach { preset ->
+                val selected = videoPreset == preset
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectVideoPreset(preset) }
+                        .testTag("video_preset_${preset.name}"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.sm),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = preset.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = preset.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }

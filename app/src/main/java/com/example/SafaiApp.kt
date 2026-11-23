@@ -3,24 +3,38 @@ package com.example
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Build
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import coil.Coil
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.VideoFrameDecoder
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.example.di.AppContainer
 import com.example.di.DefaultAppContainer
 import com.example.service.CleanupReminderWorker
 import com.example.service.TrashPurgeWorker
 import com.example.widget.WidgetRefreshWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-class SafaiApp : Application() {
+class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
 
     lateinit var container: AppContainer
         private set
+
+    private val bootstrapScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
@@ -46,25 +60,73 @@ class SafaiApp : Application() {
         container = DefaultAppContainer(this)
         NotificationChannels.create(this)
 
+        // Defer worker scheduling off critical cold-start thread and skip redundant WorkManager IPC
+        bootstrapScope.launch {
+            runCatching { container.settingsRepository.flow.first() }
+            val bootPrefs = getSharedPreferences(PREFS_BOOTSTRAP, Context.MODE_PRIVATE)
+            if (bootPrefs.getInt(KEY_WORKERS_VERSION, 0) < WORKERS_BOOTSTRAP_VERSION) {
+                runCatching {
+                    scheduleBackgroundWorkers()
+                    bootPrefs.edit().putInt(KEY_WORKERS_VERSION, WORKERS_BOOTSTRAP_VERSION).apply()
+                }
+            }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            runCatching { Coil.imageLoader(this).memoryCache?.clear() }
+            if (::container.isInitialized) {
+                bootstrapScope.launch(Dispatchers.IO) {
+                    container.vaultRepository.purgeTempPreviews()
+                }
+            }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        onTrimMemory(TRIM_MEMORY_COMPLETE)
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        return ImageLoader.Builder(this)
+            .components {
+                add(VideoFrameDecoder.Factory())
+            }
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.18)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .build()
+            }
+            .allowRgb565(true)
+            .crossfade(160)
+            .respectCacheHeaders(false)
+            .build()
+    }
+
+    private fun scheduleBackgroundWorkers() {
         val workManager = WorkManager.getInstance(this)
 
-        // Trash purge daily
         val trashRequest = PeriodicWorkRequestBuilder<TrashPurgeWorker>(1, TimeUnit.DAYS).build()
         workManager.enqueueUniquePeriodicWork("trash_purge", ExistingPeriodicWorkPolicy.KEEP, trashRequest)
 
-        // Widget refresh every 30 minutes
         val widgetRequest = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(30, TimeUnit.MINUTES).build()
         workManager.enqueueUniquePeriodicWork("widget_refresh", ExistingPeriodicWorkPolicy.KEEP, widgetRequest)
 
-        // Monthly cleanup reminder
         val reminderRequest = PeriodicWorkRequestBuilder<CleanupReminderWorker>(1, TimeUnit.DAYS).build()
         workManager.enqueueUniquePeriodicWork("cleanup_reminder", ExistingPeriodicWorkPolicy.KEEP, reminderRequest)
 
-        // Low-storage monitor every 12 hours
         val alertRequest = PeriodicWorkRequestBuilder<com.example.service.StorageAlertWorker>(12, TimeUnit.HOURS).build()
         workManager.enqueueUniquePeriodicWork("storage_alert", ExistingPeriodicWorkPolicy.KEEP, alertRequest)
 
-        // Weekly auto-scan when device is charging and idle
         val autoScanConstraints = androidx.work.Constraints.Builder()
             .setRequiresCharging(true)
             .setRequiresDeviceIdle(true)
@@ -74,7 +136,6 @@ class SafaiApp : Application() {
             .build()
         workManager.enqueueUniquePeriodicWork("auto_scan", ExistingPeriodicWorkPolicy.KEEP, autoScanRequest)
 
-        // Weekly auto-clean safe junk & expired bin items when charging and idle
         val autoCleanRequest = PeriodicWorkRequestBuilder<com.example.service.AutoCleanWorker>(7, TimeUnit.DAYS)
             .setConstraints(autoScanConstraints)
             .build()
@@ -83,6 +144,9 @@ class SafaiApp : Application() {
 
     companion object {
         const val PREFS_CRASH = "safai_crash_prefs"
+        const val PREFS_BOOTSTRAP = "safai_bootstrap_prefs"
+        const val KEY_WORKERS_VERSION = "workers_version"
+        const val WORKERS_BOOTSTRAP_VERSION = 7
         const val KEY_LAST_RUN_CRASHED = "last_run_crashed"
         const val KEY_LAST_CRASH_MSG = "last_crash_msg"
         const val KEY_LAST_CRASH_TIME = "last_crash_time"

@@ -46,6 +46,7 @@ fun RecycleBinScreen(
     onNavigateBack: () -> Unit,
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenHistory: (() -> Unit)? = null,
     onOpenDiagnostics: () -> Unit = {},
     viewModel: RecycleBinViewModel = run {
         val c = LocalAppContainer.current
@@ -92,6 +93,20 @@ fun RecycleBinScreen(
         subtitle = if (uiState.totalCount > 0) "${uiState.totalCount} files · ${Formatters.formatBytes(uiState.totalBytes)}" else null,
         onNavigateBack = onNavigateBack,
         actions = {
+            if (onOpenHistory != null) {
+                IconButton(
+                    onClick = onOpenHistory,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("recycle_bin_history_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = "Cleanup activity timeline",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
             if (uiState.items.isNotEmpty()) {
                 IconButton(
                     onClick = {
@@ -135,15 +150,25 @@ fun RecycleBinScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    Spacer(Modifier.height(Spacing.xxs))
+                val catOptions = remember(uiState.items) {
+                    buildList<QuickFilterOption<MediaCategory?>> {
+                        add(QuickFilterOption(null, "All", uiState.items.size))
+                        listOf(
+                            MediaCategory.IMAGE to "Photos",
+                            MediaCategory.AUDIO to "Audio",
+                            MediaCategory.VIDEO to "Videos",
+                            MediaCategory.DOCUMENT to "Docs",
+                            MediaCategory.APK to "APKs"
+                        ).forEach { (cat, label) ->
+                            val c = uiState.items.count { it.category == cat.name }
+                            if (c > 0 || uiState.selectedCategory == cat) {
+                                add(QuickFilterOption(cat, label, c))
+                            }
+                        }
+                    }
+                }
 
-                    // Header Card
+                val controlsPaneContent: @Composable () -> Unit = {
                     SafaiCard(tonal = true) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -169,23 +194,6 @@ fun RecycleBinScreen(
                         }
                     }
 
-                    val catOptions = remember(uiState.items) {
-                        buildList<QuickFilterOption<MediaCategory?>> {
-                            add(QuickFilterOption(null, "All", uiState.items.size))
-                            listOf(
-                                MediaCategory.IMAGE to "Photos",
-                                MediaCategory.AUDIO to "Audio",
-                                MediaCategory.VIDEO to "Videos",
-                                MediaCategory.DOCUMENT to "Docs",
-                                MediaCategory.APK to "APKs"
-                            ).forEach { (cat, label) ->
-                                val c = uiState.items.count { it.category == cat.name }
-                                if (c > 0 || uiState.selectedCategory == cat) {
-                                    add(QuickFilterOption(cat, label, c))
-                                }
-                            }
-                        }
-                    }
                     UnifiedFilterBar(
                         options = catOptions,
                         selectedId = uiState.selectedCategory,
@@ -207,7 +215,6 @@ fun RecycleBinScreen(
                         }
                     )
 
-                    // Selection Bar / Action Hint
                     if (uiState.isSelectionMode) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -244,7 +251,9 @@ fun RecycleBinScreen(
                             }
                         }
                     }
+                }
 
+                val listPaneContent: @Composable () -> Unit = {
                     if (uiState.filteredItems.isEmpty()) {
                         EmptyState(
                             icon = Icons.Rounded.FilterListOff,
@@ -252,12 +261,11 @@ fun RecycleBinScreen(
                             message = "No trashed files match this category filter.",
                             actionLabel = "Reset Filter",
                             onAction = { viewModel.resetFilters() },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        // Items List
                         LazyColumn(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                             contentPadding = PaddingValues(bottom = Spacing.lg)
                         ) {
@@ -279,6 +287,36 @@ fun RecycleBinScreen(
                         }
                     }
                 }
+
+                TwoPaneSplitLayout(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = Spacing.md),
+                    primaryWeight = 0.38f,
+                    secondaryWeight = 0.62f,
+                    primaryPane = {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Spacer(Modifier.height(Spacing.xxs))
+                            controlsPaneContent()
+                        }
+                    },
+                    secondaryPane = listPaneContent,
+                    compactContent = {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            Spacer(Modifier.height(Spacing.xxs))
+                            controlsPaneContent()
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                listPaneContent()
+                            }
+                        }
+                    }
+                )
             }
         }
     }

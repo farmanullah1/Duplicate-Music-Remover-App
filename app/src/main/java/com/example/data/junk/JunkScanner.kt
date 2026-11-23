@@ -154,7 +154,7 @@ class JunkScanner(
             }
         }
         val topMostEmptyFolders = emptyDirs.filter { dir ->
-            dir.parentFile !in emptyDirs &&
+            (dir.parentFile == null || dir.parentFile !in emptyDirs) &&
             dir.name !in protectedFolderNames &&
             dir.absolutePath !in rootPaths
         }.map { dir ->
@@ -192,6 +192,11 @@ class JunkScanner(
         }
         if (oldDownloadItems.isNotEmpty()) {
             results.add(JunkCategoryResult(JunkKind.OLD_DOWNLOADS, oldDownloadItems, oldDownloadItems.sumOf { it.sizeBytes }, preselected = false))
+        }
+
+        val orphanedItems = OrphanedFolderInspector(ctx).scan(roots, settings.excludedFolders)
+        if (orphanedItems.isNotEmpty()) {
+            results.add(JunkCategoryResult(JunkKind.ORPHANED_FOLDERS, orphanedItems, orphanedItems.sumOf { it.sizeBytes }, preselected = false))
         }
 
         results

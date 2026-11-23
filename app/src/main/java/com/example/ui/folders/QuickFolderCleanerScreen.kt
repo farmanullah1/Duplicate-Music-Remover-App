@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -65,16 +66,22 @@ import com.example.data.cleaner.QuickFolderSource
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
+import com.example.ui.components.FastScrollThumb
 import com.example.ui.components.FilePreviewSheet
 import com.example.ui.components.IconBadge
+import com.example.ui.components.OneTapIgnoreFolderButton
 import com.example.ui.components.PreScanGuardDialog
 import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
+import com.example.ui.components.SafaiStickyHeader
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.SelectionBottomBar
 import com.example.ui.components.ThumbnailImage
+import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.UnifiedFilterBar
+import com.example.ui.components.dragMultiselect
+import com.example.ui.components.safaiKeyboardShortcuts
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -101,6 +108,7 @@ fun QuickFolderCleanerScreen(
                 scanSessionDao = c.database.scanSessionDao(),
                 statsRepository = c.statsRepository,
                 fileRepository = c.fileRepository,
+                settingsRepository = c.settingsRepository,
                 diagnostics = c.diagnosticsLogger
             )
         })
@@ -209,54 +217,84 @@ fun QuickFolderCleanerScreen(
                 )
             }
         },
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onSelectAll = {
+                if (uiState.visibleItems.isNotEmpty()) {
+                    viewModel.selectAllVisible()
+                }
+            },
+            onDeleteSelection = {
+                if (uiState.selectedPaths.isNotEmpty()) {
+                    showConfirmDialog = true
+                }
+            },
+            onEscape = {
+                if (uiState.selectedPaths.isNotEmpty()) {
+                    viewModel.clearSelection()
+                }
+            }
+        )
     ) { contentModifier ->
-        Column(
-            modifier = contentModifier.padding(horizontal = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Spacer(Modifier.height(Spacing.xxs))
-            // Source Filter Bar with unified Reset
-            val sourceOptions = remember(uiState.allItems, uiState.countsBySource) {
-                listOf(
-                    QuickFilterOption(QuickFolderSourceFilter.ALL, "All", uiState.allItems.size),
-                    QuickFilterOption(
-                        QuickFolderSourceFilter.WHATSAPP,
-                        "WhatsApp",
-                        uiState.countsBySource[QuickFolderSource.WHATSAPP] ?: 0
-                    ),
-                    QuickFilterOption(
-                        QuickFolderSourceFilter.DOWNLOADS,
-                        "Downloads",
-                        uiState.countsBySource[QuickFolderSource.DOWNLOADS] ?: 0
-                    ),
-                    QuickFilterOption(
-                        QuickFolderSourceFilter.SCREENSHOTS,
-                        "Screenshots",
-                        uiState.countsBySource[QuickFolderSource.SCREENSHOTS] ?: 0
-                    )
+        val sourceOptions = remember(uiState.allItems, uiState.countsBySource) {
+            listOf(
+                QuickFilterOption(QuickFolderSourceFilter.ALL, "All", uiState.allItems.size),
+                QuickFilterOption(
+                    QuickFolderSourceFilter.WHATSAPP,
+                    "WhatsApp",
+                    uiState.countsBySource[QuickFolderSource.WHATSAPP] ?: 0
+                ),
+                QuickFilterOption(
+                    QuickFolderSourceFilter.DOWNLOADS,
+                    "Downloads",
+                    uiState.countsBySource[QuickFolderSource.DOWNLOADS] ?: 0
+                ),
+                QuickFilterOption(
+                    QuickFolderSourceFilter.SCREENSHOTS,
+                    "Screenshots",
+                    uiState.countsBySource[QuickFolderSource.SCREENSHOTS] ?: 0
                 )
-            }
-            UnifiedFilterBar(
-                options = sourceOptions,
-                selectedId = uiState.sourceFilter,
-                onSelect = { viewModel.setSourceFilter(it) },
-                showReset = hasActiveFilter,
-                onReset = { viewModel.resetFilters() }
             )
+        }
+        val ageOptions = remember {
+            QuickFolderAgeFilter.entries.map { QuickFilterOption(it, it.label) }
+        }
 
-            // Age Filter Bar
-            val ageOptions = remember {
-                QuickFolderAgeFilter.entries.map { QuickFilterOption(it, it.label) }
+        val summaryCard: @Composable () -> Unit = {
+            SafaiCard(tonal = true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        IconBadge(
+                            icon = Icons.Rounded.FolderSpecial,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 44.dp
+                        )
+                        Column {
+                            Text(
+                                text = Formatters.formatBytes(totalVisibleBytes),
+                                style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${uiState.visibleItems.size} file(s) ready to review",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    SafetyBadgeChip(text = "Safe Trash", tint = Success)
+                }
             }
-            UnifiedFilterBar(
-                options = ageOptions,
-                selectedId = uiState.ageFilter,
-                onSelect = { viewModel.setAgeFilter(it) },
-                showReset = false,
-                onReset = {}
-            )
+        }
 
+        val itemsContent: @Composable () -> Unit = {
             if (uiState.isScanning && !uiState.hasScanned) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(
@@ -288,61 +326,139 @@ fun QuickFolderCleanerScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    contentPadding = PaddingValues(top = Spacing.xxs, bottom = 100.dp)
-                ) {
-                    item {
-                        SafaiCard(tonal = true) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    IconBadge(
-                                        icon = Icons.Rounded.FolderSpecial,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        size = 44.dp
-                                    )
-                                    Column {
-                                        Text(
-                                            text = Formatters.formatBytes(totalVisibleBytes),
-                                            style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = "${uiState.visibleItems.size} file(s) ready to review",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                val listState = rememberLazyListState()
+                val grouped = remember(uiState.visibleItems) {
+                    uiState.visibleItems.groupBy { it.source }
+                }
+                val flatKeys = remember(grouped) {
+                    buildList<String?> {
+                        grouped.forEach { (_, list) ->
+                            add(null) // stickyHeader
+                            list.forEach { add(it.file.path) }
+                        }
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .dragMultiselect(
+                                listState = listState,
+                                keyAtListIndex = { idx -> flatKeys.getOrNull(idx) },
+                                isSelected = { key -> key in uiState.selectedPaths },
+                                onSetSelected = { key, selected -> viewModel.setSelected(key, selected) },
+                                onTick = { haptics.tap() }
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        contentPadding = PaddingValues(top = Spacing.xxs, bottom = 100.dp)
+                    ) {
+                        grouped.forEach { (src, list) ->
+                            val headerTitle = when (src) {
+                                QuickFolderSource.WHATSAPP -> "WhatsApp Media"
+                                QuickFolderSource.DOWNLOADS -> "Downloads"
+                                QuickFolderSource.SCREENSHOTS -> "Screenshots"
+                            }
+                            stickyHeader(key = "header_${src.name}") {
+                                SafaiStickyHeader(
+                                    title = headerTitle,
+                                    count = list.size
+                                )
+                            }
+                            items(list, key = { it.file.path }) { item ->
+                                val isSelected = item.file.path in uiState.selectedPaths
+                                QuickFolderItemRow(
+                                    item = item,
+                                    selected = isSelected,
+                                    onToggleSelect = {
+                                        haptics.snap()
+                                        viewModel.toggleSelect(item.file.path)
+                                    },
+                                    onPreview = { previewItem = item },
+                                    onIgnoreFolder = {
+                                        val folderPath = File(item.file.path).parent ?: item.file.folder
+                                        val folderLabel = File(folderPath).name.ifBlank { folderPath }
+                                        viewModel.ignoreFolder(folderPath) {
+                                            onShowSnackbarWithAction(
+                                                "Ignored \"$folderLabel\" from future cleanup",
+                                                "Undo"
+                                            ) {
+                                                viewModel.undoIgnoreFolder(folderPath)
+                                            }
+                                        }
                                     }
-                                }
-                                SafetyBadgeChip(text = "Safe Trash", tint = Success)
+                                )
                             }
                         }
                     }
-
-                    items(uiState.visibleItems, key = { it.file.path }) { item ->
-                        val isSelected = item.file.path in uiState.selectedPaths
-                        QuickFolderItemRow(
-                            item = item,
-                            selected = isSelected,
-                            onToggleSelect = {
-                                haptics.snap()
-                                viewModel.toggleSelect(item.file.path)
-                            },
-                            onPreview = { previewItem = item }
-                        )
-                    }
+                    FastScrollThumb(
+                        listState = listState,
+                        totalItemsCount = flatKeys.size,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
                 }
             }
         }
+
+        TwoPaneSplitLayout(
+            modifier = contentModifier.padding(horizontal = Spacing.md),
+            primaryWeight = 0.38f,
+            secondaryWeight = 0.62f,
+            primaryPane = {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    UnifiedFilterBar(
+                        options = sourceOptions,
+                        selectedId = uiState.sourceFilter,
+                        onSelect = { viewModel.setSourceFilter(it) },
+                        showReset = hasActiveFilter,
+                        onReset = { viewModel.resetFilters() }
+                    )
+                    UnifiedFilterBar(
+                        options = ageOptions,
+                        selectedId = uiState.ageFilter,
+                        onSelect = { viewModel.setAgeFilter(it) },
+                        showReset = false,
+                        onReset = {}
+                    )
+                    if (uiState.visibleItems.isNotEmpty()) {
+                        summaryCard()
+                    }
+                }
+            },
+            secondaryPane = itemsContent,
+            compactContent = {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    UnifiedFilterBar(
+                        options = sourceOptions,
+                        selectedId = uiState.sourceFilter,
+                        onSelect = { viewModel.setSourceFilter(it) },
+                        showReset = hasActiveFilter,
+                        onReset = { viewModel.resetFilters() }
+                    )
+                    UnifiedFilterBar(
+                        options = ageOptions,
+                        selectedId = uiState.ageFilter,
+                        onSelect = { viewModel.setAgeFilter(it) },
+                        showReset = false,
+                        onReset = {}
+                    )
+                    if (uiState.visibleItems.isNotEmpty() && !uiState.isScanning) {
+                        summaryCard()
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        itemsContent()
+                    }
+                }
+            }
+        )
     }
 
     if (showConfirmDialog && selectedItems.isNotEmpty()) {
@@ -440,7 +556,8 @@ private fun QuickFolderItemRow(
     item: QuickFolderItem,
     selected: Boolean,
     onToggleSelect: () -> Unit,
-    onPreview: () -> Unit
+    onPreview: () -> Unit,
+    onIgnoreFolder: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -460,7 +577,7 @@ private fun QuickFolderItemRow(
         Row(
             modifier = Modifier.padding(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Checkbox(
                 checked = selected,
@@ -499,6 +616,11 @@ private fun QuickFolderItemRow(
                     )
                 }
             }
+            OneTapIgnoreFolderButton(
+                folderPath = File(item.file.path).parent ?: item.file.folder,
+                onIgnoreFolder = { onIgnoreFolder() },
+                compact = true
+            )
             IconButton(
                 onClick = onToggleSelect,
                 modifier = Modifier.size(48.dp)

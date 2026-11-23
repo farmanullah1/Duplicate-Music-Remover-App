@@ -66,14 +66,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.testTag
 import com.example.core.Formatters
+import com.example.data.ai.SuggestedAudioTag
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.Danger
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 data class EntryMetadataState(
@@ -93,12 +102,20 @@ data class EntryMetadataState(
 fun BatchAudioMetadataEditorDialog(
     selectedFiles: List<MediaFile>,
     onSaveBatch: (Map<String, EntryMetadataState>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onAiSuggestTags: (suspend (List<MediaFile>) -> Result<List<SuggestedAudioTag>>)? = null
 ) {
     if (selectedFiles.isEmpty()) return
 
+    val scope = rememberCoroutineScope()
+
     // 0: Apply to All (Batch), 1: Per-Entry Form
     var selectedTab by remember { mutableIntStateOf(0) }
+    var isAiSuggesting by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
+    var aiNotesByPath by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var preAiSnapshot by remember { mutableStateOf<Map<String, EntryMetadataState>?>(null) }
+    var aiRevision by remember { mutableIntStateOf(0) }
 
     // Uniform batch inputs
     var batchTitle by remember { mutableStateOf("") }
@@ -135,6 +152,43 @@ fun BatchAudioMetadataEditorDialog(
         val commonAlb = selectedFiles.mapNotNull { it.album }.groupBy { it }.maxByOrNull { it.value.size }?.key
         if (!commonArt.isNullOrBlank()) batchArtist = commonArt
         if (!commonAlb.isNullOrBlank()) batchAlbum = commonAlb
+    }
+
+    val runAiSuggest: () -> Unit = {
+        if (onAiSuggestTags != null && !isAiSuggesting) {
+            scope.launch {
+                isAiSuggesting = true
+                aiError = null
+                val snapshot = selectedFiles.associate { f ->
+                    val cur = entryStates[f.path] ?: EntryMetadataState()
+                    f.path to cur.copy()
+                }
+                val res = onAiSuggestTags(selectedFiles)
+                res.onSuccess { suggestions ->
+                    if (suggestions.isEmpty()) {
+                        aiError = "No tag changes suggested for these tracks."
+                    } else {
+                        preAiSnapshot = snapshot
+                        val notes = mutableMapOf<String, String>()
+                        suggestions.forEach { s ->
+                            val cur = entryStates[s.path] ?: EntryMetadataState()
+                            entryStates[s.path] = cur.copy(
+                                title = s.cleanTitle,
+                                artist = s.cleanArtist,
+                                album = s.cleanAlbum
+                            )
+                            notes[s.path] = "${s.genre} · ${s.note}"
+                        }
+                        aiNotesByPath = notes
+                        aiRevision++
+                        selectedTab = 1
+                    }
+                }.onFailure { err ->
+                    aiError = err.localizedMessage ?: "AI tag suggestion failed"
+                }
+                isAiSuggesting = false
+            }
+        }
     }
 
     Dialog(
@@ -213,6 +267,71 @@ fun BatchAudioMetadataEditorDialog(
                         text = { Text("Per-Entry Form") },
                         icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
+                }
+
+                if (onAiSuggestTags != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AssistChip(
+                            onClick = runAiSuggest,
+                            enabled = !isAiSuggesting,
+                            label = {
+                                Text(if (isAiSuggesting) "Analyzing track tags…" else "AI Clean Tags")
+                            },
+                            leadingIcon = {
+                                if (isAiSuggesting) {
+                                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("batch_id3_ai_suggest_btn")
+                        )
+
+                        if (preAiSnapshot != null) {
+                            AssistChip(
+                                onClick = {
+                                    preAiSnapshot?.forEach { (path, snap) ->
+                                        entryStates[path] = snap.copy()
+                                    }
+                                    preAiSnapshot = null
+                                    aiNotesByPath = emptyMap()
+                                    aiRevision++
+                                },
+                                label = { Text("Revert AI") },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("batch_id3_ai_revert_btn")
+                            )
+                        }
+                    }
+                }
+
+                if (aiError != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Danger.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, Danger.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = aiError!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Danger,
+                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp)
+                        )
+                    }
                 }
 
                 // Tab Content
@@ -338,6 +457,8 @@ fun BatchAudioMetadataEditorDialog(
                                     index = idx + 1,
                                     file = file,
                                     state = state,
+                                    aiRevision = aiRevision,
+                                    aiNote = aiNotesByPath[file.path],
                                     onCopyFromFirst = if (idx > 0) {
                                         {
                                             val firstState = entryStates[selectedFiles.first().path]
@@ -468,13 +589,22 @@ private fun EntryCardForm(
     index: Int,
     file: MediaFile,
     state: EntryMetadataState,
+    aiRevision: Int,
+    aiNote: String?,
     onCopyFromFirst: (() -> Unit)?,
     onAutoClean: () -> Unit
 ) {
-    var title by remember { mutableStateOf(state.title) }
-    var artist by remember { mutableStateOf(state.artist) }
-    var album by remember { mutableStateOf(state.album) }
-    var year by remember { mutableStateOf(state.year) }
+    var title by remember(file.path, aiRevision) { mutableStateOf(state.title) }
+    var artist by remember(file.path, aiRevision) { mutableStateOf(state.artist) }
+    var album by remember(file.path, aiRevision) { mutableStateOf(state.album) }
+    var year by remember(file.path, aiRevision) { mutableStateOf(state.year) }
+
+    LaunchedEffect(state.title, state.artist, state.album, state.year, aiRevision) {
+        title = state.title
+        artist = state.artist
+        album = state.album
+        year = state.year
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -520,6 +650,21 @@ private fun EntryCardForm(
                     style = MonoMetricStyle.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (!aiNote.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                ) {
+                    Text(
+                        text = "AI · $aiNote",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             Spacer(Modifier.height(Spacing.xxs))

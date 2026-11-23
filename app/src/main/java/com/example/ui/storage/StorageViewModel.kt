@@ -14,6 +14,8 @@ import com.example.data.trash.RecycleBinManager
 import com.example.data.trash.TrashOutcome
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import com.example.domain.usecase.ComputeStorageDiffUseCase
+import com.example.domain.usecase.StorageGrowthDiff
 import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,7 +43,8 @@ class StorageViewModel(
     private val statsRepository: StatsRepository? = null,
     private val fileRepository: FileRepository? = null,
     private val trashUseCase: TrashUseCase? = null,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val computeStorageDiffUseCase: ComputeStorageDiffUseCase? = null
 ) : ViewModel() {
 
     val stats: StateFlow<HomeStats?> = statsRepository?.stats?.stateIn(
@@ -66,6 +69,19 @@ class StorageViewModel(
 
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    private val _storageDiff = MutableStateFlow<StorageGrowthDiff?>(null)
+    val storageDiff: StateFlow<StorageGrowthDiff?> = _storageDiff.asStateFlow()
+
+    init {
+        refreshStorageDiff()
+    }
+
+    fun refreshStorageDiff() {
+        viewModelScope.launch {
+            _storageDiff.value = runCatching { computeStorageDiffUseCase?.computeLatest() }.getOrNull()
+        }
+    }
 
     fun clearError() {
         _errorState.value = null
@@ -95,6 +111,7 @@ class StorageViewModel(
                     currentPath = startPath,
                     pathStack = if (startPath.isNotEmpty()) listOf(startPath) else emptyList()
                 )
+                refreshStorageDiff()
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(isAnalyzing = false)
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Storage analysis failed", e)
@@ -145,6 +162,24 @@ class StorageViewModel(
     fun toggleNodeSelection(path: String) {
         val current = _uiState.value.selectedNodes.toMutableSet()
         if (path in current) current.remove(path) else current.add(path)
+        _uiState.value = _uiState.value.copy(
+            selectedNodes = current,
+            isSelectionMode = current.isNotEmpty()
+        )
+    }
+
+    fun setNodeSelected(path: String, selected: Boolean) {
+        val current = _uiState.value.selectedNodes.toMutableSet()
+        if (selected) current.add(path) else current.remove(path)
+        _uiState.value = _uiState.value.copy(
+            selectedNodes = current,
+            isSelectionMode = current.isNotEmpty()
+        )
+    }
+
+    fun selectAllInCurrentPath(paths: List<String>) {
+        val current = _uiState.value.selectedNodes.toMutableSet()
+        current.addAll(paths)
         _uiState.value = _uiState.value.copy(
             selectedNodes = current,
             isSelectionMode = current.isNotEmpty()

@@ -12,6 +12,7 @@ import com.example.data.trash.FileOps
 import com.example.domain.model.MediaCategory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -176,6 +177,120 @@ class VaultRepository(
     fun purgeTempPreviews() {
         runCatching {
             previewCacheDir.listFiles()?.forEach { it.delete() }
+        }
+    }
+
+    suspend fun exportEncryptedArchive(destUri: Uri, passphrase: String): Result<Int> = withContext(io) {
+        runCatching {
+            val allItems = vaultDao.itemsFlow().firstOrNull().orEmpty()
+            if (allItems.isEmpty()) error("Private Vault is empty")
+            val outRaw = context.contentResolver.openOutputStream(destUri)
+                ?: error("Cannot open destination file for export")
+
+            var exported = 0
+            outRaw.use { raw ->
+                VaultPinCrypto.openPasswordEncryptingOutputStream(raw, passphrase).use { encOut ->
+                    val dos = java.io.DataOutputStream(encOut)
+                    val existing = allItems.filter { File(vaultDir, it.vaultFileName).exists() }
+                    dos.writeInt(existing.size)
+                    for (item in existing) {
+                        val encFile = File(vaultDir, item.vaultFileName)
+                        val tmpPlain = File(previewCacheDir, "exp_${UUID.randomUUID()}")
+                        try {
+                            encFile.inputStream().use { inp ->
+                                tmpPlain.outputStream().use { out ->
+                                    cryptoManager.decryptStream(inp, out)
+                                }
+                            }
+                            dos.writeUTF(item.displayName)
+                            dos.writeUTF(item.category)
+                            dos.writeUTF(item.mime.orEmpty())
+                            dos.writeUTF(item.originalPath)
+                            dos.writeLong(item.addedAt)
+                            dos.writeLong(tmpPlain.length())
+                            tmpPlain.inputStream().use { it.copyTo(dos, 32 * 1024) }
+                            exported++
+                        } finally {
+                            runCatching { tmpPlain.delete() }
+                        }
+                    }
+                    dos.flush()
+                }
+            }
+            exported
+        }
+    }
+
+    suspend fun importEncryptedArchive(srcUri: Uri, passphrase: String): Result<Int> = withContext(io) {
+        runCatching {
+            val inRaw = context.contentResolver.openInputStream(srcUri)
+                ?: error("Cannot open vault archive file")
+            val existingKeys = vaultDao.itemsFlow().firstOrNull().orEmpty()
+                .map { it.displayName to it.originalPath }
+                .toHashSet()
+            var imported = 0
+            inRaw.use { raw ->
+                VaultPinCrypto.openPasswordDecryptingInputStream(raw, passphrase).use { decIn ->
+                    val dis = java.io.DataInputStream(decIn)
+                    val count = dis.readInt()
+                    require(count in 0..5000) { "Invalid archive entry count" }
+                    val copyBuf = ByteArray(32 * 1024)
+                    repeat(count) {
+                        val displayName = dis.readUTF()
+                        val category = dis.readUTF()
+                        val mime = dis.readUTF().ifBlank { null }
+                        val origPath = dis.readUTF()
+                        val addedAt = dis.readLong()
+                        val plainLen = dis.readLong()
+                        require(plainLen >= 0L) { "Corrupt entry length in archive" }
+
+                        val isAlreadyInVault = (displayName to origPath) in existingKeys
+                        val tmpPlain = File(previewCacheDir, "imp_${UUID.randomUUID()}")
+                        val vaultFileName = "${UUID.randomUUID()}.enc"
+                        val dest = File(vaultDir, vaultFileName)
+                        try {
+                            tmpPlain.outputStream().use { tmpOut ->
+                                var remaining = plainLen
+                                while (remaining > 0L) {
+                                    val toRead = minOf(remaining, copyBuf.size.toLong()).toInt()
+                                    val read = dis.read(copyBuf, 0, toRead)
+                                    if (read <= 0) error("Unexpected end of vault archive")
+                                    if (!isAlreadyInVault) {
+                                        tmpOut.write(copyBuf, 0, read)
+                                    }
+                                    remaining -= read
+                                }
+                            }
+                            if (!isAlreadyInVault) {
+                                val sizeBytes = tmpPlain.inputStream().use { inp ->
+                                    dest.outputStream().use { out ->
+                                        cryptoManager.encryptStream(inp, out)
+                                    }
+                                }
+                                vaultDao.insert(
+                                    VaultItemEntity(
+                                        displayName = displayName,
+                                        originalPath = origPath,
+                                        vaultFileName = vaultFileName,
+                                        sizeBytes = sizeBytes,
+                                        category = category.ifBlank { MediaCategory.OTHER.name },
+                                        mime = mime,
+                                        addedAt = addedAt
+                                    )
+                                )
+                                existingKeys.add(displayName to origPath)
+                                imported++
+                            }
+                        } catch (e: Exception) {
+                            runCatching { dest.delete() }
+                            throw e
+                        } finally {
+                            runCatching { tmpPlain.delete() }
+                        }
+                    }
+                }
+            }
+            imported
         }
     }
 

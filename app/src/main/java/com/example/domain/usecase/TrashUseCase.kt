@@ -142,11 +142,13 @@ class TrashUseCase(
                 scanSessionDao.update(latestSession.copy(freedBytes = latestSession.freedBytes + freedBytes))
             }
         } catch (e: Exception) {
+            android.util.Log.w("TrashUseCase", "Failed to update scan session freedBytes", e)
         }
 
         try {
             fileOps.rescan(removedPaths)
         } catch (e: Exception) {
+            android.util.Log.w("TrashUseCase", "Failed to rescan removed paths", e)
         }
 
         BatchResult(succeeded, failed, freedBytes)
@@ -206,11 +208,13 @@ class TrashUseCase(
                 scanSessionDao.update(latestSession.copy(freedBytes = latestSession.freedBytes + freedBytes))
             }
         } catch (e: Exception) {
+            android.util.Log.w("TrashUseCase", "Failed to update scan session freedBytes after permanent delete", e)
         }
 
         try {
             fileOps.rescan(removedPaths)
         } catch (e: Exception) {
+            android.util.Log.w("TrashUseCase", "Failed to rescan paths after permanent delete", e)
         }
 
         BatchResult(succeeded, failed, freedBytes)

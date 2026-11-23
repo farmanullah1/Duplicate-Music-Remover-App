@@ -3,6 +3,7 @@ package com.example.ui.duplicates
 import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,8 +11,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,7 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DuplicatesScreen(
     initialCategory: String?,
@@ -174,7 +178,7 @@ fun DuplicatesScreen(
                         )
                         DropdownMenuItem(
                             text = { Text("Keep Complete Tags") },
-                            leadingIcon = { Icon(Icons.Rounded.Label, contentDescription = null, tint = Violet400) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, tint = Violet400) },
                             onClick = {
                                 showBatchMenu = false
                                 viewModel.selectKeepCompleteTags()
@@ -247,7 +251,7 @@ fun DuplicatesScreen(
                     onClick = { showSortMenu = true },
                     modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Rounded.Sort, contentDescription = "Sort")
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort")
                 }
                 DropdownMenu(
                     expanded = showSortMenu,
@@ -299,7 +303,21 @@ fun DuplicatesScreen(
                 )
             }
         },
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onSelectAll = { viewModel.selectAllDuplicates() },
+            onDeleteSelection = {
+                if (uiState.totalSelectedCount > 0 && scanState !is com.example.data.scan.ScanState.Running) {
+                    viewModel.setReviewSheetOpen(true)
+                }
+            },
+            onEscape = {
+                if (uiState.searchQuery.isNotEmpty()) {
+                    viewModel.setSearchQuery("")
+                } else if (uiState.totalSelectedCount > 0) {
+                    viewModel.deselectAllDuplicates()
+                }
+            }
+        )
     ) { contentModifier ->
         if (uiState.allGroups.isEmpty()) {
             EmptyState(
@@ -316,33 +334,57 @@ fun DuplicatesScreen(
             val visibleGroups = remember(uiState.filteredGroups, renderLimit) {
                 uiState.filteredGroups.take(renderLimit)
             }
-
-            LazyColumn(
-                modifier = contentModifier.padding(horizontal = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
-            ) {
-                // 1. Partial media access banner
-                if (com.example.core.StorageAccess.isPartialMediaAccess(context)) {
-                    item {
-                        PermissionCard(
-                            title = "Partial Photo Access (Selected Only)",
-                            text = "Safai can only see the photos you selected. Allow all photos to find every duplicate.",
-                            buttonLabel = "App Settings",
-                            onClick = {
-                                val res = com.example.core.SafeFileActions.openSystemIntent(
-                                    context = context,
-                                    primaryIntent = com.example.core.StorageAccess.appDetailsIntent(context),
-                                    diagnostics = appContainer.diagnosticsLogger,
-                                    errorMessage = "Could not open app settings"
-                                )
-                                if (!res.success && res.message != null) onShowSnackbar(res.message)
-                            }
-                        )
+            val groupedVisible = remember(visibleGroups) {
+                visibleGroups.groupBy { it.category }
+            }
+            val catOptions = remember(uiState.allGroups, uiState.selectedCategory) {
+                buildList<QuickFilterOption<MediaCategory?>> {
+                    add(QuickFilterOption(null, "All", uiState.allGroups.size))
+                    MediaCategory.entries.filter { it != MediaCategory.OTHER }.forEach { cat ->
+                        val count = uiState.allGroups.count { it.category == cat }
+                        if (count > 0 || uiState.selectedCategory == cat) {
+                            val label = cat.name.lowercase().replaceFirstChar { it.uppercase() }
+                            add(QuickFilterOption(cat, label, count))
+                        }
                     }
                 }
+            }
+            val hasFilters = uiState.selectedCategory != null ||
+                uiState.searchQuery.isNotEmpty() ||
+                !uiState.selectedFormatFilter.isNullOrBlank() ||
+                uiState.confidenceFilter.size < 3
+            val presetOptions = remember {
+                com.example.data.settings.DuplicateRulePreset.entries.map { preset ->
+                    QuickFilterOption(preset, preset.label)
+                }
+            }
 
-                    // 2. Active scan indicator
+            @Composable
+            fun ControlsAndSummaryColumn(scrollable: Boolean, mod: Modifier = Modifier) {
+                LazyColumn(
+                    modifier = mod.padding(horizontal = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                ) {
+                    if (com.example.core.StorageAccess.isPartialMediaAccess(context)) {
+                        item {
+                            PermissionCard(
+                                title = "Partial Photo Access (Selected Only)",
+                                text = "Safai can only see the photos you selected. Allow all photos to find every duplicate.",
+                                buttonLabel = "App Settings",
+                                onClick = {
+                                    val res = com.example.core.SafeFileActions.openSystemIntent(
+                                        context = context,
+                                        primaryIntent = com.example.core.StorageAccess.appDetailsIntent(context),
+                                        diagnostics = appContainer.diagnosticsLogger,
+                                        errorMessage = "Could not open app settings"
+                                    )
+                                    if (!res.success && res.message != null) onShowSnackbar(res.message)
+                                }
+                            )
+                        }
+                    }
+
                     if (scanState is com.example.data.scan.ScanState.Running) {
                         item {
                             Surface(
@@ -366,7 +408,6 @@ fun DuplicatesScreen(
                         }
                     }
 
-                    // 3. Search Bar
                     item {
                         OutlinedTextField(
                             value = uiState.searchQuery,
@@ -390,7 +431,6 @@ fun DuplicatesScreen(
                         )
                     }
 
-                    // 3b. Guided Tip Banner
                     item {
                         SmartTipBanner(
                             visible = "tip_duplicates_longpress" !in settings.dismissedTips,
@@ -406,24 +446,7 @@ fun DuplicatesScreen(
                         )
                     }
 
-                    // 4. Unified Category Filter Bar with Reset
                     item {
-                        val catOptions = remember(uiState.allGroups) {
-                            buildList<QuickFilterOption<MediaCategory?>> {
-                                add(QuickFilterOption(null, "All", uiState.allGroups.size))
-                                MediaCategory.entries.filter { it != MediaCategory.OTHER }.forEach { cat ->
-                                    val count = uiState.allGroups.count { it.category == cat }
-                                    if (count > 0 || uiState.selectedCategory == cat) {
-                                        val label = cat.name.lowercase().replaceFirstChar { it.uppercase() }
-                                        add(QuickFilterOption(cat, label, count))
-                                    }
-                                }
-                            }
-                        }
-                        val hasFilters = uiState.selectedCategory != null ||
-                            uiState.searchQuery.isNotEmpty() ||
-                            !uiState.selectedFormatFilter.isNullOrBlank() ||
-                            uiState.confidenceFilter.size < 3
                         UnifiedFilterBar(
                             options = catOptions,
                             selectedId = uiState.selectedCategory,
@@ -433,7 +456,6 @@ fun DuplicatesScreen(
                         )
                     }
 
-                    // 5. Confidence & Smart Rule Preset Row
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Row(
@@ -470,12 +492,6 @@ fun DuplicatesScreen(
                                     )
                                 }
                             }
-
-                            val presetOptions = remember {
-                                com.example.data.settings.DuplicateRulePreset.entries.map { preset ->
-                                    QuickFilterOption(preset, preset.label)
-                                }
-                            }
                             UnifiedFilterBar(
                                 options = presetOptions,
                                 selectedId = uiState.activeRulePreset,
@@ -491,21 +507,6 @@ fun DuplicatesScreen(
                         }
                     }
 
-                    if (uiState.filteredGroups.isEmpty()) {
-                        item {
-                            EmptyState(
-                                icon = Icons.Rounded.SearchOff,
-                                illustrationRes = R.drawable.img_empty_clean,
-                                title = stringResource(R.string.dup_empty_title),
-                                message = "No duplicate files match your filter or search criteria.",
-                                actionLabel = "Reset Filters",
-                                onAction = { viewModel.resetFilters() },
-                                modifier = Modifier.padding(vertical = Spacing.lg)
-                            )
-                        }
-                    }
-
-                    // 7. Summary Card
                     if (uiState.filteredGroups.isNotEmpty()) {
                         item {
                             SafaiCard(tonal = true) {
@@ -546,7 +547,6 @@ fun DuplicatesScreen(
                         }
                     }
 
-                    // 8. If viewing Audio duplicates, display StorageBreakdownChart
                     if ((uiState.selectedCategory == null || uiState.selectedCategory == MediaCategory.AUDIO) && uiState.allAudioFiles.isNotEmpty()) {
                         item {
                             StorageBreakdownChart(
@@ -557,91 +557,262 @@ fun DuplicatesScreen(
                         }
                     }
 
-                    // 9. Duplicate Group Cards
-                    items(
-                        items = visibleGroups,
-                        key = { it.id }
-                    ) { group ->
-                        DuplicateGroupCard(
-                            group = group,
-                            fileKeepOverrides = uiState.fileKeepOverrides,
-                            onToggleKeep = { path ->
-                                val success = viewModel.toggleFileKeep(group, path)
-                                if (!success) {
-                                    onShowSnackbar("At least one file must be kept")
-                                }
-                            },
-                            onCompare = { onNavigateToCompare(group.id) },
-                            onNotDuplicate = {
-                                viewModel.markNotDuplicate(group) { undoFn ->
-                                    onShowSnackbarWithAction("Won't show these together again", "Undo") {
-                                        coroutineScope.launch { undoFn() }
+                    if (scrollable) {
+                        if (uiState.filteredGroups.isEmpty()) {
+                            item {
+                                EmptyState(
+                                    icon = Icons.Rounded.SearchOff,
+                                    illustrationRes = R.drawable.img_empty_clean,
+                                    title = stringResource(R.string.dup_empty_title),
+                                    message = "No duplicate files match your filter or search criteria.",
+                                    actionLabel = "Reset Filters",
+                                    onAction = { viewModel.resetFilters() },
+                                    modifier = Modifier.padding(vertical = Spacing.lg)
+                                )
+                            }
+                        }
+                        groupedVisible.forEach { (category, catGroups) ->
+                            val catTitle = when (category) {
+                                MediaCategory.IMAGE -> "Photos"
+                                MediaCategory.AUDIO -> "Audio & Music"
+                                MediaCategory.VIDEO -> "Videos"
+                                MediaCategory.DOCUMENT -> "Documents & PDFs"
+                                MediaCategory.ARCHIVE -> "Archives"
+                                MediaCategory.APK -> "APKs"
+                                MediaCategory.OTHER -> "Other Files"
+                            }
+                            stickyHeader(key = "dup_hdr_${category.name}") {
+                                SafaiStickyHeader(
+                                    title = catTitle,
+                                    count = catGroups.size
+                                )
+                            }
+                            items(items = catGroups, key = { it.id }) { group ->
+                                DuplicateGroupCard(
+                                    group = group,
+                                    fileKeepOverrides = uiState.fileKeepOverrides,
+                                    onToggleKeep = { path ->
+                                        val success = viewModel.toggleFileKeep(group, path)
+                                        if (!success) onShowSnackbar("At least one file must be kept")
+                                    },
+                                    onCompare = { onNavigateToCompare(group.id) },
+                                    onNotDuplicate = {
+                                        viewModel.markNotDuplicate(group) { undoFn ->
+                                            onShowSnackbarWithAction("Won't show these together again", "Undo") {
+                                                coroutineScope.launch { undoFn() }
+                                            }
+                                        }
+                                    },
+                                    onCleanGroup = {
+                                        if (scanState is com.example.data.scan.ScanState.Running) {
+                                            onShowSnackbar("Wait for the scan to finish")
+                                        } else {
+                                            groupToConfirmClean = group
+                                        }
+                                    },
+                                    onSelectStrategy = { strategy -> viewModel.applyGroupStrategy(group, strategy) },
+                                    onEditTags = { file -> fileToEditMetadata = file },
+                                    onBatchEditTags = { files ->
+                                        batchAudioTargetFiles = files
+                                        showBatchAudioMetadataDialog = true
+                                    },
+                                    currentlyPlayingPath = currentlyPlayingPath,
+                                    onTogglePlayAudio = { audioFile ->
+                                        if (currentlyPlayingPath == audioFile.path) {
+                                            exoPlayer.stop()
+                                            currentlyPlayingPath = null
+                                        } else {
+                                            currentlyPlayingPath = audioFile.path
+                                            val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(java.io.File(audioFile.path))
+                                            exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+                                            exoPlayer.prepare()
+                                            exoPlayer.playWhenReady = true
+                                        }
+                                    },
+                                    playingProgressMs = auditionProgressMs,
+                                    onInspectFile = { file -> previewingFile = file },
+                                    onShowMessage = onShowSnackbar,
+                                    onIgnoreFolder = { folder ->
+                                        viewModel.ignoreFolder(folder) {
+                                            onShowSnackbarWithAction(
+                                                "Protected folder ${java.io.File(folder).name}",
+                                                "Undo"
+                                            ) { viewModel.undoIgnoreFolder(folder) }
+                                        }
+                                    },
+                                    isAiPicking = uiState.aiAnalyzingGroupId == group.id,
+                                    aiRationale = uiState.aiGroupRationale[group.id],
+                                    onAiPickBest = {
+                                        viewModel.aiPickBestForGroup(group, appContainer.geminiAdvisorService) { msg ->
+                                            onShowSnackbar(msg)
+                                        }
                                     }
-                                }
-                            },
-                            onCleanGroup = {
-                                if (scanState is com.example.data.scan.ScanState.Running) {
-                                    onShowSnackbar("Wait for the scan to finish")
-                                } else {
-                                    groupToConfirmClean = group
-                                }
-                            },
-                            onSelectStrategy = { strategy ->
-                                viewModel.applyGroupStrategy(group, strategy)
-                            },
-                            onEditTags = { file ->
-                                fileToEditMetadata = file
-                            },
-                            onBatchEditTags = { files ->
-                                batchAudioTargetFiles = files
-                                showBatchAudioMetadataDialog = true
-                            },
-                            currentlyPlayingPath = currentlyPlayingPath,
-                            onTogglePlayAudio = { audioFile ->
-                                if (currentlyPlayingPath == audioFile.path) {
-                                    exoPlayer.stop()
-                                    currentlyPlayingPath = null
-                                } else {
-                                    currentlyPlayingPath = audioFile.path
-                                    val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(java.io.File(audioFile.path))
-                                    exoPlayer.setMediaItem(MediaItem.fromUri(uri))
-                                    exoPlayer.prepare()
-                                    exoPlayer.playWhenReady = true
-                                }
-                            },
-                            playingProgressMs = auditionProgressMs,
-                            onInspectFile = { file -> previewingFile = file },
-                            onShowMessage = onShowSnackbar
-                        )
-                    }
-
-                    // 10. Show more footer
-                    if (uiState.filteredGroups.size > visibleGroups.size) {
-                        item {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { renderLimit += 500 },
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(Spacing.md),
-                                    contentAlignment = Alignment.Center
+                                )
+                            }
+                        }
+                        if (uiState.filteredGroups.size > visibleGroups.size) {
+                            item {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { renderLimit += 500 },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
-                                    Text(
-                                        text = "Show more (${uiState.filteredGroups.size - visibleGroups.size} remaining)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Box(modifier = Modifier.padding(Spacing.md), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "Show more (${uiState.filteredGroups.size - visibleGroups.size} remaining)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            TwoPaneSplitLayout(
+                modifier = contentModifier,
+                primaryWeight = 0.42f,
+                secondaryWeight = 0.58f,
+                primaryPane = {
+                    ControlsAndSummaryColumn(scrollable = false, mod = Modifier.fillMaxSize())
+                },
+                secondaryPane = {
+                    if (uiState.filteredGroups.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.Rounded.SearchOff,
+                            illustrationRes = R.drawable.img_empty_clean,
+                            title = stringResource(R.string.dup_empty_title),
+                            message = "No duplicate files match your filter or search criteria.",
+                            actionLabel = "Reset Filters",
+                            onAction = { viewModel.resetFilters() },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        val dupListState = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = dupListState,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                            ) {
+                                groupedVisible.forEach { (category, catGroups) ->
+                                    val catTitle = when (category) {
+                                        MediaCategory.IMAGE -> "Photos"
+                                        MediaCategory.AUDIO -> "Audio & Music"
+                                        MediaCategory.VIDEO -> "Videos"
+                                        MediaCategory.DOCUMENT -> "Documents & PDFs"
+                                        MediaCategory.ARCHIVE -> "Archives"
+                                        MediaCategory.APK -> "APKs"
+                                        MediaCategory.OTHER -> "Other Files"
+                                    }
+                                    stickyHeader(key = "dup_hdr_wide_${category.name}") {
+                                        SafaiStickyHeader(
+                                            title = catTitle,
+                                            count = catGroups.size
+                                        )
+                                    }
+                                    items(items = catGroups, key = { it.id }) { group ->
+                                        DuplicateGroupCard(
+                                            group = group,
+                                            fileKeepOverrides = uiState.fileKeepOverrides,
+                                            onToggleKeep = { path ->
+                                                val success = viewModel.toggleFileKeep(group, path)
+                                                if (!success) onShowSnackbar("At least one file must be kept")
+                                            },
+                                            onCompare = { onNavigateToCompare(group.id) },
+                                            onNotDuplicate = {
+                                                viewModel.markNotDuplicate(group) { undoFn ->
+                                                    onShowSnackbarWithAction("Won't show these together again", "Undo") {
+                                                        coroutineScope.launch { undoFn() }
+                                                    }
+                                                }
+                                            },
+                                            onCleanGroup = {
+                                                if (scanState is com.example.data.scan.ScanState.Running) {
+                                                    onShowSnackbar("Wait for the scan to finish")
+                                                } else {
+                                                    groupToConfirmClean = group
+                                                }
+                                            },
+                                            onSelectStrategy = { strategy -> viewModel.applyGroupStrategy(group, strategy) },
+                                            onEditTags = { file -> fileToEditMetadata = file },
+                                            onBatchEditTags = { files ->
+                                                batchAudioTargetFiles = files
+                                                showBatchAudioMetadataDialog = true
+                                            },
+                                            currentlyPlayingPath = currentlyPlayingPath,
+                                            onTogglePlayAudio = { audioFile ->
+                                                if (currentlyPlayingPath == audioFile.path) {
+                                                    exoPlayer.stop()
+                                                    currentlyPlayingPath = null
+                                                } else {
+                                                    currentlyPlayingPath = audioFile.path
+                                                    val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(java.io.File(audioFile.path))
+                                                    exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+                                                    exoPlayer.prepare()
+                                                    exoPlayer.playWhenReady = true
+                                                }
+                                            },
+                                            playingProgressMs = auditionProgressMs,
+                                            onInspectFile = { file -> previewingFile = file },
+                                            onShowMessage = onShowSnackbar,
+                                            onIgnoreFolder = { folder ->
+                                                viewModel.ignoreFolder(folder) {
+                                                    onShowSnackbarWithAction(
+                                                        "Protected folder ${java.io.File(folder).name}",
+                                                        "Undo"
+                                                    ) { viewModel.undoIgnoreFolder(folder) }
+                                                }
+                                            },
+                                            isAiPicking = uiState.aiAnalyzingGroupId == group.id,
+                                            aiRationale = uiState.aiGroupRationale[group.id],
+                                            onAiPickBest = {
+                                                viewModel.aiPickBestForGroup(group, appContainer.geminiAdvisorService) { msg ->
+                                                    onShowSnackbar(msg)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                if (uiState.filteredGroups.size > visibleGroups.size) {
+                                    item {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth().clickable { renderLimit += 500 },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                        ) {
+                                            Box(modifier = Modifier.padding(Spacing.md), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "Show more (${uiState.filteredGroups.size - visibleGroups.size} remaining)",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            FastScrollThumb(
+                                listState = dupListState,
+                                totalItemsCount = visibleGroups.size + groupedVisible.size,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
+                    }
+                },
+                compactContent = {
+                    ControlsAndSummaryColumn(scrollable = true, mod = Modifier.fillMaxSize())
+                }
+            )
         }
+    }
 
     previewingFile?.let { file ->
         FilePreviewSheet(
@@ -898,7 +1069,8 @@ fun DuplicatesScreen(
                 }
                 showBatchAudioMetadataDialog = false
             },
-            onDismiss = { showBatchAudioMetadataDialog = false }
+            onDismiss = { showBatchAudioMetadataDialog = false },
+            onAiSuggestTags = { files -> appContainer.geminiAdvisorService.suggestAudioTagsBatch(files) }
         )
     }
 }

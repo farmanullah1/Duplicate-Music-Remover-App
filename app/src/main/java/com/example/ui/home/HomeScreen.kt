@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,8 +39,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.R
 import com.example.core.Formatters
 import com.example.core.HealthGuardLevel
@@ -47,6 +50,7 @@ import com.example.core.HealthGuardReport
 import com.example.core.PermissionHealthGuard
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
+import com.example.data.ai.AdvisorTargetTool
 import com.example.data.repository.toMediaFile
 import com.example.data.scan.ScanPhase
 import com.example.data.scan.ScanState
@@ -78,6 +82,8 @@ fun HomeScreen(
     onNavigateToQuickFolders: () -> Unit = {},
     onNavigateToRoute: (Route) -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    autoOpenSmartClean: Boolean = false,
+    onConsumeAutoSmartClean: () -> Unit = {},
     onShowSnackbar: (String) -> Unit,
     onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit = { msg, _, _ -> onShowSnackbar(msg) },
     modifier: Modifier = Modifier,
@@ -93,7 +99,10 @@ fun HomeScreen(
                 trashUseCase = c.trashUseCase,
                 vaultRepository = c.vaultRepository,
                 fileRepository = c.fileRepository,
-                diagnostics = c.diagnosticsLogger
+                geminiAdvisorService = c.geminiAdvisorService,
+                diagnostics = c.diagnosticsLogger,
+                computeStorageDiffUseCase = c.computeStorageDiffUseCase,
+                screenshotOcrDao = c.database.screenshotOcrDao()
             )
         })
     }
@@ -112,11 +121,18 @@ fun HomeScreen(
     val hasExternalChanges by viewModel.hasExternalChanges.collectAsStateWithLifecycle()
     val cleanupSummary by viewModel.cleanupSummary.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
+    val aiAdvisorState by viewModel.aiAdvisorState.collectAsStateWithLifecycle()
+    val storageDiff by viewModel.storageDiff.collectAsStateWithLifecycle()
 
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchFilter by viewModel.searchFilter.collectAsStateWithLifecycle()
     val searchActive by viewModel.searchActive.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val toolSearchMatches by viewModel.toolSearchMatches.collectAsStateWithLifecycle()
+    val ocrSearchMatches by viewModel.ocrSearchMatches.collectAsStateWithLifecycle()
+    val simulationReport by viewModel.simulationReport.collectAsStateWithLifecycle()
+    val previewOcrEntry by viewModel.previewOcrEntry.collectAsStateWithLifecycle()
+    val pagedSearchResults = viewModel.pagedSearchResults.collectAsLazyPagingItems()
 
     val isDark = LocalIsDarkTheme.current
     val palette = LocalAccentPalette.current
@@ -132,6 +148,8 @@ fun HomeScreen(
     var categoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var pendingGuardAction by remember { mutableStateOf<Pair<HealthGuardReport, () -> Unit>?>(null) }
     var previewingFile by remember { mutableStateOf<MediaFile?>(null) }
+    var showToolCustomizerSheet by remember { mutableStateOf(false) }
+    var pendingSimulationPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     BackHandler(enabled = searchActive) {
         viewModel.setSearchActive(false)
@@ -174,12 +192,14 @@ fun HomeScreen(
         triggerScan()
     }
 
-    var crashInfo by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         viewModel.refreshStats()
-        val (crashed, msg) = com.example.SafaiApp.checkAndClearCrashMarker(context)
-        if (crashed) {
-            crashInfo = msg ?: "Unexpected termination recovered"
+    }
+
+    LaunchedEffect(autoOpenSmartClean) {
+        if (autoOpenSmartClean) {
+            onConsumeAutoSmartClean()
+            runWithGuard { viewModel.prepareSmartPlan() }
         }
     }
 
@@ -255,13 +275,29 @@ fun HomeScreen(
         },
         onDismissError = { viewModel.clearError() },
         onOpenDiagnostics = onOpenDiagnostics,
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onFind = { viewModel.setSearchActive(true) },
+            onEscape = {
+                if (searchActive) {
+                    viewModel.setSearchActive(false)
+                    focusManager.clearFocus()
+                }
+            }
+        )
     ) { contentModifier ->
-        LazyColumn(
-            modifier = contentModifier.padding(horizontal = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.lg)
-        ) {
+        val handleAiAction: (AdvisorTargetTool) -> Unit = { tool ->
+            when (tool) {
+                AdvisorTargetTool.SMART_CLEAN -> runWithGuard { viewModel.prepareSmartPlan() }
+                AdvisorTargetTool.DUPLICATES -> onNavigateToDuplicates(null)
+                AdvisorTargetTool.JUNK -> onNavigateToJunk()
+                AdvisorTargetTool.QUICK_FOLDERS -> onNavigateToQuickFolders()
+                AdvisorTargetTool.APK_INSPECTOR -> onNavigateToApkInspector()
+                AdvisorTargetTool.SOCIAL_CLEANER -> onNavigateToSocialCleaner()
+                AdvisorTargetTool.COMPRESSOR -> onNavigateToCompressor()
+            }
+        }
+
+        val addSearchAndBanners: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
 
         // Top header rendered inside SafaiScreenScaffold above
 
@@ -330,14 +366,140 @@ fun HomeScreen(
                             onReset = { viewModel.resetSearchFilters() }
                         )
 
+                        if (toolSearchMatches.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(Spacing.sm),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Quick Tools",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    androidx.compose.foundation.lazy.LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                    ) {
+                                        items(toolSearchMatches.size, key = { toolSearchMatches[it].id }) { idx ->
+                                            val tool = toolSearchMatches[idx]
+                                            AssistChip(
+                                                onClick = {
+                                                    haptics.tap()
+                                                    viewModel.setSearchActive(false)
+                                                    focusManager.clearFocus()
+                                                    if (tool.route != null) {
+                                                        onNavigateToRoute(tool.route)
+                                                    } else if (tool.id == "smart_clean") {
+                                                        runWithGuard { viewModel.prepareSmartPlan() }
+                                                    }
+                                                },
+                                                label = { Text(tool.title, fontWeight = FontWeight.SemiBold) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.AutoAwesome,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("search_tool_${tool.id}")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (ocrSearchMatches.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(Spacing.sm),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DocumentScanner,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Screenshot & Receipt OCR (${ocrSearchMatches.size})",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    ocrSearchMatches.take(5).forEach { ocr ->
+                                        val ioFile = remember(ocr.path) { File(ocr.path) }
+                                        val ocrMedia = remember(ocr) {
+                                            MediaFile(
+                                                path = ocr.path,
+                                                name = ocr.fileName,
+                                                sizeBytes = if (ioFile.exists()) ioFile.length() else 0L,
+                                                modifiedMs = ocr.fileModifiedMs,
+                                                category = MediaCategory.IMAGE,
+                                                extension = ioFile.extension,
+                                                mime = "image/*"
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                .clickable {
+                                                    haptics.tap()
+                                                    viewModel.loadPreviewOcr(ocr.path)
+                                                    previewingFile = ocrMedia
+                                                }
+                                                .padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            ThumbnailImage(file = ocrMedia, size = 38.dp)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = ocr.fileName,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = ocr.extractedText.ifBlank { ocr.detectedTagsCsv },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            val visibleMatches = remember(searchResults) { searchResults.take(20) }
-                            if (visibleMatches.isEmpty()) {
+                            if (pagedSearchResults.itemCount == 0 && searchResults.isEmpty()) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -351,7 +513,7 @@ fun HomeScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Search checks filenames and folder paths across all scanned categories.",
+                                        text = "Search checks filenames, folder paths, tools & offline screenshot OCR text.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
@@ -370,86 +532,99 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = if (searchQuery.isBlank()) "Largest Indexed Files" else "Matches (${searchResults.size})",
+                                            text = if (searchQuery.isBlank()) "Indexed Files (${pagedSearchResults.itemCount})" else "Matches (${pagedSearchResults.itemCount})",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = "Showing ${visibleMatches.size}",
+                                            text = "Paged index",
                                             style = MonoMetricStyle.copy(fontSize = 11.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    visibleMatches.forEach { entity ->
-                                        val media = remember(entity) { entity.toMediaFile() }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                                .clickable {
-                                                    haptics.tap()
-                                                    previewingFile = media
-                                                }
-                                                .padding(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            ThumbnailImage(file = media, size = 40.dp)
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = entity.name,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${Formatters.formatBytes(entity.sizeBytes)} · ${entity.path.substringBeforeLast('/').substringAfterLast('/')}",
-                                                    style = MonoMetricStyle.copy(fontSize = 10.sp),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    haptics.snap()
-                                                    viewModel.vaultSearchItem(entity) { onShowSnackbar(it) }
-                                                },
-                                                modifier = Modifier.size(48.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.Lock,
-                                                    contentDescription = "Lock in Private Vault",
-                                                    tint = MaterialTheme.colorScheme.secondary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    haptics.warning()
-                                                    viewModel.trashSearchItemWithIds(entity) { msg, ids ->
-                                                        if (ids.isNotEmpty()) {
-                                                            onShowSnackbarWithAction(msg, "Undo") {
-                                                                viewModel.undoTrash(ids) { restoredMsg ->
-                                                                    onShowSnackbar(restoredMsg)
-                                                                }
-                                                            }
-                                                        } else {
-                                                            onShowSnackbar(msg)
-                                                        }
+                                    androidx.compose.foundation.lazy.LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 360.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        items(
+                                            count = pagedSearchResults.itemCount,
+                                            key = { idx -> pagedSearchResults[idx]?.path ?: "ph_$idx" }
+                                        ) { idx ->
+                                            val entity = pagedSearchResults[idx] ?: return@items
+                                            val media = remember(entity) { entity.toMediaFile() }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                    .clickable {
+                                                        haptics.tap()
+                                                        viewModel.loadPreviewOcr(media.path)
+                                                        previewingFile = media
                                                     }
-                                                },
-                                                modifier = Modifier.size(48.dp)
+                                                    .semantics(mergeDescendants = true) {}
+                                                    .padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Icon(
-                                                    Icons.Rounded.DeleteOutline,
-                                                    contentDescription = "Move to Recycle Bin",
-                                                    tint = Danger,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
+                                                ThumbnailImage(file = media, size = 40.dp)
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = entity.name,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "${Formatters.formatBytes(entity.sizeBytes)} · ${entity.path.substringBeforeLast('/').substringAfterLast('/')}",
+                                                        style = MonoMetricStyle.copy(fontSize = 10.sp),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        haptics.snap()
+                                                        viewModel.vaultSearchItem(entity) { onShowSnackbar(it) }
+                                                    },
+                                                    modifier = Modifier.size(48.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.Lock,
+                                                        contentDescription = "Lock in Private Vault",
+                                                        tint = MaterialTheme.colorScheme.secondary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        haptics.warning()
+                                                        viewModel.trashSearchItemWithIds(entity) { msg, ids ->
+                                                            if (ids.isNotEmpty()) {
+                                                                onShowSnackbarWithAction(msg, "Undo") {
+                                                                    viewModel.undoTrash(ids) { restoredMsg ->
+                                                                        onShowSnackbar(restoredMsg)
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                onShowSnackbar(msg)
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(48.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.DeleteOutline,
+                                                        contentDescription = "Move to Recycle Bin",
+                                                        tint = Danger,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -460,77 +635,9 @@ fun HomeScreen(
                 }
             }
         }
-
-        // Crash Recovery Banner
-        if (crashInfo != null) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(Spacing.md)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            Icon(Icons.Rounded.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Safai Recovered from an Error",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Text(
-                                    text = "Crash detected: ${crashInfo}. Diagnostics were recorded safely to crash.log.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(Spacing.xs))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(onClick = { crashInfo = null }) {
-                                Text("Dismiss", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    crashInfo = null
-                                    val f = File(context.filesDir, "crash.log")
-                                    val outcome = SafeFileActions.shareFile(
-                                        context = context,
-                                        file = f,
-                                        mime = "text/plain",
-                                        diagnostics = appContainer.diagnosticsLogger
-                                    )
-                                    if (!outcome.success && outcome.message != null) {
-                                        onShowSnackbar(outcome.message)
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text("Share Crash Log", style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-            }
         }
 
+        val addOverviewPrimary: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         // Low storage banner
         val freeBytes = stats?.freeBytes ?: Long.MAX_VALUE
         if (freeBytes < 1024L * 1024L * 1024L) {
@@ -729,7 +836,7 @@ fun HomeScreen(
             }
         }
 
-        // 3. Interactive Storage Health Score & Cleanup History Timeline
+        // 3. Interactive Storage Health Score & Weekly Savings Goal
         item {
             HealthScoreCard(
                 stats = stats,
@@ -744,9 +851,23 @@ fun HomeScreen(
         }
 
         item {
-            CleanupTimelineCard(
-                history = scanHistory,
-                totalFreedBytes = stats?.totalFreedBytes ?: 0L
+            WeeklySavingsGoalCard(
+                settings = settings,
+                onSelectGoalBytes = { viewModel.setSavingsGoalBytes(it) }
+            )
+        }
+
+        if (storageDiff != null || stats?.lastScanAt != null) {
+            item {
+                StorageGrowthDiffCard(diff = storageDiff, compact = true)
+            }
+        }
+
+        item {
+            AiCleanupAdvisorCard(
+                state = aiAdvisorState,
+                onAnalyze = { viewModel.analyzeWithAi() },
+                onActionClick = handleAiAction
             )
         }
 
@@ -1098,7 +1219,9 @@ fun HomeScreen(
                 }
             }
         }
+        }
 
+        val addToolsAndHistorySecondary: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         // Guided Smart Tip
         item {
             SmartTipBanner(
@@ -1111,214 +1234,108 @@ fun HomeScreen(
             )
         }
 
-        // 5. Consolidated Clean & Utility Tools
+        // 5. Customizable Clean & Utility Tools
         item {
-            SectionHeader(title = "Clean & Utility Tools")
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_duplicates"),
+            val visibleTools = remember(settings.homeToolOrder, settings.hiddenHomeTools) {
+                settings.homeToolOrder.filter { it !in settings.hiddenHomeTools }
+            }
+            SectionHeader(
+                title = "Clean & Utility Tools",
+                action = {
+                    TextButton(
                         onClick = {
                             haptics.tap()
-                            onNavigateToDuplicates(null)
+                            showToolCustomizerSheet = true
                         },
-                        tonal = true
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("home_customize_tools_btn")
                     ) {
-                        IconBadge(Icons.Rounded.ContentCopy, MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Duplicates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "${stats?.openGroups ?: 0} sets to review",
-                            style = MonoMetricStyle.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
                         )
-                    }
-
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_photo_audit"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToPhotoAudit()
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.PhotoFilter, CatImage)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Photo Audit", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Swipe blurry & dark shots",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Customize")
                     }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_junk"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToJunk()
-                        },
-                        tonal = true
+            )
+            if (visibleTools.isEmpty()) {
+                SafaiCard(tonal = true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconBadge(Icons.Rounded.CleaningServices, CatApk)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Junk Clean", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "Temp caches & empty files",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "All quick tools are hidden",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_apk_inspector"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToApkInspector()
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.InstallMobile, Gold400)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("APK & Downloads", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Inspect installers & old files",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        TextButton(onClick = { viewModel.resetHomeTools() }) {
+                            Text("Restore Defaults")
+                        }
                     }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_social_cleaner"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToSocialCleaner()
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.Chat, CatVideo)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Social Cleaner", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "WhatsApp & Telegram junk",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_compressor"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToCompressor()
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.Speed, MaterialTheme.colorScheme.secondary)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Media Compressor", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Shrink photos & audio",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_storage"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToStorage()
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.PieChart, CatDocument)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Storage & Apps", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Treemap, forecast & apps",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_recycle_bin"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToRecycleBin()
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.DeleteOutline, Danger)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Recycle Bin", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "${stats?.trashCount ?: 0} files staged safely",
-                            style = MonoMetricStyle.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_quick_folders"),
-                        onClick = {
-                            haptics.tap()
-                            onNavigateToQuickFolders()
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.FolderDelete, CatAudio)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Quick Folders", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "WhatsApp, Downloads & Shots",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    SafaiCard(
-                        modifier = Modifier.weight(1f).testTag("tool_file_explorer"),
-                        onClick = {
-                            haptics.tap()
-                            explorerStartPaths = emptySet()
-                            explorerMoveMode = false
-                            showExplorerDrawer = true
-                        },
-                        tonal = true
-                    ) {
-                        IconBadge(Icons.Rounded.FolderOpen, CatArchive)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("File Explorer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Browse, batch move & share",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    visibleTools.chunked(2).forEach { rowIds ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            rowIds.forEach { toolId ->
+                                val meta = homeToolMeta(toolId)
+                                val tint = meta.accentTint ?: when (toolId) {
+                                    "compressor" -> MaterialTheme.colorScheme.secondary
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                                val subtitleText = when (toolId) {
+                                    "duplicates" -> "${stats?.openGroups ?: 0} sets to review"
+                                    "recycle_bin" -> "${stats?.trashCount ?: 0} files staged safely"
+                                    else -> meta.defaultSubtitle
+                                }
+                                val isMonoSubtitle = toolId == "duplicates" || toolId == "recycle_bin"
+                                SafaiCard(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("tool_$toolId"),
+                                    onClick = {
+                                        haptics.tap()
+                                        when (toolId) {
+                                            "duplicates" -> onNavigateToDuplicates(null)
+                                            "photo_audit" -> onNavigateToPhotoAudit()
+                                            "junk" -> onNavigateToJunk()
+                                            "apk_inspector" -> onNavigateToApkInspector()
+                                            "social_cleaner" -> onNavigateToSocialCleaner()
+                                            "compressor" -> onNavigateToCompressor()
+                                            "storage" -> onNavigateToStorage()
+                                            "recycle_bin" -> onNavigateToRecycleBin()
+                                            "quick_folders" -> onNavigateToQuickFolders()
+                                            "file_explorer" -> {
+                                                explorerStartPaths = emptySet()
+                                                explorerMoveMode = false
+                                                showExplorerDrawer = true
+                                            }
+                                        }
+                                    },
+                                    tonal = true
+                                ) {
+                                    IconBadge(meta.icon, tint)
+                                    Spacer(Modifier.height(Spacing.xs))
+                                    Text(meta.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = subtitleText,
+                                        style = if (isMonoSubtitle) MonoMetricStyle.copy(fontSize = 11.sp) else MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (rowIds.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -1533,6 +1550,17 @@ fun HomeScreen(
             }
         }
 
+        item {
+            CleanupTimelineCard(
+                history = scanHistory,
+                totalFreedBytes = stats?.totalFreedBytes ?: 0L,
+                onOpenActivityTimeline = {
+                    haptics.tap()
+                    onNavigateToRoute(Route.CleanupHistory)
+                }
+            )
+        }
+
         // 7. Milestones & Impact Card
         item {
             MilestoneProgressCard(totalFreedBytes = stats?.totalFreedBytes ?: 0L)
@@ -1540,136 +1568,94 @@ fun HomeScreen(
 
         item { Spacer(Modifier.height(Spacing.xl)) }
         }
+
+        TwoPaneSplitLayout(
+            modifier = contentModifier,
+            primaryWeight = 0.46f,
+            secondaryWeight = 0.54f,
+            primaryPane = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.lg),
+                    content = addOverviewPrimary
+                )
+            },
+            secondaryPane = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.lg)
+                ) {
+                    addSearchAndBanners()
+                    addToolsAndHistorySecondary()
+                }
+            },
+            compactContent = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.lg)
+                ) {
+                    addSearchAndBanners()
+                    addOverviewPrimary()
+                    addToolsAndHistorySecondary()
+                }
+            }
+        )
+    }
+
+    val runSmartCleanWithSnackbar: (Set<String>) -> Unit = { selectedPaths ->
+        viewModel.executeSmartClean(selectedPaths) { batch ->
+            haptics.celebrate()
+            if (batch.failed.isNotEmpty() && batch.succeeded.isEmpty()) {
+                onShowSnackbar("Could not clean: ${batch.failed.first()}")
+            } else if (batch.succeeded.isNotEmpty()) {
+                val ids = batch.succeeded.map { it.id }
+                onShowSnackbarWithAction(
+                    "Cleaned ${Formatters.formatBytes(batch.bytes)} safely",
+                    "Undo"
+                ) {
+                    viewModel.undoTrash(ids) { restoredMsg ->
+                        onShowSnackbar(restoredMsg)
+                    }
+                }
+            } else {
+                onShowSnackbar("Cleaned ${Formatters.formatBytes(batch.bytes)} successfully")
+            }
+        }
     }
 
     // Smart Clean Bottom Sheet
-    if (smartPlan != null) {
-        val plan = smartPlan!!
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.clearSmartPlan() },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.lg)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    IconBadge(Icons.Rounded.AutoAwesome, MaterialTheme.colorScheme.primary)
-                    Column {
-                        Text(
-                            text = "Smart Clean Plan",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Safe to clean ${Formatters.formatBytes(plan.totalBytes)}",
-                            style = MonoMetricStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+    smartPlan?.let { plan ->
+        if (simulationReport == null) {
+            SmartCleanPlanSheet(
+                plan = plan,
+                hasScannedOnce = stats?.lastScanAt != null,
+                onConfirm = runSmartCleanWithSnackbar,
+                onScanNow = {
+                    viewModel.clearSmartPlan()
+                    triggerScan()
+                },
+                onDismiss = { viewModel.clearSmartPlan() },
+                onSimulate = { selectedPaths ->
+                    haptics.tap()
+                    pendingSimulationPaths = selectedPaths
+                    viewModel.simulateSmartPlan(selectedPaths)
                 }
-
-                SafetyBadgeChip(
-                    text = "Always keeps 1 original copy · Moves trash safely",
-                    tint = Success
-                )
-
-                Text(
-                    text = "Includes only 100% byte-identical duplicate copies and safe temporary junk.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Exact duplicate copies:", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                text = "${plan.exactDuplicateFiles.size} files (${Formatters.formatBytes(plan.exactDuplicateFiles.sumOf { it.sizeBytes })})",
-                                style = MonoMetricStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Safe auto-selected junk:", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                text = "${plan.junk.sumOf { it.items.size }} items (${Formatters.formatBytes(plan.junk.sumOf { it.totalBytes })})",
-                                style = MonoMetricStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
-                    }
-                }
-
-                if (plan.totalBytes > 0) {
-                    PrimaryButton(
-                        text = "Clean ${Formatters.formatBytes(plan.totalBytes)}",
-                        onClick = {
-                            viewModel.executeSmartClean { batch ->
-                                if (batch.failed.isNotEmpty() && batch.succeeded.isEmpty()) {
-                                    onShowSnackbar("Could not clean: ${batch.failed.first()}")
-                                } else {
-                                    onShowSnackbar("Cleaned ${Formatters.formatBytes(batch.bytes)} successfully")
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                    ) {
-                        val hasScanned = stats?.lastScanAt != null
-                        if (!hasScanned) {
-                            Text(
-                                text = "No scan data found yet. Safai needs to perform a quick scan first to discover exact duplicate files and junk.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            PrimaryButton(
-                                text = "Scan Now",
-                                onClick = {
-                                    viewModel.clearSmartPlan()
-                                    triggerScan()
-                                },
-                                icon = Icons.Rounded.Radar,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            Text(
-                                text = "Everything is already clean! No exact duplicate copies or temporary junk files were found.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            OutlinedButton(
-                                onClick = { viewModel.clearSmartPlan() },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(52.dp)
-                            ) {
-                                Text("Close")
-                            }
-                        }
-                    }
-                }
-            }
+            )
         }
+    }
+
+    simulationReport?.let { report ->
+        SmartSimulationSheet(
+            report = report,
+            onConfirmExecute = {
+                viewModel.dismissSimulation()
+                runSmartCleanWithSnackbar(pendingSimulationPaths)
+            },
+            onDismiss = { viewModel.dismissSimulation() }
+        )
     }
 
     if (showFolderDialog) {
@@ -1882,9 +1868,21 @@ fun HomeScreen(
 
     previewingFile?.let { file ->
         val matchedEntity = searchResults.firstOrNull { it.path == file.path }
+        val matchedOcr = ocrSearchMatches.firstOrNull { it.path == file.path }
+            ?: previewOcrEntry?.takeIf { it.path == file.path }
+        val ocrTags = matchedOcr?.detectedTagsCsv
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
         FilePreviewSheet(
             file = file,
-            onDismiss = { previewingFile = null },
+            onDismiss = {
+                previewingFile = null
+                viewModel.loadPreviewOcr(null)
+            },
+            ocrTextSnippet = matchedOcr?.extractedText,
+            ocrTags = ocrTags,
             onOpen = {
                 val outcome = SafeFileActions.openFile(
                     context = context,
@@ -1981,6 +1979,20 @@ fun HomeScreen(
                     onShowSnackbar(outcome.message)
                 }
             }
+        )
+    }
+
+    if (showToolCustomizerSheet) {
+        HomeToolCustomizerSheet(
+            order = settings.homeToolOrder,
+            hiddenTools = settings.hiddenHomeTools,
+            onUpdateTools = { nextOrder, nextHidden ->
+                viewModel.updateHomeTools(nextOrder, nextHidden)
+            },
+            onResetDefaults = {
+                viewModel.resetHomeTools()
+            },
+            onDismiss = { showToolCustomizerSheet = false }
         )
     }
 }

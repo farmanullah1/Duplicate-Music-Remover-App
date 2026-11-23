@@ -36,8 +36,10 @@ fun SafaiTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onNavigateBack: (() -> Unit)? = null,
+    showQuickActionsButton: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
+    val openQuickActions = LocalOpenQuickActions.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.background,
@@ -99,9 +101,24 @@ fun SafaiTopBar(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    content = actions
-                )
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    actions()
+                    if (showQuickActionsButton && openQuickActions != null) {
+                        IconButton(
+                            onClick = openQuickActions,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("top_bar_quick_actions")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GridView,
+                                contentDescription = "Quick Actions Hub",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
             }
             HorizontalDivider(
                 thickness = 1.dp,
@@ -117,6 +134,7 @@ fun SafaiScreenScaffold(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onNavigateBack: (() -> Unit)? = null,
+    showQuickActionsButton: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     error: UiError? = null,
     onRetryError: (() -> Unit)? = null,
@@ -138,6 +156,7 @@ fun SafaiScreenScaffold(
                 title = title,
                 subtitle = subtitle,
                 onNavigateBack = onNavigateBack,
+                showQuickActionsButton = showQuickActionsButton,
                 actions = actions
             )
 

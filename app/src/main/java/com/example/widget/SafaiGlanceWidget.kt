@@ -71,7 +71,10 @@ data class WidgetPaletteColors(
     val onSurface: ColorProvider,
     val onSurfaceVariant: ColorProvider,
     val highlight: ColorProvider,
-    val track: ColorProvider
+    val track: ColorProvider,
+    val goalPercent: Int,
+    val goalProgressLabel: String,
+    val streakWeeks: Int
 )
 
 suspend fun resolveWidgetColors(context: Context): WidgetPaletteColors {
@@ -105,6 +108,10 @@ suspend fun resolveWidgetColors(context: Context): WidgetPaletteColors {
         else -> Color.White
     }
 
+    val goalTarget = settings.storageSavingsGoalBytes.coerceAtLeast(1L)
+    val goalPct = ((settings.weeklyGoalProgressBytes * 100L) / goalTarget).coerceIn(0L, 100L).toInt()
+    val goalLabel = "${Formatters.formatBytes(settings.weeklyGoalProgressBytes)} / ${Formatters.formatBytes(goalTarget)}"
+
     return if (dark) {
         val bg = if (settings.amoledBlack) DarkBg else DarkCanvas
         val chipBg = if (settings.amoledBlack) Color(0xFF141D29) else DarkSurface2
@@ -119,7 +126,10 @@ suspend fun resolveWidgetColors(context: Context): WidgetPaletteColors {
             onSurface = ColorProvider(DarkText),
             onSurfaceVariant = ColorProvider(DarkTextDim),
             highlight = ColorProvider(Gold400),
-            track = ColorProvider(Color(0xFF263241))
+            track = ColorProvider(Color(0xFF263241)),
+            goalPercent = goalPct,
+            goalProgressLabel = goalLabel,
+            streakWeeks = settings.cleanupStreakWeeks
         )
     } else {
         val warm = settings.lightSurfaceStyle == LightSurfaceStyle.WARM_PAPER
@@ -138,7 +148,10 @@ suspend fun resolveWidgetColors(context: Context): WidgetPaletteColors {
             onSurface = ColorProvider(text),
             onSurfaceVariant = ColorProvider(textDim),
             highlight = ColorProvider(Gold700),
-            track = ColorProvider(surf2)
+            track = ColorProvider(surf2),
+            goalPercent = goalPct,
+            goalProgressLabel = goalLabel,
+            streakWeeks = settings.cleanupStreakWeeks
         )
     }
 }
@@ -201,13 +214,13 @@ class SafaiGlanceWidget : GlanceAppWidget() {
                         )
                     }
 
-                    Spacer(modifier = GlanceModifier.height(8.dp))
+                    Spacer(modifier = GlanceModifier.height(6.dp))
 
                     Row(
                         modifier = GlanceModifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Vertical.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = GlanceModifier.defaultWeight()) {
                             Text(
                                 text = Formatters.formatBytes(freeBytes) + " Free",
                                 style = TextStyle(
@@ -217,11 +230,14 @@ class SafaiGlanceWidget : GlanceAppWidget() {
                                 )
                             )
                             Text(
-                                text = "Total: " + Formatters.formatBytes(totalBytes),
+                                text = "Goal ${theme.goalPercent}% · ${theme.goalProgressLabel}" +
+                                    if (theme.streakWeeks > 0) " · ${theme.streakWeeks}w" else "",
                                 style = TextStyle(
-                                    color = theme.onSurfaceVariant,
-                                    fontSize = 11.sp
-                                )
+                                    color = theme.highlight,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 1
                             )
                         }
                     }

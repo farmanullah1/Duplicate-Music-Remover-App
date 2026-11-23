@@ -35,5 +35,6 @@ data class ScanSummary(
     val filesScanned: Int,
     val groupsFound: Int,
     val reclaimableBytes: Long,
-    val unreadableFiles: Int
+    val unreadableFiles: Int,
+    val corruptFilesCount: Int = 0
 )

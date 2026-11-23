@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -40,6 +41,7 @@ import com.example.core.Formatters
 import com.example.core.HealthGuardLevel
 import com.example.core.HealthGuardReport
 import com.example.core.PermissionHealthGuard
+import androidx.compose.foundation.clickable
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
 import com.example.di.LocalAppContainer
@@ -56,6 +58,7 @@ fun PhotoAuditScreen(
     onNavigateToScan: () -> Unit,
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit = { msg, _, _ -> onShowSnackbar(msg) },
     onOpenDiagnostics: () -> Unit = {},
     viewModel: PhotoAuditViewModel = run {
         val c = LocalAppContainer.current
@@ -67,7 +70,11 @@ fun PhotoAuditScreen(
                 trashUseCase = c.trashUseCase,
                 vaultRepository = c.vaultRepository,
                 statsRepository = c.statsRepository,
-                diagnostics = c.diagnosticsLogger
+                diagnostics = c.diagnosticsLogger,
+                exifPrivacyStripper = c.exifPrivacyStripper,
+                screenshotOcrIndexer = c.screenshotOcrIndexer,
+                screenshotOcrDao = c.database.screenshotOcrDao(),
+                cleanupHistoryRepository = c.cleanupHistoryRepository
             )
         })
     }
@@ -80,6 +87,11 @@ fun PhotoAuditScreen(
     val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val finishSummary by viewModel.finishSummary.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
+    val exifAuditResults by viewModel.exifAuditResults.collectAsStateWithLifecycle()
+    val isExifBusy by viewModel.isExifBusy.collectAsStateWithLifecycle()
+    val ocrSearchQuery by viewModel.ocrSearchQuery.collectAsStateWithLifecycle()
+    val ocrProgress by viewModel.ocrProgress.collectAsStateWithLifecycle()
+    val indexedOcrCount by viewModel.indexedOcrCount.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val appContainer = LocalAppContainer.current
@@ -87,6 +99,10 @@ fun PhotoAuditScreen(
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()
     var guardReport by remember { mutableStateOf<HealthGuardReport?>(null) }
+    var showCompareSheet by remember { mutableStateOf(false) }
+    var showOcrSearch by remember { mutableStateOf(false) }
+    var previewCandidate by remember { mutableStateOf<AuditCandidate?>(null) }
+    val isWide = rememberIsWideLayout()
 
     fun requestReload() {
         val report = PermissionHealthGuard.inspect(context)
@@ -97,6 +113,24 @@ fun PhotoAuditScreen(
         }
     }
 
+    val commitWithUndo: () -> Unit = {
+        viewModel.commitStagedTrash(
+            onError = { onShowSnackbar(it) },
+            onTrashed = { count, freed, ids ->
+                if (ids.isNotEmpty()) {
+                    onShowSnackbarWithAction(
+                        "Moved $count photo(s) (${Formatters.formatBytes(freed)}) to Recycle Bin",
+                        "Undo"
+                    ) {
+                        viewModel.undoCommittedTrash(ids) { restoredMsg ->
+                            onShowSnackbar(restoredMsg)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
     BackHandler { onNavigateBack() }
 
     SafaiScreenScaffold(
@@ -104,6 +138,59 @@ fun PhotoAuditScreen(
         subtitle = "${deck.size} left · $keptCount kept",
         onNavigateBack = onNavigateBack,
         actions = {
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    showOcrSearch = !showOcrSearch
+                },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("audit_ocr_search_toggle")
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search OCR text")
+            }
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    viewModel.runOfflineOcrIndex { indexed ->
+                        onShowSnackbar(
+                            if (indexed > 0) "Indexed offline text from $indexed screenshot(s)"
+                            else "All screenshots in queue are already OCR-indexed"
+                        )
+                    }
+                },
+                enabled = !isLoading && ocrProgress == null,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("audit_ocr_index_btn")
+            ) {
+                Icon(Icons.Rounded.DocumentScanner, contentDescription = "Index screenshot & receipt text offline")
+            }
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    viewModel.inspectExifForDeck()
+                },
+                enabled = !isLoading && !isExifBusy,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("audit_exif_privacy_btn")
+            ) {
+                Icon(Icons.Rounded.PrivacyTip, contentDescription = "Inspect & strip EXIF/GPS")
+            }
+            if (deck.size >= 2 && !isWide) {
+                IconButton(
+                    onClick = {
+                        haptics.tap()
+                        showCompareSheet = true
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("audit_compare_btn")
+                ) {
+                    Icon(Icons.Rounded.Compare, contentDescription = "Compare current & next photo")
+                }
+            }
             if (canUndo) {
                 IconButton(
                     onClick = {
@@ -127,17 +214,137 @@ fun PhotoAuditScreen(
         onOpenDiagnostics = onOpenDiagnostics,
         modifier = modifier
     ) { contentModifier ->
-        Column(
-            modifier = contentModifier.padding(horizontal = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
+        val top = deck.firstOrNull()
+        val next = deck.getOrNull(1)
+        TwoPaneSplitLayout(
+            modifier = contentModifier,
+            primaryWeight = 0.54f,
+            secondaryWeight = 0.46f,
+            primaryPane = {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Spacer(Modifier.height(Spacing.xxs))
+                    PhotoAuditFilterAndStageBar(
+                        filter = filter,
+                        deckCount = deck.size,
+                        indexedOcrCount = indexedOcrCount,
+                        ocrProgress = ocrProgress,
+                        showOcrSearch = showOcrSearch || ocrSearchQuery.isNotBlank(),
+                        ocrSearchQuery = ocrSearchQuery,
+                        onOcrSearchChange = { viewModel.setOcrSearchQuery(it) },
+                        onSelectFilter = { viewModel.setFilter(it) },
+                        onResetFilter = { viewModel.resetFilter() },
+                        onStageAllFlagged = {
+                            haptics.snap()
+                            viewModel.stageAllFlagged { count ->
+                                onShowSnackbar(
+                                    if (count > 0) "Staged $count flagged shot(s) for Recycle Bin"
+                                    else "No blurry, dark, or receipt shots left in view"
+                                )
+                            }
+                        }
+                    )
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        } else if (top != null) {
+                            AuditCardView(
+                                candidate = top,
+                                modifier = Modifier
+                                    .fillMaxSize(0.94f)
+                                    .clickable { previewCandidate = top }
+                            )
+                        } else {
+                            EmptyState(
+                                icon = Icons.Rounded.AutoAwesome,
+                                title = "Deck Complete",
+                                message = "Review your staged items on the right pane.",
+                                illustrationRes = R.drawable.img_photo_audit
+                            )
+                        }
+                    }
+                    if (top != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.md),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            OutlinedButton(onClick = { viewModel.swipeTop(SwipeDecision.TRASH) { onShowSnackbar(it) } }) {
+                                Text("Trash")
+                            }
+                            FilledTonalButton(onClick = { viewModel.swipeTop(SwipeDecision.VAULT) { onShowSnackbar(it) } }) {
+                                Text("Vault")
+                            }
+                            Button(onClick = { viewModel.swipeTop(SwipeDecision.KEEP) { onShowSnackbar(it) } }) {
+                                Text("Keep")
+                            }
+                        }
+                    }
+                }
+            },
+            secondaryPane = {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                ) {
+                    if (top != null && next != null) {
+                        ImageCurtainComparison(
+                            fileA = top.file,
+                            fileB = next.file,
+                            onOpenFile = { f ->
+                                val res = SafeFileActions.openFile(context, java.io.File(f.path), f.mime, appContainer.diagnosticsLogger)
+                                if (!res.success && res.message != null) onShowSnackbar(res.message)
+                            }
+                        )
+                    }
+                    SafaiCard(tonal = true) {
+                        Text("Audit Queue Summary", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            text = "${stagedTrash.size} staged (${Formatters.formatBytes(stagedTrash.sumOf { it.file.sizeBytes })}) · $keptCount kept",
+                            style = MonoMetricStyle.copy(fontSize = 12.sp),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (stagedTrash.isNotEmpty()) {
+                            Spacer(Modifier.height(Spacing.sm))
+                            PrimaryButton(
+                                text = "Move ${stagedTrash.size} to Recycle Bin",
+                                onClick = commitWithUndo,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            },
+            compactContent = {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
             Spacer(Modifier.height(Spacing.xxs))
-            UnifiedFilterBar(
-                options = AuditFilter.entries.map { QuickFilterOption(it, it.label) },
-                selectedId = filter,
-                onSelect = { viewModel.setFilter(it) },
-                showReset = filter != AuditFilter.FLAGGED,
-                onReset = { viewModel.resetFilter() }
+            PhotoAuditFilterAndStageBar(
+                filter = filter,
+                deckCount = deck.size,
+                indexedOcrCount = indexedOcrCount,
+                ocrProgress = ocrProgress,
+                showOcrSearch = showOcrSearch || ocrSearchQuery.isNotBlank(),
+                ocrSearchQuery = ocrSearchQuery,
+                onOcrSearchChange = { viewModel.setOcrSearchQuery(it) },
+                onSelectFilter = { viewModel.setFilter(it) },
+                onResetFilter = { viewModel.resetFilter() },
+                onStageAllFlagged = {
+                    haptics.snap()
+                    viewModel.stageAllFlagged { count ->
+                        onShowSnackbar(
+                            if (count > 0) "Staged $count flagged shot(s) for Recycle Bin"
+                            else "No blurry, dark, or receipt shots left in view"
+                        )
+                    }
+                }
             )
 
             Box(
@@ -172,7 +379,7 @@ fun PhotoAuditScreen(
                             actionLabel = if (stagedTrash.isNotEmpty()) "Move ${stagedTrash.size} to Trash" else "Scan Storage",
                             onAction = {
                                 if (stagedTrash.isNotEmpty()) {
-                                    viewModel.commitStagedTrash { onShowSnackbar(it) }
+                                    commitWithUndo()
                                 } else {
                                     onNavigateToScan()
                                 }
@@ -274,6 +481,7 @@ fun PhotoAuditScreen(
                                             }
                                         )
                                     }
+                                    .clickable { previewCandidate = top }
                                     .testTag("photo_audit_active_card")
                             ) {
                                 AuditCardView(
@@ -403,7 +611,7 @@ fun PhotoAuditScreen(
                             )
                         }
                         Button(
-                            onClick = { viewModel.commitStagedTrash { onShowSnackbar(it) } },
+                            onClick = commitWithUndo,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -417,6 +625,29 @@ fun PhotoAuditScreen(
                 Spacer(Modifier.height(Spacing.sm))
             }
         }
+            }
+        )
+    }
+
+    if (showCompareSheet && deck.size >= 2) {
+        AlertDialog(
+            onDismissRequest = { showCompareSheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Before / After Shot Compare", fontWeight = FontWeight.Bold) },
+            text = {
+                ImageCurtainComparison(
+                    fileA = deck[0].file,
+                    fileB = deck[1].file,
+                    onOpenFile = { f ->
+                        val res = SafeFileActions.openFile(context, java.io.File(f.path), f.mime, appContainer.diagnosticsLogger)
+                        if (!res.success && res.message != null) onShowSnackbar(res.message)
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showCompareSheet = false }) { Text("Done") }
+            }
+        )
     }
 
     guardReport?.let { report ->
@@ -452,6 +683,98 @@ fun PhotoAuditScreen(
             onDismiss = { viewModel.dismissFinishSummary() }
         )
     }
+
+    exifAuditResults?.let { infos ->
+        val gpsCount = infos.count { it.hasGps }
+        val cameraCount = infos.count { it.hasCameraInfo }
+        AlertDialog(
+            onDismissRequest = { viewModel.clearExifInspection() },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            icon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Photo EXIF & GPS Privacy", fontWeight = FontWeight.Bold) },
+            text = {
+                if (infos.isEmpty()) {
+                    Text(
+                        "No GPS location or sensitive camera EXIF metadata found in your current photo queue.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(
+                            "${infos.size} photo(s) contain embedded metadata ($gpsCount with GPS coordinates, $cameraCount with camera/device tags).",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Stripping removes GPS, timestamps & camera serial numbers while keeping pixel quality & orientation intact. Originals are backed up to Recycle Bin.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (infos.isNotEmpty()) {
+                    Button(
+                        onClick = {
+                            val targetPaths = infos.map { it.path }
+                            viewModel.stripExifBatch(targetPaths) { res ->
+                                if (res.processedCount > 0 && res.backupTrashIds.isNotEmpty()) {
+                                    onShowSnackbarWithAction(
+                                        "Stripped ${res.strippedTagsCount} EXIF tags from ${res.processedCount} photo(s)",
+                                        "Restore Originals"
+                                    ) {
+                                        viewModel.undoExifBackupRestore(res.backupTrashIds) { onShowSnackbar(it) }
+                                    }
+                                } else {
+                                    onShowSnackbar("Stripped ${res.strippedTagsCount} EXIF tags from ${res.processedCount} photo(s)")
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Strip Metadata (${infos.size})")
+                    }
+                } else {
+                    TextButton(onClick = { viewModel.clearExifInspection() }) {
+                        Text("OK")
+                    }
+                }
+            },
+            dismissButton = {
+                if (infos.isNotEmpty()) {
+                    TextButton(onClick = { viewModel.clearExifInspection() }) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        )
+    }
+    previewCandidate?.let { cand ->
+        FilePreviewSheet(
+            file = cand.file,
+            ocrTextSnippet = cand.ocrText,
+            ocrTags = cand.ocrTags,
+            corruptReason = cand.corruptReason?.label,
+            onDismiss = { previewCandidate = null },
+            onOpen = {
+                val res = SafeFileActions.openFile(context, java.io.File(cand.file.path), cand.file.mime, appContainer.diagnosticsLogger)
+                if (!res.success && res.message != null) onShowSnackbar(res.message)
+            },
+            onShare = {
+                val res = SafeFileActions.shareFiles(context, listOf(java.io.File(cand.file.path)), appContainer.diagnosticsLogger)
+                if (!res.success && res.message != null) onShowSnackbar(res.message)
+            },
+            onLockInVault = {
+                if (deck.firstOrNull()?.file?.path == cand.file.path) {
+                    viewModel.swipeTop(SwipeDecision.VAULT) { onShowSnackbar(it) }
+                }
+            },
+            onMoveToTrash = {
+                if (deck.firstOrNull()?.file?.path == cand.file.path) {
+                    viewModel.swipeTop(SwipeDecision.TRASH) { onShowSnackbar(it) }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -480,18 +803,52 @@ private fun AuditCardView(
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f))
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))
                         )
                     )
                     .padding(Spacing.md)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val isRisk = candidate.quality?.isBlurry == true || candidate.quality?.isDark == true || candidate.isOldScreenshot
-                    SafetyBadgeChip(
-                        text = candidate.issueTag,
-                        icon = if (isRisk) Icons.Rounded.AutoFixHigh else Icons.Rounded.Verified,
-                        tint = if (isRisk) Warning else Success
-                    )
+                    val isCorrupt = candidate.corruptReason != null
+                    val isRisk = isCorrupt || candidate.isReceiptOrDoc ||
+                        candidate.quality?.isBlurry == true ||
+                        candidate.quality?.isDark == true ||
+                        candidate.isOldScreenshot
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SafetyBadgeChip(
+                            text = candidate.issueTag,
+                            icon = when {
+                                isCorrupt -> Icons.Rounded.BrokenImage
+                                candidate.isReceiptOrDoc -> Icons.AutoMirrored.Rounded.ReceiptLong
+                                isRisk -> Icons.Rounded.AutoFixHigh
+                                else -> Icons.Rounded.Verified
+                            },
+                            tint = when {
+                                isCorrupt -> Danger
+                                isRisk -> Warning
+                                else -> Success
+                            }
+                        )
+                        if (candidate.ocrTags.isNotEmpty()) {
+                            SafetyBadgeChip(
+                                text = "OCR · ${candidate.ocrTags.first()}",
+                                icon = Icons.Rounded.DocumentScanner,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    if (!candidate.ocrText.isNullOrBlank()) {
+                        Text(
+                            text = candidate.ocrText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
                         text = candidate.file.name,
                         style = MaterialTheme.typography.titleMedium,
@@ -510,7 +867,7 @@ private fun AuditCardView(
                             color = Color.White
                         )
                         Text(
-                            text = "${candidate.ageDays} days old · Sharpness ${candidate.quality?.sharpnessScore ?: 0}%",
+                            text = "${candidate.ageDays}d old · Sharpness ${candidate.quality?.sharpnessScore ?: 0}%",
                             style = MonoMetricStyle.copy(fontSize = 12.sp),
                             color = Color.White.copy(alpha = 0.82f)
                         )
@@ -540,5 +897,83 @@ private fun SwipeStampBadge(
             color = color,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
         )
+    }
+}
+
+@Composable
+internal fun PhotoAuditFilterAndStageBar(
+    filter: AuditFilter,
+    deckCount: Int,
+    indexedOcrCount: Int = 0,
+    ocrProgress: com.example.data.quality.OcrIndexProgress? = null,
+    showOcrSearch: Boolean = false,
+    ocrSearchQuery: String = "",
+    onOcrSearchChange: (String) -> Unit = {},
+    onSelectFilter: (AuditFilter) -> Unit,
+    onResetFilter: () -> Unit,
+    onStageAllFlagged: () -> Unit
+) {
+    UnifiedFilterBar(
+        options = AuditFilter.entries.map { QuickFilterOption(it, it.label) },
+        selectedId = filter,
+        onSelect = onSelectFilter,
+        showReset = filter != AuditFilter.FLAGGED || ocrSearchQuery.isNotBlank(),
+        onReset = onResetFilter
+    )
+    if (ocrProgress != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LinearProgressIndicator(
+                progress = {
+                    if (ocrProgress.totalPending > 0) {
+                        ocrProgress.indexedNow.toFloat() / ocrProgress.totalPending.toFloat()
+                    } else 0f
+                },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+            )
+            Text(
+                text = "Indexing offline OCR text (${ocrProgress.indexedNow}/${ocrProgress.totalPending})…",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+    if (showOcrSearch) {
+        OutlinedTextField(
+            value = ocrSearchQuery,
+            onValueChange = onOcrSearchChange,
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+                if (ocrSearchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onOcrSearchChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            placeholder = { Text("Search receipts, OTPs, or screenshot text ($indexedOcrCount indexed)") },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("audit_ocr_search_input")
+        )
+    }
+    if (deckCount > 0) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "$deckCount in ${filter.label}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(
+                onClick = onStageAllFlagged,
+                modifier = Modifier.testTag("audit_stage_flagged_btn")
+            ) {
+                Text("Stage All Flagged")
+            }
+        }
     }
 }

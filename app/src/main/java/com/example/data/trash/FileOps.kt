@@ -40,6 +40,7 @@ class FileOps(private val ctx: Context) {
             try {
                 MediaScannerConnection.scanFile(ctx, validPaths.toTypedArray(), null, null)
             } catch (e: Exception) {
+                android.util.Log.w("FileOps", "MediaScannerConnection.scanFile failed", e)
             }
         }
     }

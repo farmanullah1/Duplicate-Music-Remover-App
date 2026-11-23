@@ -29,4 +29,10 @@ class OnboardingViewModel(
             settingsRepository.update { it.copy(cleanupReminder = enabled) }
         }
     }
+
+    fun setWeeklyDigestEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(weeklyDigestEnabled = enabled) }
+        }
+    }
 }

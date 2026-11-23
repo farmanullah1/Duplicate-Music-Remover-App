@@ -7,10 +7,19 @@ import com.example.core.DiagnosticsSubsystem
 import com.example.core.UiError
 import com.example.data.db.ImageQualityDao
 import com.example.data.db.ImageQualityEntity
-import com.example.data.db.ScanSessionDao
 import com.example.data.db.ScannedFileDao
+import com.example.data.db.ScreenshotOcrDao
+import com.example.data.privacy.ExifAuditInfo
+import com.example.data.privacy.ExifPrivacyStripper
+import com.example.data.privacy.ExifStripSummary
+import com.example.data.quality.CorruptMediaDetector
+import com.example.data.quality.CorruptReason
+import com.example.data.quality.OcrIndexProgress
 import com.example.data.quality.PhotoQualityAnalyzer
 import com.example.data.quality.PhotoQualityScore
+import com.example.data.quality.ReceiptAndBlurDetector
+import com.example.data.quality.ScreenshotOcrIndexer
+import com.example.data.repository.CleanupHistoryRepository
 import com.example.data.repository.StatsRepository
 import com.example.data.repository.toMediaFile
 import com.example.data.settings.AppSettings
@@ -37,7 +46,10 @@ import java.util.concurrent.TimeUnit
 
 enum class AuditFilter(val label: String) {
     FLAGGED("Flagged"),
+    RECEIPTS_AND_DOCS("Receipts & Docs"),
+    BLURRY_AND_DARK("Blurry & Dark"),
     OLD_SCREENSHOTS("Old Screenshots"),
+    CORRUPT_MEDIA("Corrupt / 0-Byte"),
     ALL_PHOTOS("All Photos")
 }
 
@@ -47,8 +59,12 @@ data class AuditCandidate(
     val file: MediaFile,
     val quality: PhotoQualityScore?,
     val isOldScreenshot: Boolean,
+    val isReceiptOrDoc: Boolean = false,
     val ageDays: Int,
-    val issueTag: String
+    val issueTag: String,
+    val corruptReason: CorruptReason? = null,
+    val ocrText: String? = null,
+    val ocrTags: List<String> = emptyList()
 )
 
 data class AuditHistoryStep(
@@ -70,7 +86,11 @@ class PhotoAuditViewModel(
     private val trashUseCase: TrashUseCase,
     private val vaultRepository: VaultRepository,
     private val statsRepository: StatsRepository,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val exifPrivacyStripper: ExifPrivacyStripper? = null,
+    private val screenshotOcrIndexer: ScreenshotOcrIndexer? = null,
+    private val screenshotOcrDao: ScreenshotOcrDao? = null,
+    private val cleanupHistoryRepository: CleanupHistoryRepository? = null
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -78,6 +98,15 @@ class PhotoAuditViewModel(
 
     private val _filter = MutableStateFlow(AuditFilter.FLAGGED)
     val filter: StateFlow<AuditFilter> = _filter.asStateFlow()
+
+    private val _ocrSearchQuery = MutableStateFlow("")
+    val ocrSearchQuery: StateFlow<String> = _ocrSearchQuery.asStateFlow()
+
+    private val _ocrProgress = MutableStateFlow<OcrIndexProgress?>(null)
+    val ocrProgress: StateFlow<OcrIndexProgress?> = _ocrProgress.asStateFlow()
+
+    val indexedOcrCount: StateFlow<Int> = (screenshotOcrDao?.countFlow() ?: MutableStateFlow(0))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     private var allCandidates: List<AuditCandidate> = emptyList()
 
@@ -107,8 +136,71 @@ class PhotoAuditViewModel(
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
+    private val _exifAuditResults = MutableStateFlow<List<ExifAuditInfo>?>(null)
+    val exifAuditResults: StateFlow<List<ExifAuditInfo>?> = _exifAuditResults.asStateFlow()
+
+    private val _isExifBusy = MutableStateFlow(false)
+    val isExifBusy: StateFlow<Boolean> = _isExifBusy.asStateFlow()
+
     fun clearError() {
         _errorState.value = null
+    }
+
+    fun clearExifInspection() {
+        _exifAuditResults.value = null
+    }
+
+    fun inspectExifForDeck() {
+        val stripper = exifPrivacyStripper ?: return
+        val targets = (_deck.value.ifEmpty { allCandidates }).take(60).map { it.file.path }
+        if (targets.isEmpty()) {
+            _exifAuditResults.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            _isExifBusy.value = true
+            try {
+                val results = stripper.inspect(targets)
+                _exifAuditResults.value = results.filter { it.sensitiveTagCount > 0 }
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "EXIF inspect failed", e)
+            } finally {
+                _isExifBusy.value = false
+            }
+        }
+    }
+
+    fun stripExifBatch(paths: List<String>, onDone: (ExifStripSummary) -> Unit) {
+        val stripper = exifPrivacyStripper ?: return
+        if (paths.isEmpty()) return
+        viewModelScope.launch {
+            _isExifBusy.value = true
+            try {
+                val summary = stripper.stripBatch(paths, keepBackupInRecycleBin = true)
+                _exifAuditResults.value = null
+                statsRepository.refresh()
+                onDone(summary)
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "EXIF strip failed", e)
+                onDone(ExifStripSummary(0, 0, paths.size, emptyList(), listOf(e.localizedMessage ?: "Failed")))
+            } finally {
+                _isExifBusy.value = false
+            }
+        }
+    }
+
+    fun undoExifBackupRestore(backupIds: List<Long>, onRestored: (String) -> Unit) {
+        if (backupIds.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { trashUseCase.restore(backupIds) }
+                .onSuccess { res ->
+                    statsRepository.refresh()
+                    onRestored("Restored ${res.restored} original photo(s) from Recycle Bin")
+                }
+                .onFailure { t ->
+                    onRestored("Restore failed: ${t.localizedMessage ?: "Error"}")
+                }
+        }
     }
 
     init {
@@ -140,6 +232,9 @@ class PhotoAuditViewModel(
         if (entities.isEmpty()) return emptyList()
 
         val cached = imageQualityDao.all().associateBy { it.path }
+        val existingOcrMap = runCatching {
+            screenshotOcrDao?.searchFlow("")?.first()?.associateBy { it.path }.orEmpty()
+        }.getOrDefault(emptyMap())
         val toUpsert = mutableListOf<ImageQualityEntity>()
         val now = System.currentTimeMillis()
         val screenshotCutoffDays = settings.screenshotsDays.coerceAtLeast(1)
@@ -150,7 +245,9 @@ class PhotoAuditViewModel(
             val file = File(entity.path)
             if (!file.exists()) continue
 
-            val quality = PhotoQualityAnalyzer.analyzePath(entity.path)
+            val mediaFile = entity.toMediaFile()
+            val corruptFinding = CorruptMediaDetector.inspectFile(mediaFile)
+            val quality = if (corruptFinding == null) PhotoQualityAnalyzer.analyzePath(entity.path) else null
             if (quality != null && cached[entity.path] == null) {
                 toUpsert.add(
                     ImageQualityEntity(
@@ -167,12 +264,22 @@ class PhotoAuditViewModel(
             val isScreenshot = entity.path.contains("Screenshot", ignoreCase = true) ||
                 entity.name.startsWith("Screenshot", ignoreCase = true)
             val isOldScreenshot = isScreenshot && ageDays >= screenshotCutoffDays
+            val receiptResult = if (!isScreenshot && corruptFinding == null) ReceiptAndBlurDetector.analyzePath(entity.path) else null
+            val ocrEntry = existingOcrMap[entity.path]
+            val ocrTags = ocrEntry?.detectedTagsCsv
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+            val isReceipt = receiptResult?.isReceiptOrDoc == true || "Receipt" in ocrTags || "Ticket" in ocrTags
 
             val isLowBlur = quality != null && (quality.isBlurry || quality.sharpnessScore < settings.blurThreshold / 2)
             val isTooDark = quality != null && (quality.isDark || quality.brightnessPercent < settings.darkBrightnessThreshold)
             val isBlown = quality != null && quality.isOverexposed
 
             val issueTag = when {
+                corruptFinding != null -> corruptFinding.reason.label
+                isReceipt -> receiptResult?.reason ?: "Receipt / Ticket (OCR)"
                 isTooDark -> "Too Dark · ${quality?.brightnessPercent ?: 0}% light"
                 isLowBlur -> "Soft / Blurry · ${quality?.sharpnessScore ?: 0}/100"
                 isBlown -> "Overexposed Highlights"
@@ -182,11 +289,15 @@ class PhotoAuditViewModel(
 
             list.add(
                 AuditCandidate(
-                    file = entity.toMediaFile(),
+                    file = mediaFile,
                     quality = quality,
                     isOldScreenshot = isOldScreenshot,
+                    isReceiptOrDoc = isReceipt,
                     ageDays = ageDays,
-                    issueTag = issueTag
+                    issueTag = issueTag,
+                    corruptReason = corruptFinding?.reason,
+                    ocrText = ocrEntry?.extractedText,
+                    ocrTags = ocrTags
                 )
             )
         }
@@ -195,7 +306,9 @@ class PhotoAuditViewModel(
             runCatching { imageQualityDao.upsertAll(toUpsert) }
         }
 
-        return list.sortedBy { it.quality?.score ?: 50 }
+        return list.sortedBy { candidate ->
+            if (candidate.corruptReason != null) -1 else candidate.quality?.score ?: 50
+        }
     }
 
     fun setFilter(newFilter: AuditFilter) {
@@ -204,25 +317,111 @@ class PhotoAuditViewModel(
     }
 
     fun resetFilter() {
+        _ocrSearchQuery.value = ""
         setFilter(AuditFilter.FLAGGED)
+    }
+
+    fun setOcrSearchQuery(query: String) {
+        _ocrSearchQuery.value = query
+        applyFilter(_filter.value)
+    }
+
+    fun runOfflineOcrIndex(onComplete: (Int) -> Unit) {
+        val indexer = screenshotOcrIndexer ?: return
+        if (_ocrProgress.value != null) return
+        viewModelScope.launch {
+            try {
+                val screenshotOrReceipt = allCandidates
+                    .filter {
+                        it.corruptReason == null && (
+                            it.isOldScreenshot ||
+                                it.isReceiptOrDoc ||
+                                it.file.name.contains("Screenshot", ignoreCase = true) ||
+                                it.file.path.contains("Screenshot", ignoreCase = true) ||
+                                it.file.path.contains("Download", ignoreCase = true)
+                            )
+                    }
+                    .ifEmpty { allCandidates.filter { it.corruptReason == null } }
+                    .map { it.file.path to it.file.modifiedMs }
+
+                val indexed = indexer.indexCandidates(screenshotOrReceipt, maxPerBatch = 60) { prog ->
+                    _ocrProgress.value = prog
+                }
+                loadCandidates()
+                onComplete(indexed)
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Offline OCR indexing failed", e)
+                onComplete(0)
+            } finally {
+                _ocrProgress.value = null
+            }
+        }
     }
 
     private fun applyFilter(f: AuditFilter) {
         val processedPaths = _history.value.map { it.candidate.file.path }.toSet()
         val base = allCandidates.filter { it.file.path !in processedPaths }
-        _deck.value = when (f) {
+        val filtered = when (f) {
             AuditFilter.FLAGGED -> base.filter {
-                it.isOldScreenshot ||
+                it.corruptReason != null ||
+                    it.isOldScreenshot ||
+                    it.isReceiptOrDoc ||
                     it.quality?.isBlurry == true ||
                     it.quality?.isDark == true ||
                     it.quality?.isOverexposed == true ||
                     (it.quality?.score ?: 100) < 48
             }.ifEmpty { base.take(25) }
+            AuditFilter.RECEIPTS_AND_DOCS -> base.filter { it.isReceiptOrDoc }
+            AuditFilter.BLURRY_AND_DARK -> base.filter {
+                it.quality?.isBlurry == true ||
+                    it.quality?.isDark == true ||
+                    it.quality?.isOverexposed == true
+            }
             AuditFilter.OLD_SCREENSHOTS -> base.filter {
                 it.isOldScreenshot || it.file.path.contains("Screenshot", ignoreCase = true)
             }
+            AuditFilter.CORRUPT_MEDIA -> base.filter { it.corruptReason != null }
             AuditFilter.ALL_PHOTOS -> base
         }
+        val query = _ocrSearchQuery.value.trim()
+        _deck.value = if (query.isBlank()) {
+            filtered
+        } else {
+            filtered.filter { cand ->
+                cand.file.name.contains(query, ignoreCase = true) ||
+                    cand.issueTag.contains(query, ignoreCase = true) ||
+                    cand.ocrText?.contains(query, ignoreCase = true) == true ||
+                    cand.ocrTags.any { it.contains(query, ignoreCase = true) }
+            }
+        }
+    }
+
+    fun stageAllFlagged(onStaged: (Int) -> Unit) {
+        val currentDeck = _deck.value
+        val toStage = when (_filter.value) {
+            AuditFilter.RECEIPTS_AND_DOCS,
+            AuditFilter.BLURRY_AND_DARK,
+            AuditFilter.OLD_SCREENSHOTS,
+            AuditFilter.CORRUPT_MEDIA -> currentDeck
+            else -> currentDeck.filter {
+                it.corruptReason != null ||
+                    it.isOldScreenshot ||
+                    it.isReceiptOrDoc ||
+                    it.quality?.isBlurry == true ||
+                    it.quality?.isDark == true ||
+                    it.quality?.isOverexposed == true
+            }
+        }
+        if (toStage.isEmpty()) {
+            onStaged(0)
+            return
+        }
+        val stagePaths = toStage.map { it.file.path }.toSet()
+        _deck.value = currentDeck.filterNot { it.file.path in stagePaths }
+        _stagedTrash.value = _stagedTrash.value + toStage
+        _history.value = _history.value + toStage.map { AuditHistoryStep(it, SwipeDecision.TRASH) }
+        _hasAnyHistory.value = true
+        onStaged(toStage.size)
     }
 
     fun swipeTop(decision: SwipeDecision, onFeedback: (String) -> Unit) {
@@ -281,7 +480,10 @@ class PhotoAuditViewModel(
         _deck.value = listOf(last.candidate) + _deck.value
     }
 
-    fun commitStagedTrash(onError: (String) -> Unit) {
+    fun commitStagedTrash(
+        onError: (String) -> Unit,
+        onTrashed: (trashedCount: Int, freedBytes: Long, trashedIds: List<Long>) -> Unit = { _, _, _ -> }
+    ) {
         val staged = _stagedTrash.value
         if (staged.isEmpty()) return
         viewModelScope.launch {
@@ -292,6 +494,21 @@ class PhotoAuditViewModel(
                     _errorState.value = UiError(DiagnosticsSubsystem.TRASH, "Move Failed", res.failed.first(), canRetry = false)
                     onError(res.failed.first())
                     return@launch
+                }
+                if (res.bytes > 0L) {
+                    settingsRepository.recordFreedTowardGoal(res.bytes)
+                }
+                if (res.succeeded.isNotEmpty()) {
+                    runCatching {
+                        cleanupHistoryRepository?.recordRun(
+                            toolSource = "PHOTO_AUDIT",
+                            summaryTitle = "Photo Audit (${res.succeeded.size} photo${if (res.succeeded.size == 1) "" else "s"})",
+                            itemCount = res.succeeded.size,
+                            bytesFreed = res.bytes,
+                            trashIds = res.succeeded.map { it.id },
+                            sampleNames = res.succeeded.take(4).map { it.name }
+                        )
+                    }
                 }
                 _stagedTrash.value = emptyList()
                 _history.value = _history.value.filterNot { it.decision == SwipeDecision.TRASH }
@@ -312,6 +529,7 @@ class PhotoAuditViewModel(
                     totalFreedBytes = snap.totalFreedBytes,
                     unlockedMilestone = newly.lastOrNull()
                 )
+                onTrashed(res.succeeded.size, res.bytes, res.succeeded.map { it.id })
                 loadCandidates()
             } catch (e: Exception) {
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed moving audited photos", e)
@@ -319,6 +537,24 @@ class PhotoAuditViewModel(
                 _errorState.value = err
                 onError(err.message)
             }
+        }
+    }
+
+    fun undoCommittedTrash(ids: List<Long>, onRestored: (String) -> Unit) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { trashUseCase.restore(ids) }
+                .onSuccess { res ->
+                    statsRepository.refresh()
+                    loadCandidates()
+                    onRestored("Restored ${res.restored} photo(s)")
+                }
+                .onFailure { t ->
+                    val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Restore audited photos failed", t)
+                        ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", t.localizedMessage ?: "Failed")
+                    _errorState.value = err
+                    onRestored(err.message)
+                }
         }
     }
 

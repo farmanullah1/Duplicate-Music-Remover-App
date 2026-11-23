@@ -28,6 +28,7 @@ data class ScannedFileEntity(
     val quickHash: String?,
     val fullHash: String?,
     val pHash: Long?,
+    val docSimHash: Long? = null,
     val uri: String?,
     val lastSeenScanId: Long
 )
@@ -92,7 +93,9 @@ data class ScanSessionEntity(
     val reclaimableBytes: Long,
     val unreadableFiles: Int,
     val junkBytes: Long = 0,
-    val freedBytes: Long = 0
+    val freedBytes: Long = 0,
+    val healthScore: Int? = null,
+    val freeBytesSnapshot: Long? = null
 )
 
 @Entity(tableName = "image_quality")
@@ -114,6 +117,49 @@ data class VaultItemEntity(
     val category: String,
     val mime: String?,
     val addedAt: Long
+)
+
+@Entity(
+    tableName = "scan_folder_snapshots",
+    indices = [Index("scanId"), Index("folderPath")]
+)
+data class ScanFolderSnapshotEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val scanId: Long,
+    val folderPath: String,
+    val category: String,
+    val fileCount: Int,
+    val totalBytes: Long,
+    val capturedAt: Long
+)
+
+@Entity(
+    tableName = "cleanup_history",
+    indices = [Index("timestampMs"), Index("toolSource")]
+)
+data class CleanupHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long,
+    val toolSource: String,
+    val summaryTitle: String,
+    val itemCount: Int,
+    val bytesFreed: Long,
+    val trashIdsCsv: String = "",
+    val sampleNames: String = "",
+    val rolledBack: Boolean = false
+)
+
+@Entity(
+    tableName = "screenshot_ocr_index",
+    indices = [Index("indexedAt")]
+)
+data class ScreenshotOcrEntity(
+    @PrimaryKey val path: String,
+    val fileName: String,
+    val extractedText: String,
+    val detectedTagsCsv: String,
+    val fileModifiedMs: Long,
+    val indexedAt: Long
 )
 
 data class CategoryTotal(val category: String, val count: Int, val bytes: Long)

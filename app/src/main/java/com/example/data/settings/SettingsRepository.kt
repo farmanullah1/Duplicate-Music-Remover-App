@@ -47,6 +47,19 @@ enum class DuplicateRulePreset(val label: String, val summary: String) {
     SPACE_SAVER("Space Saver", "Targets highest reclaimable bloat while preserving oldest original")
 }
 
+val DEFAULT_HOME_TOOL_ORDER: List<String> = listOf(
+    "duplicates",
+    "photo_audit",
+    "junk",
+    "apk_inspector",
+    "social_cleaner",
+    "compressor",
+    "storage",
+    "recycle_bin",
+    "quick_folders",
+    "file_explorer"
+)
+
 fun isNightScheduleActive(hourOfDay: Int, startHour: Int, endHour: Int): Boolean {
     val h = ((hourOfDay % 24) + 24) % 24
     val s = ((startHour % 24) + 24) % 24
@@ -82,8 +95,18 @@ data class AppSettings(
     val autoCleanEmptyItems: Boolean = true,
     val autoCleanOldApks: Boolean = false,
     val weeklyDigestEnabled: Boolean = true,
+    val autoCleanOldApksDays: Int = 30,
+    val autoCleanQuickFoldersDays: Int = 60,
     val lastAutoCleanAtMs: Long = 0L,
     val lastAutoCleanBytes: Long = 0L,
+
+    // Goals & Streaks
+    val storageSavingsGoalBytes: Long = 2_000_000_000L,
+    val weeklyGoalProgressBytes: Long = 0L,
+    val weeklyGoalWeekIndex: Long = 0L,
+    val cleanupStreakWeeks: Int = 0,
+    val bestStreakWeeks: Int = 0,
+    val lastDigestWeekIndex: Long = 0L,
 
     // Cleaning
     val trashRetentionDays: Int = 30,
@@ -100,6 +123,13 @@ data class AppSettings(
     val cleanupReminder: Boolean = false,
     val lastReminderMs: Long = 0L,
 
+    // Vault Disguise Security
+    val vaultDisguiseEnabled: Boolean = false,
+    val vaultPinHash: String? = null,
+    val vaultPinSalt: String? = null,
+    val vaultDecoyPinHash: String? = null,
+    val vaultDecoyPinSalt: String? = null,
+
     // Appearance
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val lightSurfaceStyle: LightSurfaceStyle = LightSurfaceStyle.CRISP_WHITE,
@@ -115,7 +145,9 @@ data class AppSettings(
     val reduceMotion: Boolean = false,
     val onboardingDone: Boolean = false,
     val dismissedTips: Set<String> = emptySet(),
-    val unlockedMilestones: Set<String> = emptySet()
+    val unlockedMilestones: Set<String> = emptySet(),
+    val homeToolOrder: List<String> = DEFAULT_HOME_TOOL_ORDER,
+    val hiddenHomeTools: Set<String> = emptySet()
 )
 
 private val Context.dataStore by preferencesDataStore(name = "safai_settings")
@@ -146,8 +178,17 @@ class SettingsRepository(
         val AUTO_CLEAN_EMPTY_ITEMS = booleanPreferencesKey("auto_clean_empty_items")
         val AUTO_CLEAN_OLD_APKS = booleanPreferencesKey("auto_clean_old_apks")
         val WEEKLY_DIGEST_ENABLED = booleanPreferencesKey("weekly_digest_enabled")
+        val AUTO_CLEAN_OLD_APKS_DAYS = intPreferencesKey("auto_clean_old_apks_days")
+        val AUTO_CLEAN_QUICK_FOLDERS_DAYS = intPreferencesKey("auto_clean_quick_folders_days")
         val LAST_AUTO_CLEAN_AT_MS = longPreferencesKey("last_auto_clean_at_ms")
         val LAST_AUTO_CLEAN_BYTES = longPreferencesKey("last_auto_clean_bytes")
+
+        val STORAGE_SAVINGS_GOAL_BYTES = longPreferencesKey("storage_savings_goal_bytes")
+        val WEEKLY_GOAL_PROGRESS_BYTES = longPreferencesKey("weekly_goal_progress_bytes")
+        val WEEKLY_GOAL_WEEK_INDEX = longPreferencesKey("weekly_goal_week_index")
+        val CLEANUP_STREAK_WEEKS = intPreferencesKey("cleanup_streak_weeks")
+        val BEST_STREAK_WEEKS = intPreferencesKey("best_streak_weeks")
+        val LAST_DIGEST_WEEK_INDEX = longPreferencesKey("last_digest_week_index")
 
         val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
         val CONFIRM_BATCH_DELETES = booleanPreferencesKey("confirm_batch_deletes")
@@ -162,6 +203,12 @@ class SettingsRepository(
         val SCREENSHOTS_DAYS = intPreferencesKey("screenshots_days")
         val CLEANUP_REMINDER = booleanPreferencesKey("cleanup_reminder")
         val LAST_REMINDER_MS = longPreferencesKey("last_reminder_ms")
+
+        val VAULT_DISGUISE_ENABLED = booleanPreferencesKey("vault_disguise_enabled")
+        val VAULT_PIN_HASH = stringPreferencesKey("vault_pin_hash")
+        val VAULT_PIN_SALT = stringPreferencesKey("vault_pin_salt")
+        val VAULT_DECOY_PIN_HASH = stringPreferencesKey("vault_decoy_pin_hash")
+        val VAULT_DECOY_PIN_SALT = stringPreferencesKey("vault_decoy_pin_salt")
 
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LIGHT_SURFACE_STYLE = stringPreferencesKey("light_surface_style")
@@ -178,6 +225,8 @@ class SettingsRepository(
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val DISMISSED_TIPS = stringSetPreferencesKey("dismissed_tips")
         val UNLOCKED_MILESTONES = stringSetPreferencesKey("unlocked_milestones")
+        val HOME_TOOL_ORDER = stringPreferencesKey("home_tool_order")
+        val HIDDEN_HOME_TOOLS = stringSetPreferencesKey("hidden_home_tools")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -204,8 +253,17 @@ class SettingsRepository(
             autoCleanEmptyItems = prefs[Keys.AUTO_CLEAN_EMPTY_ITEMS] ?: true,
             autoCleanOldApks = prefs[Keys.AUTO_CLEAN_OLD_APKS] ?: false,
             weeklyDigestEnabled = prefs[Keys.WEEKLY_DIGEST_ENABLED] ?: true,
+            autoCleanOldApksDays = prefs[Keys.AUTO_CLEAN_OLD_APKS_DAYS] ?: 30,
+            autoCleanQuickFoldersDays = prefs[Keys.AUTO_CLEAN_QUICK_FOLDERS_DAYS] ?: 60,
             lastAutoCleanAtMs = prefs[Keys.LAST_AUTO_CLEAN_AT_MS] ?: 0L,
             lastAutoCleanBytes = prefs[Keys.LAST_AUTO_CLEAN_BYTES] ?: 0L,
+
+            storageSavingsGoalBytes = prefs[Keys.STORAGE_SAVINGS_GOAL_BYTES] ?: 2_000_000_000L,
+            weeklyGoalProgressBytes = prefs[Keys.WEEKLY_GOAL_PROGRESS_BYTES] ?: 0L,
+            weeklyGoalWeekIndex = prefs[Keys.WEEKLY_GOAL_WEEK_INDEX] ?: 0L,
+            cleanupStreakWeeks = prefs[Keys.CLEANUP_STREAK_WEEKS] ?: 0,
+            bestStreakWeeks = prefs[Keys.BEST_STREAK_WEEKS] ?: (prefs[Keys.CLEANUP_STREAK_WEEKS] ?: 0),
+            lastDigestWeekIndex = prefs[Keys.LAST_DIGEST_WEEK_INDEX] ?: 0L,
 
             trashRetentionDays = prefs[Keys.TRASH_RETENTION_DAYS] ?: 30,
             confirmBatchDeletes = prefs[Keys.CONFIRM_BATCH_DELETES] ?: true,
@@ -223,6 +281,12 @@ class SettingsRepository(
             cleanupReminder = prefs[Keys.CLEANUP_REMINDER] ?: false,
             lastReminderMs = prefs[Keys.LAST_REMINDER_MS] ?: 0L,
 
+            vaultDisguiseEnabled = prefs[Keys.VAULT_DISGUISE_ENABLED] ?: false,
+            vaultPinHash = prefs[Keys.VAULT_PIN_HASH],
+            vaultPinSalt = prefs[Keys.VAULT_PIN_SALT],
+            vaultDecoyPinHash = prefs[Keys.VAULT_DECOY_PIN_HASH],
+            vaultDecoyPinSalt = prefs[Keys.VAULT_DECOY_PIN_SALT],
+
             themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM),
             lightSurfaceStyle = runCatching { LightSurfaceStyle.valueOf(prefs[Keys.LIGHT_SURFACE_STYLE] ?: LightSurfaceStyle.CRISP_WHITE.name) }.getOrDefault(LightSurfaceStyle.CRISP_WHITE),
             accentPalette = runCatching { AccentPalette.valueOf(prefs[Keys.ACCENT_PALETTE] ?: AccentPalette.TEAL.name) }.getOrDefault(AccentPalette.TEAL),
@@ -237,7 +301,11 @@ class SettingsRepository(
             reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
             onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
             dismissedTips = prefs[Keys.DISMISSED_TIPS] ?: emptySet(),
-            unlockedMilestones = prefs[Keys.UNLOCKED_MILESTONES] ?: emptySet()
+            unlockedMilestones = prefs[Keys.UNLOCKED_MILESTONES] ?: emptySet(),
+            homeToolOrder = normalizeToolOrder(
+                prefs[Keys.HOME_TOOL_ORDER]?.split(',')?.filter { it.isNotBlank() }.orEmpty()
+            ),
+            hiddenHomeTools = prefs[Keys.HIDDEN_HOME_TOOLS] ?: emptySet()
         )
     }.distinctUntilChanged()
 
@@ -267,8 +335,17 @@ class SettingsRepository(
             prefs[Keys.AUTO_CLEAN_EMPTY_ITEMS] = next.autoCleanEmptyItems
             prefs[Keys.AUTO_CLEAN_OLD_APKS] = next.autoCleanOldApks
             prefs[Keys.WEEKLY_DIGEST_ENABLED] = next.weeklyDigestEnabled
+            prefs[Keys.AUTO_CLEAN_OLD_APKS_DAYS] = next.autoCleanOldApksDays
+            prefs[Keys.AUTO_CLEAN_QUICK_FOLDERS_DAYS] = next.autoCleanQuickFoldersDays
             prefs[Keys.LAST_AUTO_CLEAN_AT_MS] = next.lastAutoCleanAtMs
             prefs[Keys.LAST_AUTO_CLEAN_BYTES] = next.lastAutoCleanBytes
+
+            prefs[Keys.STORAGE_SAVINGS_GOAL_BYTES] = next.storageSavingsGoalBytes
+            prefs[Keys.WEEKLY_GOAL_PROGRESS_BYTES] = next.weeklyGoalProgressBytes
+            prefs[Keys.WEEKLY_GOAL_WEEK_INDEX] = next.weeklyGoalWeekIndex
+            prefs[Keys.CLEANUP_STREAK_WEEKS] = next.cleanupStreakWeeks
+            prefs[Keys.BEST_STREAK_WEEKS] = maxOf(next.bestStreakWeeks, next.cleanupStreakWeeks)
+            prefs[Keys.LAST_DIGEST_WEEK_INDEX] = next.lastDigestWeekIndex
 
             prefs[Keys.TRASH_RETENTION_DAYS] = next.trashRetentionDays
             prefs[Keys.CONFIRM_BATCH_DELETES] = next.confirmBatchDeletes
@@ -283,6 +360,12 @@ class SettingsRepository(
             prefs[Keys.SCREENSHOTS_DAYS] = next.screenshotsDays
             prefs[Keys.CLEANUP_REMINDER] = next.cleanupReminder
             prefs[Keys.LAST_REMINDER_MS] = next.lastReminderMs
+
+            prefs[Keys.VAULT_DISGUISE_ENABLED] = next.vaultDisguiseEnabled
+            if (next.vaultPinHash != null) prefs[Keys.VAULT_PIN_HASH] = next.vaultPinHash else prefs.remove(Keys.VAULT_PIN_HASH)
+            if (next.vaultPinSalt != null) prefs[Keys.VAULT_PIN_SALT] = next.vaultPinSalt else prefs.remove(Keys.VAULT_PIN_SALT)
+            if (next.vaultDecoyPinHash != null) prefs[Keys.VAULT_DECOY_PIN_HASH] = next.vaultDecoyPinHash else prefs.remove(Keys.VAULT_DECOY_PIN_HASH)
+            if (next.vaultDecoyPinSalt != null) prefs[Keys.VAULT_DECOY_PIN_SALT] = next.vaultDecoyPinSalt else prefs.remove(Keys.VAULT_DECOY_PIN_SALT)
 
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.LIGHT_SURFACE_STYLE] = next.lightSurfaceStyle.name
@@ -299,19 +382,56 @@ class SettingsRepository(
             prefs[Keys.ONBOARDING_DONE] = next.onboardingDone
             prefs[Keys.DISMISSED_TIPS] = next.dismissedTips
             prefs[Keys.UNLOCKED_MILESTONES] = next.unlockedMilestones
+            prefs[Keys.HOME_TOOL_ORDER] = normalizeToolOrder(next.homeToolOrder).joinToString(",")
+            prefs[Keys.HIDDEN_HOME_TOOLS] = next.hiddenHomeTools
         }
-        val themeChanged = current.themeMode != next.themeMode ||
+        val widgetRelevantChanged = current.themeMode != next.themeMode ||
             current.lightSurfaceStyle != next.lightSurfaceStyle ||
             current.accentPalette != next.accentPalette ||
             current.amoledBlack != next.amoledBlack ||
             current.nightStartHour != next.nightStartHour ||
             current.nightEndHour != next.nightEndHour ||
-            current.autoDarkOnBatterySaver != next.autoDarkOnBatterySaver
-        if (themeChanged) {
-            try {
+            current.autoDarkOnBatterySaver != next.autoDarkOnBatterySaver ||
+            current.storageSavingsGoalBytes != next.storageSavingsGoalBytes ||
+            current.weeklyGoalProgressBytes != next.weeklyGoalProgressBytes ||
+            current.cleanupStreakWeeks != next.cleanupStreakWeeks
+        if (widgetRelevantChanged) {
+            runCatching {
                 com.example.widget.WidgetUpdater.updateAll(context)
-            } catch (_: Exception) {
+            }.onFailure { err ->
+                android.util.Log.w("SettingsRepository", "Widget refresh failed", err)
             }
+        }
+    }
+
+    suspend fun recordFreedTowardGoal(freedBytes: Long) {
+        if (freedBytes <= 0L) return
+        val currentWeek = System.currentTimeMillis() / (7L * 24L * 3600L * 1000L)
+        update { s ->
+            val resetForNewWeek = s.weeklyGoalWeekIndex != currentWeek
+            val previousProgress = if (resetForNewWeek) 0L else s.weeklyGoalProgressBytes
+            val nextProgress = previousProgress + freedBytes
+            val nextStreak = when {
+                s.cleanupStreakWeeks == 0 -> 1
+                resetForNewWeek && s.weeklyGoalWeekIndex == currentWeek - 1 -> s.cleanupStreakWeeks + 1
+                resetForNewWeek -> 1
+                else -> s.cleanupStreakWeeks
+            }
+            s.copy(
+                weeklyGoalWeekIndex = currentWeek,
+                weeklyGoalProgressBytes = nextProgress,
+                cleanupStreakWeeks = nextStreak,
+                bestStreakWeeks = maxOf(s.bestStreakWeeks, nextStreak)
+            )
+        }
+    }
+
+    suspend fun updateHomeTools(order: List<String>, hidden: Set<String>) {
+        update { s ->
+            s.copy(
+                homeToolOrder = normalizeToolOrder(order),
+                hiddenHomeTools = hidden.filter { it in DEFAULT_HOME_TOOL_ORDER }.toSet()
+            )
         }
     }
 
@@ -339,8 +459,17 @@ class SettingsRepository(
             put("autoCleanEmptyItems", s.autoCleanEmptyItems)
             put("autoCleanOldApks", s.autoCleanOldApks)
             put("weeklyDigestEnabled", s.weeklyDigestEnabled)
+            put("autoCleanOldApksDays", s.autoCleanOldApksDays)
+            put("autoCleanQuickFoldersDays", s.autoCleanQuickFoldersDays)
             put("lastAutoCleanAtMs", s.lastAutoCleanAtMs)
             put("lastAutoCleanBytes", s.lastAutoCleanBytes)
+
+            put("storageSavingsGoalBytes", s.storageSavingsGoalBytes)
+            put("weeklyGoalProgressBytes", s.weeklyGoalProgressBytes)
+            put("weeklyGoalWeekIndex", s.weeklyGoalWeekIndex)
+            put("cleanupStreakWeeks", s.cleanupStreakWeeks)
+            put("bestStreakWeeks", s.bestStreakWeeks)
+            put("lastDigestWeekIndex", s.lastDigestWeekIndex)
 
             put("trashRetentionDays", s.trashRetentionDays)
             put("confirmBatchDeletes", s.confirmBatchDeletes)
@@ -371,6 +500,8 @@ class SettingsRepository(
             put("onboardingDone", s.onboardingDone)
             put("dismissedTips", org.json.JSONArray(s.dismissedTips.toList()))
             put("unlockedMilestones", org.json.JSONArray(s.unlockedMilestones.toList()))
+            put("homeToolOrder", org.json.JSONArray(normalizeToolOrder(s.homeToolOrder)))
+            put("hiddenHomeTools", org.json.JSONArray(s.hiddenHomeTools.toList()))
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -402,8 +533,17 @@ class SettingsRepository(
                     autoCleanEmptyItems = o.optBoolean("autoCleanEmptyItems", d.autoCleanEmptyItems),
                     autoCleanOldApks = o.optBoolean("autoCleanOldApks", d.autoCleanOldApks),
                     weeklyDigestEnabled = o.optBoolean("weeklyDigestEnabled", d.weeklyDigestEnabled),
+                    autoCleanOldApksDays = o.optInt("autoCleanOldApksDays", d.autoCleanOldApksDays),
+                    autoCleanQuickFoldersDays = o.optInt("autoCleanQuickFoldersDays", d.autoCleanQuickFoldersDays),
                     lastAutoCleanAtMs = o.optLong("lastAutoCleanAtMs", d.lastAutoCleanAtMs),
                     lastAutoCleanBytes = o.optLong("lastAutoCleanBytes", d.lastAutoCleanBytes),
+
+                    storageSavingsGoalBytes = o.optLong("storageSavingsGoalBytes", d.storageSavingsGoalBytes),
+                    weeklyGoalProgressBytes = o.optLong("weeklyGoalProgressBytes", d.weeklyGoalProgressBytes),
+                    weeklyGoalWeekIndex = o.optLong("weeklyGoalWeekIndex", d.weeklyGoalWeekIndex),
+                    cleanupStreakWeeks = o.optInt("cleanupStreakWeeks", d.cleanupStreakWeeks),
+                    bestStreakWeeks = o.optInt("bestStreakWeeks", d.bestStreakWeeks),
+                    lastDigestWeekIndex = o.optLong("lastDigestWeekIndex", d.lastDigestWeekIndex),
 
                     trashRetentionDays = o.optInt("trashRetentionDays", d.trashRetentionDays),
                     confirmBatchDeletes = o.optBoolean("confirmBatchDeletes", d.confirmBatchDeletes),
@@ -435,9 +575,19 @@ class SettingsRepository(
                     reduceMotion = o.optBoolean("reduceMotion", d.reduceMotion),
                     onboardingDone = o.optBoolean("onboardingDone", d.onboardingDone),
                     dismissedTips = set("dismissedTips", d.dismissedTips),
-                    unlockedMilestones = set("unlockedMilestones", d.unlockedMilestones)
+                    unlockedMilestones = set("unlockedMilestones", d.unlockedMilestones),
+                    homeToolOrder = normalizeToolOrder(
+                        o.optJSONArray("homeToolOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                    ),
+                    hiddenHomeTools = set("hiddenHomeTools", d.hiddenHomeTools)
                 )
             }.getOrDefault(d)
+        }
+
+        fun normalizeToolOrder(raw: List<String>): List<String> {
+            val valid = raw.filter { it in DEFAULT_HOME_TOOL_ORDER }.distinct()
+            val missing = DEFAULT_HOME_TOOL_ORDER.filter { it !in valid }
+            return valid + missing
         }
     }
 }

@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,7 +64,8 @@ fun StorageScreen(
                 statsRepository = c.statsRepository,
                 fileRepository = c.fileRepository,
                 trashUseCase = c.trashUseCase,
-                diagnostics = c.diagnosticsLogger
+                diagnostics = c.diagnosticsLogger,
+                computeStorageDiffUseCase = c.computeStorageDiffUseCase
             )
         })
     }
@@ -72,6 +76,8 @@ fun StorageScreen(
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val scanHistory by viewModel.scanHistory.collectAsStateWithLifecycle()
+    val storageDiff by viewModel.storageDiff.collectAsStateWithLifecycle()
+    val haptics = rememberSafaiHaptics()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showConfirmTrashDialog by remember { mutableStateOf(false) }
@@ -79,6 +85,7 @@ fun StorageScreen(
     var drawerInitialMoveMode by remember { mutableStateOf(false) }
     var guardReport by remember { mutableStateOf<com.example.core.HealthGuardReport?>(null) }
     var previewingFile by remember { mutableStateOf<com.example.domain.model.MediaFile?>(null) }
+    val isWide = rememberIsWideLayout()
 
     val hasFullAccess = StorageAccess.mode(context) == StorageAccess.Mode.FULL
 
@@ -126,7 +133,7 @@ fun StorageScreen(
                     onClick = { showSortMenu = true },
                     modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Rounded.Sort, contentDescription = "Sort")
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort")
                 }
                 DropdownMenu(
                     expanded = showSortMenu,
@@ -247,7 +254,26 @@ fun StorageScreen(
                 }
             }
         },
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onSelectAll = {
+                if (selectedTab == 2) {
+                    val nodes = uiState.index?.listing(uiState.currentPath, uiState.sort) ?: emptyList()
+                    if (nodes.isNotEmpty()) {
+                        viewModel.selectAllInCurrentPath(nodes.map { it.path })
+                    }
+                }
+            },
+            onDeleteSelection = {
+                if (uiState.isSelectionMode && uiState.selectedNodes.isNotEmpty()) {
+                    showConfirmTrashDialog = true
+                }
+            },
+            onEscape = {
+                if (uiState.isSelectionMode) {
+                    viewModel.clearSelection()
+                }
+            }
+        )
     ) { contentModifier ->
         Column(modifier = contentModifier) {
             if (!hasFullAccess) {
@@ -273,81 +299,122 @@ fun StorageScreen(
                 val freeBytes = stats?.freeBytes ?: statFs.availableBytes
                 val categoryTotals = stats?.categoryTotals ?: emptyMap()
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xl)
-                ) {
-                    item {
-                        StorageVisualizationDashboard(
-                            totalBytes = totalBytes,
-                            freeBytes = freeBytes,
-                            categoryTotals = categoryTotals,
-                            onInspectCategory = { cat ->
-                                onNavigateToDuplicates?.invoke(cat.name)
+                val explorerQuickCard: @Composable () -> Unit = {
+                    SafaiCard(tonal = true) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Folder-by-Folder Explorer",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Examine disk usage folder-by-folder to locate large hidden files and app caches.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        )
-                    }
-
-                    item {
-                        StorageForecastCard(
-                            totalBytes = totalBytes,
-                            freeBytes = freeBytes,
-                            sessions = scanHistory
-                        )
-                    }
-
-                    item {
-                        AppStorageFootprintCard()
-                    }
-
-                    item {
-                        SafaiCard(tonal = true) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Folder-by-Folder Explorer",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Examine disk usage folder-by-folder to locate large hidden files and app caches.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Button(
-                                        onClick = {
-                                            selectedTab = 2
-                                            if (uiState.index == null && !uiState.isAnalyzing) {
-                                                requestAnalyze()
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) {
-                                        Text("Explore")
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            drawerInitialMoveMode = false
-                                            showExplorerDrawer = true
+                            Spacer(Modifier.width(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Button(
+                                    onClick = {
+                                        selectedTab = 2
+                                        if (uiState.index == null && !uiState.isAnalyzing) {
+                                            requestAnalyze()
                                         }
-                                    ) {
-                                        Text("Drawer")
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Explore")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        drawerInitialMoveMode = false
+                                        showExplorerDrawer = true
                                     }
+                                ) {
+                                    Text("Drawer")
                                 }
                             }
                         }
                     }
                 }
+
+                TwoPaneSplitLayout(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = Spacing.md),
+                    primaryWeight = 0.52f,
+                    secondaryWeight = 0.48f,
+                    primaryPane = {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                            contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xl)
+                        ) {
+                            item {
+                                StorageVisualizationDashboard(
+                                    totalBytes = totalBytes,
+                                    freeBytes = freeBytes,
+                                    categoryTotals = categoryTotals,
+                                    onInspectCategory = { cat ->
+                                        onNavigateToDuplicates?.invoke(cat.name)
+                                    }
+                                )
+                            }
+                            item {
+                                StorageForecastCard(
+                                    totalBytes = totalBytes,
+                                    freeBytes = freeBytes,
+                                    sessions = scanHistory
+                                )
+                            }
+                        }
+                    },
+                    secondaryPane = {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                            contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xl)
+                        ) {
+                            item { AppStorageFootprintCard() }
+                            item { StorageGrowthDiffCard(diff = storageDiff, compact = false) }
+                            item { explorerQuickCard() }
+                        }
+                    },
+                    compactContent = {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                            contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xl)
+                        ) {
+                            item {
+                                StorageVisualizationDashboard(
+                                    totalBytes = totalBytes,
+                                    freeBytes = freeBytes,
+                                    categoryTotals = categoryTotals,
+                                    onInspectCategory = { cat ->
+                                        onNavigateToDuplicates?.invoke(cat.name)
+                                    }
+                                )
+                            }
+                            item { StorageGrowthDiffCard(diff = storageDiff, compact = true) }
+                            item {
+                                StorageForecastCard(
+                                    totalBytes = totalBytes,
+                                    freeBytes = freeBytes,
+                                    sessions = scanHistory
+                                )
+                            }
+                            item { AppStorageFootprintCard() }
+                            item { explorerQuickCard() }
+                        }
+                    }
+                )
             } else if (selectedTab == 1) {
                 if (uiState.isAnalyzing) {
                     Column(
@@ -450,117 +517,266 @@ fun StorageScreen(
                 val statFs = StatFs(Environment.getExternalStorageDirectory().path)
                 val totalBytes = statFs.totalBytes
                 val freeBytes = statFs.availableBytes
-
-                // Summary Card
-                SafaiCard(
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                    tonal = true
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = "Internal Storage",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${Formatters.formatBytes(totalBytes - freeBytes)} used of ${Formatters.formatBytes(totalBytes)}",
-                                style = MonoMetricStyle.copy(fontSize = 12.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            text = "${Formatters.formatBytes(freeBytes)} free",
-                            style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                // Breadcrumb
-                if (uiState.pathStack.isNotEmpty()) {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        items(uiState.pathStack) { path ->
-                            val label = if (path in index.roots) "Internal" else path.substringAfterLast('/')
-                            val isCurrent = path == uiState.currentPath
-                            AssistChip(
-                                onClick = { viewModel.navigateToBreadcrumb(path) },
-                                label = { Text(label, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal) },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                                )
-                            )
-                        }
-                    }
-                }
-
-                // Node Listing
                 val nodes = index.listing(uiState.currentPath, uiState.sort)
 
-                if (nodes.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        contentPadding = PaddingValues(bottom = if (uiState.isSelectionMode) 80.dp else Spacing.md)
-                    ) {
-                        items(nodes, key = { it.path }) { node ->
-                            val isSelected = node.path in uiState.selectedNodes
-                            StorageNodeRow(
-                                node = node,
-                                isSelected = isSelected,
-                                onSelect = { viewModel.toggleNodeSelection(node.path) },
-                                onClick = {
-                                    if (uiState.isSelectionMode) {
-                                        viewModel.toggleNodeSelection(node.path)
-                                    } else if (node.isDir) {
-                                        viewModel.navigateTo(node.path)
-                                    } else {
-                                        val ioFile = java.io.File(node.path)
-                                        previewingFile = com.example.domain.model.MediaFile(
-                                            path = node.path,
-                                            name = node.name,
-                                            sizeBytes = node.bytes,
-                                            modifiedMs = node.modifiedMs,
-                                            category = com.example.domain.model.MediaCategory.OTHER,
-                                            extension = ioFile.extension,
-                                            mime = null
-                                        )
-                                    }
-                                },
-                                onLongClick = {
-                                    viewModel.toggleNodeSelection(node.path)
-                                }
-                            )
-                        }
-
-                        item {
-                            Spacer(Modifier.height(Spacing.xs))
+                val internalSummaryCard: @Composable () -> Unit = {
+                    SafaiCard(tonal = true) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Internal Storage",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${Formatters.formatBytes(totalBytes - freeBytes)} used of ${Formatters.formatBytes(totalBytes)}",
+                                    style = MonoMetricStyle.copy(fontSize = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Text(
-                                text = stringResource(R.string.storage_folder_note),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Spacing.xs)
+                                text = "${Formatters.formatBytes(freeBytes)} free",
+                                style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(Modifier.height(Spacing.xl))
                         }
                     }
                 }
+
+                val breadcrumbsBar: @Composable () -> Unit = {
+                    if (uiState.pathStack.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Spacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            items(uiState.pathStack) { path ->
+                                val label = if (path in index.roots) "Internal" else path.substringAfterLast('/')
+                                val isCurrent = path == uiState.currentPath
+                                AssistChip(
+                                    onClick = { viewModel.navigateToBreadcrumb(path) },
+                                    label = { Text(label, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val nodeListingPane: @Composable () -> Unit = {
+                    if (nodes.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        val folders = remember(nodes) { nodes.filter { it.isDir } }
+                        val files = remember(nodes) { nodes.filter { !it.isDir } }
+                        val flatKeys = remember(folders, files) {
+                            buildList<String?> {
+                                if (folders.isNotEmpty()) {
+                                    add(null)
+                                    folders.forEach { add(it.path) }
+                                }
+                                if (files.isNotEmpty()) {
+                                    add(null)
+                                    files.forEach { add(it.path) }
+                                }
+                            }
+                        }
+                        val explorerListState = rememberLazyListState()
+
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = explorerListState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .dragMultiselect(
+                                        listState = explorerListState,
+                                        enabled = true,
+                                        keyAtListIndex = { idx -> flatKeys.getOrNull(idx) },
+                                        isSelected = { path -> path in uiState.selectedNodes },
+                                        onSetSelected = { path, sel -> viewModel.setNodeSelected(path, sel) },
+                                        onTick = { haptics.tap() }
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                contentPadding = PaddingValues(bottom = if (uiState.isSelectionMode) 80.dp else Spacing.md)
+                            ) {
+                                if (folders.isNotEmpty()) {
+                                    stickyHeader(key = "hdr_folders") {
+                                        SafaiStickyHeader(
+                                            title = "Folders",
+                                            count = folders.size
+                                        )
+                                    }
+                                    items(folders, key = { it.path }) { node ->
+                                        val isSelected = node.path in uiState.selectedNodes
+                                        StorageNodeRow(
+                                            node = node,
+                                            isSelected = isSelected,
+                                            onSelect = { viewModel.toggleNodeSelection(node.path) },
+                                            onClick = {
+                                                if (uiState.isSelectionMode) {
+                                                    viewModel.toggleNodeSelection(node.path)
+                                                } else {
+                                                    viewModel.navigateTo(node.path)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                viewModel.toggleNodeSelection(node.path)
+                                            }
+                                        )
+                                    }
+                                }
+
+                                if (files.isNotEmpty()) {
+                                    stickyHeader(key = "hdr_files") {
+                                        SafaiStickyHeader(
+                                            title = "Files",
+                                            count = files.size
+                                        )
+                                    }
+                                    items(files, key = { it.path }) { node ->
+                                        val isSelected = node.path in uiState.selectedNodes
+                                        StorageNodeRow(
+                                            node = node,
+                                            isSelected = isSelected,
+                                            onSelect = { viewModel.toggleNodeSelection(node.path) },
+                                            onClick = {
+                                                if (uiState.isSelectionMode) {
+                                                    viewModel.toggleNodeSelection(node.path)
+                                                } else {
+                                                    val ioFile = java.io.File(node.path)
+                                                    previewingFile = com.example.domain.model.MediaFile(
+                                                        path = node.path,
+                                                        name = node.name,
+                                                        sizeBytes = node.bytes,
+                                                        modifiedMs = node.modifiedMs,
+                                                        category = com.example.domain.model.MediaCategory.OTHER,
+                                                        extension = ioFile.extension,
+                                                        mime = null
+                                                    )
+                                                }
+                                            },
+                                            onLongClick = {
+                                                viewModel.toggleNodeSelection(node.path)
+                                            }
+                                        )
+                                    }
+                                }
+
+                                item(key = "footer_note") {
+                                    Spacer(Modifier.height(Spacing.xs))
+                                    Text(
+                                        text = stringResource(R.string.storage_folder_note),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = Spacing.xs)
+                                    )
+                                    Spacer(Modifier.height(Spacing.xl))
+                                }
+                            }
+
+                            FastScrollThumb(
+                                listState = explorerListState,
+                                totalItemsCount = flatKeys.size,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
+                    }
+                }
+
+                TwoPaneSplitLayout(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = Spacing.md),
+                    primaryWeight = 0.36f,
+                    secondaryWeight = 0.64f,
+                    primaryPane = {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(end = Spacing.sm, top = Spacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            internalSummaryCard()
+                            breadcrumbsBar()
+                            val activePreview = previewingFile
+                            if (activePreview != null) {
+                                SafaiCard(tonal = true, modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Quick Preview",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        IconButton(
+                                            onClick = { previewingFile = null },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Close preview")
+                                        }
+                                    }
+                                    FilePreviewContent(
+                                        file = activePreview,
+                                        onOpen = {
+                                            val res = com.example.core.SafeFileActions.openFile(context, java.io.File(activePreview.path), activePreview.mime, appContainer.diagnosticsLogger)
+                                            if (!res.success && res.message != null) onShowSnackbar(res.message)
+                                        },
+                                        onShare = {
+                                            val res = com.example.core.SafeFileActions.shareFile(context, java.io.File(activePreview.path), activePreview.mime, appContainer.diagnosticsLogger)
+                                            if (!res.success && res.message != null) onShowSnackbar(res.message)
+                                        },
+                                        onRename = { newName ->
+                                            viewModel.renameNode(activePreview.path, newName, onShowSnackbar)
+                                            previewingFile = null
+                                        },
+                                        onMoveToTrash = {
+                                            viewModel.moveNodesToTrashWithIds(listOf(activePreview.path)) { count, ids ->
+                                                previewingFile = null
+                                                if (count > 0 && ids.isNotEmpty()) {
+                                                    onShowSnackbarWithAction("Moved ${activePreview.name} to Recycle Bin", "Undo") {
+                                                        viewModel.undoTrash(ids) { restored ->
+                                                            onShowSnackbar("Restored $restored item(s)")
+                                                        }
+                                                    }
+                                                } else {
+                                                    onShowSnackbar("Moved ${activePreview.name} to Recycle Bin")
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.storage_folder_note),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    secondaryPane = nodeListingPane,
+                    compactContent = {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Spacer(Modifier.height(Spacing.xs))
+                            internalSummaryCard()
+                            breadcrumbsBar()
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                nodeListingPane()
+                            }
+                        }
+                    }
+                )
             }
         }
 
@@ -632,7 +848,8 @@ fun StorageScreen(
         )
     }
 
-    previewingFile?.let { file ->
+    if (!(isWide && selectedTab == 2)) {
+        previewingFile?.let { file ->
         FilePreviewSheet(
             file = file,
             onDismiss = { previewingFile = null },
@@ -661,6 +878,7 @@ fun StorageScreen(
                 }
             }
         )
+        }
     }
 
     if (showExplorerDrawer) {
@@ -750,7 +968,7 @@ private fun StorageNodeRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 IconBadge(
-                    icon = if (node.isDir) Icons.Rounded.Folder else Icons.Rounded.InsertDriveFile,
+                    icon = if (node.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
                     tint = if (node.isDir) CatArchive else CatDocument,
                     size = 40.dp
                 )

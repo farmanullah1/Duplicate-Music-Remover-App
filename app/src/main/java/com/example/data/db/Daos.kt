@@ -52,6 +52,26 @@ interface ScannedFileDao {
 
     @Query("SELECT * FROM scanned_files ORDER BY sizeBytes DESC LIMIT 120")
     fun largestFlow(): Flow<List<ScannedFileEntity>>
+
+    @Query("SELECT * FROM scanned_files ORDER BY sizeBytes DESC LIMIT :limit")
+    suspend fun largest(limit: Int): List<ScannedFileEntity>
+
+    @Query("UPDATE scanned_files SET lastSeenScanId = :scanId WHERE path IN (:paths)")
+    suspend fun markSeenBatch(scanId: Long, paths: List<String>)
+
+    @Query("SELECT * FROM scanned_files WHERE path IN (:paths)")
+    suspend fun byPaths(paths: List<String>): List<ScannedFileEntity>
+
+    @Query(
+        "SELECT * FROM scanned_files " +
+            "WHERE (:category IS NULL OR category = :category) " +
+            "AND (:query = '' OR name LIKE '%' || :query || '%' OR path LIKE '%' || :query || '%') " +
+            "ORDER BY sizeBytes DESC"
+    )
+    fun pagedByFilter(category: String?, query: String): androidx.paging.PagingSource<Int, ScannedFileEntity>
+
+    @Query("SELECT * FROM scanned_files WHERE sizeBytes >= :minBytes ORDER BY sizeBytes DESC")
+    fun pagedLargeFiles(minBytes: Long): androidx.paging.PagingSource<Int, ScannedFileEntity>
 }
 
 @Dao
@@ -211,4 +231,70 @@ interface VaultDao {
 
     @Query("SELECT COUNT(*) FROM vault_items")
     fun count(): Flow<Int>
+}
+
+@Dao
+interface ScanSnapshotDao {
+    @Insert
+    suspend fun insertAll(items: List<ScanFolderSnapshotEntity>)
+
+    @Query("SELECT * FROM scan_folder_snapshots WHERE scanId = :scanId ORDER BY totalBytes DESC")
+    suspend fun forScan(scanId: Long): List<ScanFolderSnapshotEntity>
+
+    @Query("SELECT DISTINCT scanId FROM scan_folder_snapshots ORDER BY scanId DESC LIMIT 2")
+    suspend fun latestTwoScanIds(): List<Long>
+
+    @Query("DELETE FROM scan_folder_snapshots WHERE scanId NOT IN (SELECT DISTINCT scanId FROM scan_folder_snapshots ORDER BY scanId DESC LIMIT :keepCount)")
+    suspend fun pruneOld(keepCount: Int = 8)
+}
+
+@Dao
+interface CleanupHistoryDao {
+    @Insert
+    suspend fun insert(entry: CleanupHistoryEntity): Long
+
+    @Query("SELECT * FROM cleanup_history ORDER BY timestampMs DESC LIMIT 100")
+    fun recentFlow(): Flow<List<CleanupHistoryEntity>>
+
+    @Query("SELECT * FROM cleanup_history ORDER BY timestampMs DESC LIMIT :limit")
+    suspend fun recent(limit: Int = 100): List<CleanupHistoryEntity>
+
+    @Query("SELECT * FROM cleanup_history WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): CleanupHistoryEntity?
+
+    @Query("UPDATE cleanup_history SET rolledBack = 1 WHERE id = :id")
+    suspend fun markRolledBack(id: Long)
+
+    @Query("SELECT COALESCE(SUM(bytesFreed), 0) FROM cleanup_history WHERE rolledBack = 0")
+    fun netFreedFlow(): Flow<Long>
+
+    @Query("DELETE FROM cleanup_history")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ScreenshotOcrDao {
+    @Upsert
+    suspend fun upsertAll(entries: List<ScreenshotOcrEntity>)
+
+    @Query("SELECT path FROM screenshot_ocr_index")
+    suspend fun indexedPaths(): List<String>
+
+    @Query("SELECT * FROM screenshot_ocr_index ORDER BY fileModifiedMs DESC")
+    suspend fun all(): List<ScreenshotOcrEntity>
+
+    @Query("SELECT * FROM screenshot_ocr_index WHERE LOWER(extractedText) LIKE '%' || LOWER(:query) || '%' OR LOWER(detectedTagsCsv) LIKE '%' || LOWER(:query) || '%' OR LOWER(fileName) LIKE '%' || LOWER(:query) || '%' ORDER BY fileModifiedMs DESC LIMIT 150")
+    fun searchFlow(query: String): Flow<List<ScreenshotOcrEntity>>
+
+    @Query("SELECT * FROM screenshot_ocr_index WHERE LOWER(extractedText) LIKE '%' || LOWER(:query) || '%' OR LOWER(detectedTagsCsv) LIKE '%' || LOWER(:query) || '%' ORDER BY fileModifiedMs DESC LIMIT 150")
+    suspend fun search(query: String): List<ScreenshotOcrEntity>
+
+    @Query("SELECT * FROM screenshot_ocr_index WHERE path = :path LIMIT 1")
+    suspend fun byPath(path: String): ScreenshotOcrEntity?
+
+    @Query("SELECT COUNT(*) FROM screenshot_ocr_index")
+    fun countFlow(): Flow<Int>
+
+    @Query("DELETE FROM screenshot_ocr_index WHERE path = :path")
+    suspend fun deleteByPath(path: String)
 }

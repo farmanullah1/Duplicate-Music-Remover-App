@@ -24,9 +24,13 @@ class FileRepository(
         }.map { (groups, members) ->
             if (groups.isEmpty()) return@map emptyList()
             
-            // Read all scanned files on IO once per emission
+            // Read only scanned files referenced by duplicate members (avoids loading entire library)
             val allFiles = withContext(ioDispatcher) {
-                scannedFileDao.all().associateBy { it.path }
+                members.map { it.path }
+                    .distinct()
+                    .chunked(450)
+                    .flatMap { scannedFileDao.byPaths(it) }
+                    .associateBy { it.path }
             }
 
             withContext(defaultDispatcher) {

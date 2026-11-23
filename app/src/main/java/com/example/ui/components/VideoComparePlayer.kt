@@ -24,15 +24,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.VolumeMute
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Forward5
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VolumeMute
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -380,7 +380,7 @@ fun VideoComparePlayer(
                         label = { Text("Audio A", fontSize = 11.sp) },
                         leadingIcon = {
                             if (audioSourceIndex == 0) {
-                                Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
                             }
                         },
                         colors = safaiFilterChipColors(),
@@ -392,7 +392,7 @@ fun VideoComparePlayer(
                         label = { Text("Audio B", fontSize = 11.sp) },
                         leadingIcon = {
                             if (audioSourceIndex == 1) {
-                                Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
                             }
                         },
                         colors = safaiFilterChipColors(),
@@ -403,7 +403,7 @@ fun VideoComparePlayer(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = if (audioSourceIndex == 2) Icons.Rounded.VolumeMute else Icons.Rounded.VolumeUp,
+                            imageVector = if (audioSourceIndex == 2) Icons.AutoMirrored.Rounded.VolumeMute else Icons.AutoMirrored.Rounded.VolumeUp,
                             contentDescription = "Mute",
                             tint = if (audioSourceIndex == 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -518,7 +518,7 @@ private fun VideoPlayerPanel(
                 )
                 if (isAudioActive) {
                     Icon(
-                        imageVector = Icons.Rounded.VolumeUp,
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = "Active Audio",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(12.dp)
@@ -539,7 +539,7 @@ private fun VideoPlayerPanel(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Rounded.OpenInNew,
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                     contentDescription = "Open video in system player",
                     tint = Color.White,
                     modifier = Modifier.size(14.dp)

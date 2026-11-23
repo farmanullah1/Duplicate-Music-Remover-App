@@ -3,12 +3,16 @@ package com.example.ui.onboarding
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -18,14 +22,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.core.DiagnosticsSubsystem
+import com.example.core.Formatters
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
 import com.example.core.UiError
@@ -45,8 +52,6 @@ fun OnboardingScreen(
 ) {
     val context = LocalContext.current
     val appContainer = LocalAppContainer.current
-    val coroutineScope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 3 })
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     var storageMode by remember { mutableStateOf(StorageAccess.mode(context)) }
@@ -56,6 +61,64 @@ fun OnboardingScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         storageMode = StorageAccess.mode(context)
+    }
+
+    OnboardingPagerContent(
+        storageMode = storageMode,
+        cleanupReminder = settings.cleanupReminder,
+        weeklyDigestEnabled = settings.weeklyDigestEnabled,
+        intentError = intentError,
+        onDismissError = { intentError = null },
+        onGrantAllFiles = {
+            val outcome = SafeFileActions.openSystemIntent(
+                context = context,
+                primaryIntent = StorageAccess.allFilesIntent(context),
+                fallbackIntent = StorageAccess.appDetailsIntent(context),
+                diagnostics = appContainer.diagnosticsLogger,
+                errorMessage = "Could not open storage access settings"
+            )
+            if (!outcome.success && outcome.message != null) {
+                intentError = UiError(
+                    subsystem = DiagnosticsSubsystem.PERMISSIONS,
+                    title = "Settings Unavailable",
+                    message = outcome.message,
+                    canRetry = false
+                )
+            }
+        },
+        onGrantMedia = {
+            mediaPermissionLauncher.launch(StorageAccess.mediaPermissions())
+        },
+        onToggleReminder = { viewModel.setCleanupReminder(it) },
+        onToggleWeeklyDigest = { viewModel.setWeeklyDigestEnabled(it) },
+        onFinish = { startScan ->
+            viewModel.finishOnboarding(startScan)
+            onFinished(startScan)
+        }
+    )
+}
+
+@Composable
+fun OnboardingPagerContent(
+    storageMode: StorageAccess.Mode,
+    cleanupReminder: Boolean,
+    weeklyDigestEnabled: Boolean,
+    intentError: UiError? = null,
+    onDismissError: () -> Unit = {},
+    onGrantAllFiles: () -> Unit = {},
+    onGrantMedia: () -> Unit = {},
+    onToggleReminder: (Boolean) -> Unit = {},
+    onToggleWeeklyDigest: (Boolean) -> Unit = {},
+    onFinish: (Boolean) -> Unit = {}
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { 4 })
+    val reduceMotion = LocalReduceMotion.current
+    val goToPage: (Int) -> Unit = { target ->
+        coroutineScope.launch {
+            if (reduceMotion) pagerState.scrollToPage(target)
+            else pagerState.animateScrollToPage(target)
+        }
     }
 
     Box(
@@ -69,13 +132,42 @@ fun OnboardingScreen(
             )
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 640.dp)
+                .fillMaxSize()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Step ${pagerState.currentPage + 1} of 4",
+                    style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (pagerState.currentPage < 3) {
+                    TextButton(
+                        onClick = { goToPage(3) },
+                        modifier = Modifier.testTag("onboarding_skip_btn")
+                    ) {
+                        Text("Skip")
+                    }
+                } else {
+                    Spacer(Modifier.height(48.dp))
+                }
+            }
+
             AnimatedVisibility(visible = intentError != null) {
                 intentError?.let { err ->
                     ErrorBanner(
                         error = err,
                         onRetry = null,
-                        onDismiss = { intentError = null },
+                        onDismiss = onDismissError,
                         modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
                     )
                 }
@@ -88,39 +180,23 @@ fun OnboardingScreen(
             ) { page ->
                 when (page) {
                     0 -> OnboardingWelcomePage(
-                        onNext = { coroutineScope.launch { pagerState.animateScrollToPage(1) } }
+                        onNext = { goToPage(1) }
                     )
-                    1 -> OnboardingPermissionsPage(
+                    1 -> OnboardingInteractivePreviewPage(
+                        onNext = { goToPage(2) }
+                    )
+                    2 -> OnboardingPermissionsPage(
                         storageMode = storageMode,
-                        onGrantAllFiles = {
-                            val outcome = SafeFileActions.openSystemIntent(
-                                context = context,
-                                primaryIntent = StorageAccess.allFilesIntent(context),
-                                fallbackIntent = StorageAccess.appDetailsIntent(context),
-                                diagnostics = appContainer.diagnosticsLogger,
-                                errorMessage = "Could not open storage access settings"
-                            )
-                            if (!outcome.success && outcome.message != null) {
-                                intentError = UiError(
-                                    subsystem = DiagnosticsSubsystem.PERMISSIONS,
-                                    title = "Settings Unavailable",
-                                    message = outcome.message,
-                                    canRetry = false
-                                )
-                            }
-                        },
-                        onGrantMedia = {
-                            mediaPermissionLauncher.launch(StorageAccess.mediaPermissions())
-                        },
-                        onNext = { coroutineScope.launch { pagerState.animateScrollToPage(2) } }
+                        onGrantAllFiles = onGrantAllFiles,
+                        onGrantMedia = onGrantMedia,
+                        onNext = { goToPage(3) }
                     )
-                    2 -> OnboardingReadyPage(
-                        cleanupReminder = settings.cleanupReminder,
-                        onToggleReminder = { viewModel.setCleanupReminder(it) },
-                        onFinish = { startScan ->
-                            viewModel.finishOnboarding(startScan)
-                            onFinished(startScan)
-                        }
+                    3 -> OnboardingReadyPage(
+                        cleanupReminder = cleanupReminder,
+                        weeklyDigestEnabled = weeklyDigestEnabled,
+                        onToggleReminder = onToggleReminder,
+                        onToggleWeeklyDigest = onToggleWeeklyDigest,
+                        onFinish = onFinish
                     )
                 }
             }
@@ -133,7 +209,7 @@ fun OnboardingScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(3) { index ->
+                repeat(4) { index ->
                     val isSelected = pagerState.currentPage == index
                     Box(
                         modifier = Modifier
@@ -156,58 +232,216 @@ private fun OnboardingWelcomePage(onNext: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = Spacing.xl, vertical = Spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(Spacing.xxl))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconBadge(
-                icon = Icons.Rounded.AutoAwesome,
-                tint = MaterialTheme.colorScheme.primary,
-                size = 72.dp
-            )
-            Spacer(Modifier.height(Spacing.lg))
-            Text(
-                text = stringResource(R.string.onboarding_welcome_title),
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = stringResource(R.string.onboarding_welcome_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.lg)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                ProgressRing(
+                    progress = 0.78f,
+                    segments = listOf(
+                        0.34f to MaterialTheme.colorScheme.primary,
+                        0.26f to CatImage,
+                        0.18f to Gold400
+                    ),
+                    modifier = Modifier.size(112.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Safai storage organizer",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+                Spacer(Modifier.height(Spacing.md))
+                Text(
+                    text = stringResource(R.string.onboarding_welcome_title),
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    text = stringResource(R.string.onboarding_welcome_subtitle),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
+                BenefitRow(
+                    icon = Icons.Rounded.ContentCopy,
+                    title = "Smart Duplicate Removal",
+                    desc = "Find identical music, photos, videos, and documents offline with zero accidental data loss."
+                )
+                BenefitRow(
+                    icon = Icons.Rounded.DeleteOutline,
+                    title = "Safe Recycle Bin",
+                    desc = "30-day protection window. Restore files anytime if you change your mind."
+                )
+                BenefitRow(
+                    icon = Icons.Rounded.Lock,
+                    title = "Private Biometric Vault",
+                    desc = "Keep sensitive media encrypted locally with biometric or disguised keypad unlock."
+                )
+            }
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md)
-        ) {
-            BenefitRow(
-                icon = Icons.Rounded.ContentCopy,
-                title = "Smart Duplicate Removal",
-                desc = "Find identical music, photos, videos, and documents offline with zero accidental data loss."
-            )
-            BenefitRow(
-                icon = Icons.Rounded.DeleteOutline,
-                title = "Safe Recycle Bin",
-                desc = "30-day protection window. Restore files anytime if you change your mind."
-            )
-            BenefitRow(
-                icon = Icons.Rounded.PieChart,
-                title = "Storage Explorer & Junk",
-                desc = "Inspect folder-by-folder usage and clean temporary junk files."
-            )
-        }
+        Spacer(Modifier.height(Spacing.md))
 
         PrimaryButton(
             text = stringResource(R.string.onboarding_get_started),
             onClick = onNext,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("onboarding_next_btn")
+        )
+    }
+}
+
+private data class DemoClutterCategory(
+    val id: String,
+    val title: String,
+    val detail: String,
+    val bytes: Long
+)
+
+@Composable
+private fun OnboardingInteractivePreviewPage(onNext: () -> Unit) {
+    val demoCategories = remember {
+        listOf(
+            DemoClutterCategory("caches", "Temp & Orphaned Caches", "Leftover thumbnails & stale logs", 420_000_000L),
+            DemoClutterCategory("apks", "Superseded Installers", "Old APK builds & downloads", 680_000_000L),
+            DemoClutterCategory("bursts", "Blurry Burst & Receipts", "Auto-detected clutter & near-dupes", 540_000_000L)
+        )
+    }
+    var selectedIds by remember { mutableStateOf(setOf("caches", "apks", "bursts")) }
+    val estimatedBytes = demoCategories.filter { it.id in selectedIds }.sumOf { it.bytes }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = Spacing.xl, vertical = Spacing.md)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            Text(
+                text = "Try Smart Clean Preview",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Toggle clutter categories below to preview how Safai safely stages waste into your Recycle Bin before deletion.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            SafaiCard(
+                tonal = true,
+                modifier = Modifier.testTag("onboarding_demo_card")
+            ) {
+                Text(
+                    text = "Estimated Space Reclaimed",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                AnimatedCounterText(
+                    value = estimatedBytes,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("onboarding_demo_total")
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                LinearProgressIndicator(
+                    progress = { (estimatedBytes.toFloat() / 1_640_000_000f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                demoCategories.forEachIndexed { index, cat ->
+                    val checked = cat.id in selectedIds
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            1.dp,
+                            if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                selectedIds = if (checked) selectedIds - cat.id else selectedIds + cat.id
+                            }
+                            .testTag("onboarding_demo_toggle_$index")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selectedIds = if (isChecked) selectedIds + cat.id else selectedIds - cat.id
+                                }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = cat.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = cat.detail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = Formatters.formatBytes(cat.bytes),
+                                style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.md))
+
+        PrimaryButton(
+            text = "Continue",
+            onClick = onNext,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("onboarding_preview_continue_btn")
         )
     }
 }
@@ -246,10 +480,14 @@ private fun OnboardingPermissionsPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(Spacing.xl),
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = Spacing.xl, vertical = Spacing.md)
     ) {
-        Column {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
             Text(
                 text = "Storage Access",
                 style = MaterialTheme.typography.headlineLarge,
@@ -258,7 +496,7 @@ private fun OnboardingPermissionsPage(
             )
             Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = "Safai works 100% offline. To find duplicates and clean junk, select how much access you want to provide.",
+                text = "Safai runs locally on your device. Select how much access to grant so Safai can audit duplicates and junk.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -284,7 +522,7 @@ private fun OnboardingPermissionsPage(
                             )
                             if (storageMode == StorageAccess.Mode.FULL) {
                                 Spacer(Modifier.width(8.dp))
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Success)
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Granted", tint = Success)
                             }
                         }
                         Text(
@@ -318,7 +556,7 @@ private fun OnboardingPermissionsPage(
                             )
                             if (storageMode == StorageAccess.Mode.MEDIA_ONLY) {
                                 Spacer(Modifier.width(8.dp))
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Success)
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Granted", tint = Success)
                             }
                         }
                         Text(
@@ -331,11 +569,15 @@ private fun OnboardingPermissionsPage(
             }
         }
 
+        Spacer(Modifier.height(Spacing.md))
+
         Column(modifier = Modifier.fillMaxWidth()) {
             PrimaryButton(
                 text = "Continue",
                 onClick = onNext,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_perms_continue_btn")
             )
             TextButton(
                 onClick = onNext,
@@ -350,24 +592,31 @@ private fun OnboardingPermissionsPage(
 @Composable
 private fun OnboardingReadyPage(
     cleanupReminder: Boolean,
+    weeklyDigestEnabled: Boolean,
     onToggleReminder: (Boolean) -> Unit,
+    onToggleWeeklyDigest: (Boolean) -> Unit,
     onFinish: (Boolean) -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = Spacing.xl, vertical = Spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(Spacing.xl))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(Spacing.sm))
             IconBadge(
                 icon = Icons.Rounded.Verified,
                 tint = Success,
                 size = 64.dp
             )
-            Spacer(Modifier.height(Spacing.lg))
+            Spacer(Modifier.height(Spacing.md))
             Text(
                 text = "You're all set!",
                 style = MaterialTheme.typography.headlineLarge,
@@ -376,14 +625,41 @@ private fun OnboardingReadyPage(
             )
             Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = "Safai is ready to help you keep your phone tidy, organized, and free of wasted storage.",
-                style = MaterialTheme.typography.bodyLarge,
+                text = "Safai is ready to keep your phone tidy, track your weekly savings streak, and alert you when waste builds up.",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(Spacing.xl))
+            Spacer(Modifier.height(Spacing.lg))
 
             SafaiCard(tonal = true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Weekly Cleanup Digest",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Get a weekly summary of reclaimable clutter and keep your cleanup streak active.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = weeklyDigestEnabled,
+                        onCheckedChange = onToggleWeeklyDigest,
+                        modifier = Modifier.testTag("onboarding_digest_switch")
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -404,11 +680,14 @@ private fun OnboardingReadyPage(
                     }
                     Switch(
                         checked = cleanupReminder,
-                        onCheckedChange = onToggleReminder
+                        onCheckedChange = onToggleReminder,
+                        modifier = Modifier.testTag("onboarding_reminder_switch")
                     )
                 }
             }
         }
+
+        Spacer(Modifier.height(Spacing.md))
 
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -418,11 +697,16 @@ private fun OnboardingReadyPage(
                 text = "Scan Now",
                 onClick = { onFinish(true) },
                 icon = Icons.Rounded.Radar,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_finish_scan_btn")
             )
             Button(
                 onClick = { onFinish(false) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("onboarding_finish_home_btn"),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 Text("Go to Home", color = MaterialTheme.colorScheme.onSurface)

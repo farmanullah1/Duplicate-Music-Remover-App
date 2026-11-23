@@ -70,6 +70,16 @@ class SafaiHaptics(
         }
         if (!ok) composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
+
+    fun celebrate() {
+        if (!enabled) return
+        val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        } else {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        if (!ok) composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
 }
 
 @Composable

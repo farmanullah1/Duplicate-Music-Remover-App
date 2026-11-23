@@ -2,20 +2,29 @@ package com.example.domain.usecase
 
 import android.content.Context
 import android.net.Uri
-import com.example.core.DefaultDispatcher
-import com.example.core.IoDispatcher
+import android.os.Environment
+import android.os.PowerManager
+import android.os.StatFs
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
 import com.example.core.StorageAccess
 import com.example.data.db.*
+import com.example.data.quality.CorruptMediaDetector
+import com.example.data.repository.HomeStats
+import com.example.data.repository.toMediaFile
 import com.example.data.scan.*
 import com.example.data.settings.AppSettings
-import com.example.data.repository.toMediaFile
 import com.example.domain.model.MatchType
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 class ScanUseCase(
@@ -30,7 +39,9 @@ class ScanUseCase(
     private val exclusionDao: ExclusionDao,
     private val scanSessionDao: ScanSessionDao,
     private val ioDispatcher: CoroutineDispatcher,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val diagnosticsLogger: DiagnosticsLogger? = null,
+    private val scanSnapshotDao: ScanSnapshotDao? = null
 ) {
 
     suspend operator fun invoke(
@@ -121,12 +132,20 @@ class ScanUseCase(
             scannedFileDao.all().associateBy { it.path }
         }
 
-        // 3. READ_INFO
+        // 3. READ_INFO (Adaptive concurrency honoring battery saver & low-power setting)
         emitThrottled(ScanProgress(phase = ScanPhase.READING_INFO, total = totalFiles))
+        val isBatterySaver = settings.lowPowerMode || runCatching {
+            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+        }.getOrDefault(false)
         var unreadableCount = 0
-        val metadataDispatcher = Dispatchers.IO.limitedParallelism(3)
+        var corruptCount = 0
+        val metadataDispatcher = ioDispatcher.limitedParallelism(if (isBatterySaver) 2 else 3)
+        val entitiesByPath = HashMap<String, ScannedFileEntity>(candidateFiles.size)
         val entitiesToSave = ArrayList<ScannedFileEntity>(candidateFiles.size)
         val hydratedFiles = ArrayList<MediaFile>(candidateFiles.size)
+
+        val dirtyPaths = HashSet<String>(maxOf(16, candidateFiles.size / 4))
+        val unchangedPaths = ArrayList<String>(candidateFiles.size)
 
         var processedCount = 0
         val infoBatch = ArrayList<ScannedFileEntity>(200)
@@ -142,6 +161,7 @@ class ScanUseCase(
             val entity: ScannedFileEntity
             if (canReuse) {
                 entity = cached!!.copy(lastSeenScanId = scanId)
+                unchangedPaths.add(entity.path)
             } else {
                 var audioMeta: AudioMeta? = null
                 var videoMeta: VideoMeta? = null
@@ -193,12 +213,15 @@ class ScanUseCase(
                     quickHash = null,
                     fullHash = null,
                     pHash = null,
+                    docSimHash = null,
                     uri = file.uri,
                     lastSeenScanId = scanId
                 )
+                dirtyPaths.add(entity.path)
+                infoBatch.add(entity)
             }
 
-            infoBatch.add(entity)
+            entitiesByPath[entity.path] = entity
             entitiesToSave.add(entity)
             hydratedFiles.add(entity.toMediaFile())
 
@@ -227,15 +250,24 @@ class ScanUseCase(
             }
             infoBatch.clear()
         }
+        if (unchangedPaths.isNotEmpty()) {
+            withContext(ioDispatcher) {
+                unchangedPaths.chunked(450).forEach { chunk ->
+                    scannedFileDao.markSeenBatch(scanId, chunk)
+                }
+            }
+        }
 
-        // 4. HASHING (3-stage exact pipeline: size -> quick -> full, on limitedParallelism(2))
+        // 4. HASHING (Parallel 3-stage pipeline: size -> quick -> full, pHash & audio fingerprint)
         emitThrottled(ScanProgress(phase = ScanPhase.HASHING, total = totalFiles))
-        val hashDispatcher = Dispatchers.IO.limitedParallelism(2)
+        val parallelism = if (isBatterySaver) 2 else 4
+        val hashSemaphore = Semaphore(parallelism)
         val filesByPath = hydratedFiles.associateBy { it.path }.toMutableMap()
 
         fun openStream(f: MediaFile): InputStream {
             return if (f.uri != null) {
-                context.contentResolver.openInputStream(Uri.parse(f.uri))!!
+                context.contentResolver.openInputStream(Uri.parse(f.uri))
+                    ?: throw IllegalStateException("Cannot open URI stream for ${f.name}")
             } else {
                 FileInputStream(f.path)
             }
@@ -244,89 +276,191 @@ class ScanUseCase(
         // Stage 1: Group by size
         val bySize = hydratedFiles.groupBy { it.sizeBytes }.filter { it.value.size >= 2 }
         val candidateForQuick = bySize.values.flatten()
-
-        var hashedCount = 0
         val totalToHash = candidateForQuick.size
+        val hashedCounter = AtomicInteger(0)
 
-        // Stage 2: Quick hash
-        for (f in candidateForQuick) {
-            coroutineContext.ensureActive()
-            hashedCount++
-            var curEntity = entitiesToSave.find { it.path == f.path }
-            if (curEntity?.quickHash == null) {
-                val qHash = withContext(hashDispatcher) {
-                    try {
-                        hasher.quick({ openStream(f) }, f.sizeBytes)
-                    } catch (e: Exception) {
-                        null
+        // Stage 2: Parallel quick hash
+        val quickResults = ConcurrentHashMap<String, String>()
+        coroutineScope {
+            candidateForQuick.map { f ->
+                async(ioDispatcher) {
+                    val existing = entitiesByPath[f.path]?.quickHash
+                    if (existing != null) {
+                        quickResults[f.path] = existing
+                    } else {
+                        hashSemaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            runCatching {
+                                hasher.quick({ openStream(f) }, f.sizeBytes)
+                            }.onSuccess { qHash ->
+                                if (qHash != null) quickResults[f.path] = qHash
+                            }.onFailure { err ->
+                                diagnosticsLogger?.logWarning(
+                                    DiagnosticsSubsystem.SCAN,
+                                    "Quick hash skipped for ${f.name}",
+                                    err.localizedMessage
+                                )
+                            }
+                        }
                     }
+                    val doneNow = hashedCounter.incrementAndGet()
+                    emitThrottled(
+                        ScanProgress(
+                            phase = ScanPhase.HASHING,
+                            processed = doneNow,
+                            total = totalToHash,
+                            currentPath = f.name
+                        )
+                    )
                 }
-                if (curEntity != null) {
-                    curEntity = curEntity.copy(quickHash = qHash)
-                    val idx = entitiesToSave.indexOfFirst { it.path == f.path }
-                    if (idx != -1) entitiesToSave[idx] = curEntity
-                }
-            }
-            emitThrottled(
-                ScanProgress(
-                    phase = ScanPhase.HASHING,
-                    processed = hashedCount,
-                    total = totalToHash,
-                    currentPath = f.name
-                )
-            )
+            }.awaitAll()
         }
 
-        // Stage 3: Full SHA-256 for identical (size, quick)
+        for (i in entitiesToSave.indices) {
+            val path = entitiesToSave[i].path
+            val q = quickResults[path]
+            if (q != null && entitiesToSave[i].quickHash == null) {
+                val updated = entitiesToSave[i].copy(quickHash = q)
+                entitiesToSave[i] = updated
+                entitiesByPath[path] = updated
+                dirtyPaths.add(path)
+            }
+        }
+
+        // Stage 3: Parallel Full SHA-256 for identical (size, quick)
         val byQuick = candidateForQuick.groupBy {
-            val q = entitiesToSave.find { e -> e.path == it.path }?.quickHash
-            it.sizeBytes to q
+            it.sizeBytes to entitiesByPath[it.path]?.quickHash
         }.filter { it.key.second != null && it.value.size >= 2 }
 
         val candidateForFull = byQuick.values.flatten()
-        for (f in candidateForFull) {
-            coroutineContext.ensureActive()
-            var curEntity = entitiesToSave.find { it.path == f.path }
-            if (curEntity?.fullHash == null) {
-                val fHash = withContext(hashDispatcher) {
-                    try {
-                        hasher.full { openStream(f) }
-                    } catch (e: Exception) {
-                        null
+        val fullResults = ConcurrentHashMap<String, String>()
+        coroutineScope {
+            candidateForFull.map { f ->
+                async(ioDispatcher) {
+                    val existing = entitiesByPath[f.path]?.fullHash
+                    if (existing != null) {
+                        fullResults[f.path] = existing
+                    } else {
+                        hashSemaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            runCatching {
+                                hasher.full { openStream(f) }
+                            }.onSuccess { fHash ->
+                                if (fHash != null) fullResults[f.path] = fHash
+                            }.onFailure { err ->
+                                diagnosticsLogger?.logWarning(
+                                    DiagnosticsSubsystem.SCAN,
+                                    "SHA-256 hash failed for ${f.name}",
+                                    err.localizedMessage
+                                )
+                            }
+                        }
                     }
                 }
-                if (curEntity != null) {
-                    curEntity = curEntity.copy(fullHash = fHash)
-                    val idx = entitiesToSave.indexOfFirst { it.path == f.path }
-                    if (idx != -1) entitiesToSave[idx] = curEntity
-                    filesByPath[f.path] = f.copy(fullHash = fHash)
-                }
+            }.awaitAll()
+        }
+
+        for (i in entitiesToSave.indices) {
+            val path = entitiesToSave[i].path
+            val full = fullResults[path]
+            if (full != null && entitiesToSave[i].fullHash == null) {
+                val updated = entitiesToSave[i].copy(fullHash = full)
+                entitiesToSave[i] = updated
+                entitiesByPath[path] = updated
+                filesByPath[path]?.let { filesByPath[path] = it.copy(fullHash = full) }
+                dirtyPaths.add(path)
             }
         }
 
-        // Perceptual hash for images (if enabled and !lowPowerMode)
+        // Parallel Perceptual hash for full-size images (skip tiny <48KB / <180px thumbnails)
         if (settings.scanImages && settings.detectSimilarImages && !settings.lowPowerMode) {
-            val images = hydratedFiles.filter { it.category == MediaCategory.IMAGE }
-            for (img in images) {
-                coroutineContext.ensureActive()
-                var curEntity = entitiesToSave.find { it.path == img.path }
-                if (curEntity?.pHash == null) {
-                    val pHash = withContext(hashDispatcher) {
-                        PerceptualHash.dHash(img.path)
+            val images = hydratedFiles.filter { img ->
+                img.category == MediaCategory.IMAGE &&
+                    img.sizeBytes >= 48 * 1024L &&
+                    ((img.width == null || img.width >= 180) && (img.height == null || img.height >= 180))
+            }
+            val pHashResults = ConcurrentHashMap<String, Long>()
+            coroutineScope {
+                images.map { img ->
+                    async(defaultDispatcher) {
+                        val existing = entitiesByPath[img.path]?.pHash
+                        if (existing == null) {
+                            hashSemaphore.withPermit {
+                                currentCoroutineContext().ensureActive()
+                                runCatching {
+                                    PerceptualHash.dHash(img.path)
+                                }.onSuccess { pHash ->
+                                    if (pHash != null) pHashResults[img.path] = pHash
+                                }.onFailure { err ->
+                                    diagnosticsLogger?.logWarning(
+                                        DiagnosticsSubsystem.SCAN,
+                                        "Perceptual hash failed for ${img.name}",
+                                        err.localizedMessage
+                                    )
+                                }
+                            }
+                        }
                     }
-                    if (curEntity != null && pHash != null) {
-                        curEntity = curEntity.copy(pHash = pHash)
-                        val idx = entitiesToSave.indexOfFirst { it.path == img.path }
-                        if (idx != -1) entitiesToSave[idx] = curEntity
-                        filesByPath[img.path] = img.copy(pHash = pHash)
-                    }
+                }.awaitAll()
+            }
+
+            for (i in entitiesToSave.indices) {
+                val path = entitiesToSave[i].path
+                val ph = pHashResults[path]
+                if (ph != null && entitiesToSave[i].pHash == null) {
+                    val updated = entitiesToSave[i].copy(pHash = ph)
+                    entitiesToSave[i] = updated
+                    entitiesByPath[path] = updated
+                    filesByPath[path]?.let { filesByPath[path] = it.copy(pHash = ph) }
+                    dirtyPaths.add(path)
                 }
             }
         }
 
-        // Save updated hashes to Room
-        withContext(ioDispatcher) {
-            scannedFileDao.upsertAll(entitiesToSave)
+        // Parallel Document & PDF SimHash for near-duplicate document detection
+        val docHashes = ConcurrentHashMap<String, Long>()
+        if (settings.scanDocuments && !settings.lowPowerMode) {
+            val docs = hydratedFiles.filter { doc ->
+                doc.category == MediaCategory.DOCUMENT &&
+                    doc.sizeBytes in 64L..(25L * 1024L * 1024L) &&
+                    DocumentSimilarity.isSupportedExtension(doc.extension)
+            }
+            docs.forEach { d ->
+                entitiesByPath[d.path]?.docSimHash?.let { docHashes[d.path] = it }
+            }
+            coroutineScope {
+                docs.filter { !docHashes.containsKey(it.path) }.map { doc ->
+                    async(ioDispatcher) {
+                        hashSemaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            runCatching {
+                                DocumentSimilarity.computeSimHash(doc.path, doc.extension)
+                            }.onSuccess { sh ->
+                                if (sh != null) docHashes[doc.path] = sh
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+            for (i in entitiesToSave.indices) {
+                val path = entitiesToSave[i].path
+                val sh = docHashes[path]
+                if (sh != null && entitiesToSave[i].docSimHash == null) {
+                    entitiesToSave[i] = entitiesToSave[i].copy(docSimHash = sh)
+                    entitiesByPath[path] = entitiesToSave[i]
+                    dirtyPaths.add(path)
+                }
+            }
+        }
+
+        // Dirty-only incremental upsert to Room (avoids rewriting unchanged cached rows)
+        val dirtyEntities = entitiesToSave.filter { it.path in dirtyPaths }
+        if (dirtyEntities.isNotEmpty()) {
+            withContext(ioDispatcher) {
+                dirtyEntities.chunked(300).forEach { chunk ->
+                    scannedFileDao.upsertAll(chunk)
+                }
+            }
         }
 
         // 5. COMPARING
@@ -360,34 +494,72 @@ class ScanUseCase(
             }
         }
 
-        // B. Similar images (pHash pigeonhole distance <= maxDist)
+        // B. Similar images (Multi-band LSH pigeonhole bucketing -> sub-quadratic exact verification)
         if (settings.scanImages && settings.detectSimilarImages && !settings.lowPowerMode) {
-            val maxDist = ((100 - settings.imageSimilarity) * 64 / 100).coerceAtLeast(1)
-            val imagesWithHash = allMedia.filter { it.category == MediaCategory.IMAGE && it.pHash != null && it.pHash != 0L && it.pHash != -1L }
-            for (i in 0 until imagesWithHash.size) {
-                for (j in i + 1 until imagesWithHash.size) {
-                    val imgA = imagesWithHash[i]
-                    val imgB = imagesWithHash[j]
-                    if (imgA.pHash == null || imgB.pHash == null) continue
-                    val dist = PerceptualHash.distance(imgA.pHash, imgB.pHash)
-                    if (dist <= maxDist) {
-                        // Check aspect ratio within 3%
-                        val arA = if ((imgA.height ?: 0) > 0) (imgA.width ?: 1).toFloat() / imgA.height!! else 1f
-                        val arB = if ((imgB.height ?: 0) > 0) (imgB.width ?: 1).toFloat() / imgB.height!! else 1f
-                        if (abs(arA - arB) <= 0.03f * arA) {
-                            val aIdx = indexByPath[imgA.path] ?: continue
-                            val bIdx = indexByPath[imgB.path] ?: continue
-                            val score = 1.0f - (dist / 64f)
-                            edges.add(Edge(aIdx, bIdx, MatchType.SIMILAR_IMAGE, score))
+            val maxDist = ((100 - settings.imageSimilarity) * 64 / 100).coerceIn(1, 15)
+            val imagesWithHash = allMedia.filter {
+                it.category == MediaCategory.IMAGE && it.pHash != null && it.pHash != 0L && it.pHash != -1L
+            }
+
+            fun evaluateImagePair(imgA: MediaFile, imgB: MediaFile) {
+                val pA = imgA.pHash ?: return
+                val pB = imgB.pHash ?: return
+                val dist = PerceptualHash.distance(pA, pB)
+                if (dist <= maxDist) {
+                    val arA = if ((imgA.height ?: 0) > 0) (imgA.width ?: 1).toFloat() / imgA.height!! else 1f
+                    val arB = if ((imgB.height ?: 0) > 0) (imgB.width ?: 1).toFloat() / imgB.height!! else 1f
+                    if (abs(arA - arB) <= 0.03f * arA) {
+                        val aIdx = indexByPath[imgA.path] ?: return
+                        val bIdx = indexByPath[imgB.path] ?: return
+                        val score = 1.0f - (dist / 64f)
+                        edges.add(Edge(aIdx, bIdx, MatchType.SIMILAR_IMAGE, score))
+                    }
+                }
+            }
+
+            if (imagesWithHash.size <= 120) {
+                for (i in 0 until imagesWithHash.size) {
+                    for (j in i + 1 until imagesWithHash.size) {
+                        evaluateImagePair(imagesWithHash[i], imagesWithHash[j])
+                    }
+                }
+            } else {
+                // Disjoint k-band pigeonhole partition: k > maxDist guarantees 0 false negatives
+                val (bandCount, bandBits) = if (maxDist <= 7) 8 to 8 else 16 to 4
+                val bandMask = (1L shl bandBits) - 1L
+                val buckets = HashMap<Long, MutableList<Int>>(imagesWithHash.size * bandCount / 4)
+                for (i in imagesWithHash.indices) {
+                    val hash = imagesWithHash[i].pHash ?: continue
+                    for (b in 0 until bandCount) {
+                        val slice = (hash ushr (b * bandBits)) and bandMask
+                        val key = (b.toLong() shl 16) or slice
+                        buckets.getOrPut(key) { ArrayList(2) }.add(i)
+                    }
+                }
+                val seenPairs = HashSet<Long>()
+                for (bucket in buckets.values) {
+                    if (bucket.size < 2) continue
+                    for (x in 0 until bucket.size) {
+                        val i = bucket[x]
+                        for (y in x + 1 until bucket.size) {
+                            val j = bucket[y]
+                            val lo = minOf(i, j)
+                            val hi = maxOf(i, j)
+                            val pairKey = (lo.toLong() shl 32) or hi.toLong()
+                            if (seenPairs.add(pairKey)) {
+                                evaluateImagePair(imagesWithHash[lo], imagesWithHash[hi])
+                            }
                         }
                     }
                 }
             }
         }
 
-        // C. Same audio tags (title + artist, duration within 2000 ms)
+        // C. Same audio tags (title + artist, duration within 2000 ms) + Acoustic Fingerprint clusters
         if (settings.scanAudio && settings.detectAudioTags) {
-            val audioFiles = allMedia.filter { it.category == MediaCategory.AUDIO && !it.title.isNullOrBlank() && !it.artist.isNullOrBlank() }
+            val audioFiles = allMedia.filter {
+                it.category == MediaCategory.AUDIO && !it.title.isNullOrBlank() && !it.artist.isNullOrBlank()
+            }
             val byTags = audioFiles.groupBy { Names.tag(it.title) + "|" + Names.tag(it.artist) }
             for ((key, group) in byTags) {
                 if (group.size >= 2 && !key.startsWith("null|")) {
@@ -402,6 +574,59 @@ class ScanUseCase(
                             val albumBonus = if (!a.album.isNullOrBlank() && a.album.equals(b.album, ignoreCase = true)) 0.05f else 0f
                             val score = (0.90f + albumBonus).coerceAtMost(0.95f)
                             edges.add(Edge(aIdx, bIdx, MatchType.SAME_AUDIO_TAGS, score))
+                        }
+                    }
+                }
+            }
+        }
+
+        // C2. Acoustic fingerprinting for duration-clustered audio tracks (catches untagged or re-encoded copies)
+        if (settings.scanAudio && !settings.lowPowerMode) {
+            val durationAudio = allMedia
+                .filter { it.category == MediaCategory.AUDIO && (it.durationMs ?: 0L) >= 5_000L }
+                .sortedBy { it.durationMs ?: 0L }
+            if (durationAudio.size >= 2) {
+                val clusteredCandidates = LinkedHashSet<MediaFile>()
+                for (i in durationAudio.indices) {
+                    val curDur = durationAudio[i].durationMs ?: continue
+                    val prevMatch = i > 0 && abs(curDur - (durationAudio[i - 1].durationMs ?: 0L)) <= 2_000L
+                    val nextMatch = i + 1 < durationAudio.size && abs(curDur - (durationAudio[i + 1].durationMs ?: 0L)) <= 2_000L
+                    if (prevMatch || nextMatch) {
+                        clusteredCandidates.add(durationAudio[i])
+                    }
+                }
+
+                if (clusteredCandidates.size >= 2) {
+                    val fingerprints = ConcurrentHashMap<String, Long>()
+                    coroutineScope {
+                        clusteredCandidates.map { track ->
+                            async(ioDispatcher) {
+                                hashSemaphore.withPermit {
+                                    currentCoroutineContext().ensureActive()
+                                    val fp = AudioFingerprint.compute(track.path, track.durationMs)
+                                    if (fp != null) fingerprints[track.path] = fp
+                                }
+                            }
+                        }.awaitAll()
+                    }
+
+                    val sortedCluster = clusteredCandidates.sortedBy { it.durationMs ?: 0L }
+                    for (i in sortedCluster.indices) {
+                        val a = sortedCluster[i]
+                        val fpA = fingerprints[a.path] ?: continue
+                        val durA = a.durationMs ?: continue
+                        for (j in i + 1 until sortedCluster.size) {
+                            val b = sortedCluster[j]
+                            val durB = b.durationMs ?: break
+                            if (durB - durA > 2_000L) break
+                            if (!a.fullHash.isNullOrBlank() && a.fullHash == b.fullHash) continue
+                            val fpB = fingerprints[b.path] ?: continue
+                            val sim = AudioFingerprint.similarity(fpA, fpB)
+                            if (sim >= 0.84f) {
+                                val aIdx = indexByPath[a.path] ?: continue
+                                val bIdx = indexByPath[b.path] ?: continue
+                                edges.add(Edge(aIdx, bIdx, MatchType.SAME_AUDIO_TAGS, sim.coerceIn(0.84f, 0.96f)))
+                            }
                         }
                     }
                 }
@@ -434,6 +659,55 @@ class ScanUseCase(
                             val aIdx = indexByPath[a.path] ?: continue
                             val bIdx = indexByPath[b.path] ?: continue
                             edges.add(Edge(aIdx, bIdx, MatchType.NAME_VARIATION, 0.70f))
+                        }
+                    }
+                }
+            }
+        }
+
+        // D2. Near-duplicate PDF & Text documents (16-band SimHash LSH + Jaccard verification)
+        if (settings.scanDocuments && !settings.lowPowerMode && docHashes.size >= 2) {
+            val docCandidates = allMedia.filter { docHashes.containsKey(it.path) }
+            if (docCandidates.size >= 2) {
+                val buckets = HashMap<Long, MutableList<Int>>(docCandidates.size * 4)
+                for (i in docCandidates.indices) {
+                    val sh = docHashes[docCandidates[i].path] ?: continue
+                    for (b in 0 until 16) {
+                        val slice = (sh ushr (b * 4)) and 0xFL
+                        val key = (b.toLong() shl 16) or slice
+                        buckets.getOrPut(key) { ArrayList(2) }.add(i)
+                    }
+                }
+                val seenDocPairs = HashSet<Long>()
+                for (bucket in buckets.values) {
+                    if (bucket.size < 2) continue
+                    for (x in 0 until bucket.size) {
+                        val i = bucket[x]
+                        for (y in x + 1 until bucket.size) {
+                            val j = bucket[y]
+                            val lo = minOf(i, j)
+                            val hi = maxOf(i, j)
+                            val pairKey = (lo.toLong() shl 32) or hi.toLong()
+                            if (!seenDocPairs.add(pairKey)) continue
+
+                            val docA = docCandidates[lo]
+                            val docB = docCandidates[hi]
+                            if (!docA.fullHash.isNullOrBlank() && docA.fullHash == docB.fullHash) continue
+                            val shA = docHashes[docA.path] ?: continue
+                            val shB = docHashes[docB.path] ?: continue
+                            if (DocumentSimilarity.hammingDistance(shA, shB) <= 14) {
+                                val jaccard = DocumentSimilarity.jaccardSimilarity(
+                                    docA.path,
+                                    docA.extension,
+                                    docB.path,
+                                    docB.extension
+                                )
+                                if (jaccard >= 0.72f) {
+                                    val aIdx = indexByPath[docA.path] ?: continue
+                                    val bIdx = indexByPath[docB.path] ?: continue
+                                    edges.add(Edge(aIdx, bIdx, MatchType.SIMILAR_DOCUMENT, jaccard.coerceIn(0.72f, 0.98f)))
+                                }
+                            }
                         }
                     }
                 }
@@ -491,6 +765,21 @@ class ScanUseCase(
             groupEntity to memberEntities
         }
 
+        // Inspect lightweight corrupt/unplayable candidates among scanned files
+        val corruptPaths = ArrayList<String>()
+        for (media in allMedia) {
+            val suspectSmall = media.sizeBytes < 128L * 1024L &&
+                media.category in setOf(MediaCategory.IMAGE, MediaCategory.AUDIO, MediaCategory.VIDEO, MediaCategory.ARCHIVE)
+            val suspectBrokenMeta = media.path in unreadablePaths
+            if (suspectSmall || suspectBrokenMeta) {
+                val finding = CorruptMediaDetector.inspectFile(media)
+                if (finding != null) {
+                    corruptCount++
+                    corruptPaths.add("${media.path} [${finding.reason.label}]")
+                }
+            }
+        }
+
         // 6. SAVING
         emitThrottled(ScanProgress(phase = ScanPhase.SAVING, groupsFound = groupPairs.size))
         withContext(ioDispatcher) {
@@ -498,23 +787,75 @@ class ScanUseCase(
             if (rootOverride == null) {
                 scannedFileDao.deleteNotSeen(scanId)
             }
-            if (unreadablePaths.isNotEmpty()) {
+            if (unreadablePaths.isNotEmpty() || corruptPaths.isNotEmpty()) {
                 runCatching {
                     val logFile = File(context.filesDir, "scan_issues.log")
-                    logFile.writeText(unreadablePaths.take(200).joinToString("\n"))
+                    val lines = (unreadablePaths.take(150) + corruptPaths.take(100))
+                    logFile.writeText(lines.joinToString("\n"))
                 }
+            }
+            val finishedNow = System.currentTimeMillis()
+            val (deviceTotalBytes, deviceFreeBytes) = runCatching {
+                val statFs = StatFs(Environment.getExternalStorageDirectory().path)
+                statFs.totalBytes to statFs.availableBytes
+            }.getOrDefault(0L to 0L)
+            val computedHealthScore = if (deviceTotalBytes > 0L) {
+                val catTotals = allMedia.groupBy { it.category }.mapValues { (cat, list) ->
+                    CategoryTotal(
+                        category = cat.name,
+                        count = list.size,
+                        bytes = list.sumOf { it.sizeBytes }
+                    )
+                }
+                val pseudoStats = HomeStats(
+                    totalBytes = deviceTotalBytes,
+                    freeBytes = deviceFreeBytes,
+                    categoryTotals = catTotals,
+                    openGroups = groupPairs.size,
+                    reclaimableBytes = totalReclaimable,
+                    trashCount = 0,
+                    trashBytes = 0L,
+                    lastScanAt = finishedNow,
+                    totalFreedBytes = 0L
+                )
+                ComputeHealthScoreUseCase().compute(pseudoStats, emptyList()).score
+            } else {
+                null
             }
             scanSessionDao.update(
                 ScanSessionEntity(
                     id = scanId,
                     startedAt = startTime,
-                    finishedAt = System.currentTimeMillis(),
+                    finishedAt = finishedNow,
                     filesScanned = totalFiles,
                     groupsFound = groupPairs.size,
                     reclaimableBytes = totalReclaimable,
-                    unreadableFiles = unreadableCount
+                    unreadableFiles = unreadableCount,
+                    healthScore = computedHealthScore,
+                    freeBytesSnapshot = deviceFreeBytes.takeIf { deviceTotalBytes > 0L }
                 )
             )
+            if (scanSnapshotDao != null && rootOverride == null) {
+                val folderMap = HashMap<String, Pair<Int, Long>>()
+                val catMap = HashMap<String, Pair<Int, Long>>()
+                for (f in allMedia) {
+                    val fCur = folderMap[f.folder]
+                    folderMap[f.folder] = ((fCur?.first ?: 0) + 1) to ((fCur?.second ?: 0L) + f.sizeBytes)
+                    val cKey = f.category.name
+                    val cCur = catMap[cKey]
+                    catMap[cKey] = ((cCur?.first ?: 0) + 1) to ((cCur?.second ?: 0L) + f.sizeBytes)
+                }
+                val snaps = ComputeStorageDiffUseCase.buildSnapshotEntities(
+                    scanId = scanId,
+                    capturedAt = finishedNow,
+                    filesByFolder = folderMap,
+                    filesByCategory = catMap
+                )
+                if (snaps.isNotEmpty()) {
+                    scanSnapshotDao.insertAll(snaps)
+                    scanSnapshotDao.pruneOld(8)
+                }
+            }
         }
 
         emitThrottled(
@@ -531,7 +872,8 @@ class ScanUseCase(
             filesScanned = totalFiles,
             groupsFound = groupPairs.size,
             reclaimableBytes = totalReclaimable,
-            unreadableFiles = unreadableCount
+            unreadableFiles = unreadableCount,
+            corruptFilesCount = corruptCount
         )
     }
 }

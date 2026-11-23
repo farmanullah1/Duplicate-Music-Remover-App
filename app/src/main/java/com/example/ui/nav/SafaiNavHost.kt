@@ -23,6 +23,7 @@ import com.example.ui.audit.PhotoAuditScreen
 import com.example.ui.duplicates.CompareScreen
 import com.example.ui.duplicates.DuplicatesScreen
 import com.example.ui.folders.QuickFolderCleanerScreen
+import com.example.ui.history.CleanupHistoryScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.inspector.ApkInspectorScreen
 import com.example.ui.junk.JunkScreen
@@ -41,7 +42,11 @@ fun SafaiNavHost(
     startDestination: String,
     snackbarHostState: SnackbarHostState,
     innerPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    autoOpenSmartClean: Boolean = false,
+    onConsumeAutoSmartClean: () -> Unit = {},
+    pendingShareUris: List<android.net.Uri> = emptyList(),
+    onClearPendingShareUris: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
 
@@ -85,9 +90,11 @@ fun SafaiNavHost(
             ) { it / 12 }
         },
         exitTransition = { fadeOut(tween(180)) },
-        popEnterTransition = { fadeIn(tween(240)) },
+        popEnterTransition = {
+            fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))
+        },
         popExitTransition = {
-            fadeOut(tween(180)) + slideOutHorizontally(
+            fadeOut(tween(180)) + scaleOut(targetScale = 0.92f, animationSpec = tween(180)) + slideOutHorizontally(
                 animationSpec = spring(
                     dampingRatio = 0.88f,
                     stiffness = Spring.StiffnessMedium,
@@ -125,6 +132,8 @@ fun SafaiNavHost(
                 onNavigateToQuickFolders = { navController.navigate(Route.QuickFolders.path) },
                 onNavigateToRoute = { route -> navController.navigate(route.path) },
                 onOpenDiagnostics = { navigateToSettings() },
+                autoOpenSmartClean = autoOpenSmartClean,
+                onConsumeAutoSmartClean = onConsumeAutoSmartClean,
                 onShowSnackbar = { showSnackbar(it) },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
             )
@@ -227,6 +236,7 @@ fun SafaiNavHost(
                     }
                 },
                 onNavigateToScan = { navController.navigate(Route.Home.path) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) },
                 onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) }
             )
@@ -240,7 +250,9 @@ fun SafaiNavHost(
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
-                onShowSnackbar = { showSnackbar(it) }
+                onShowSnackbar = { showSnackbar(it) },
+                pendingShareUris = pendingShareUris,
+                onClearPendingShareUris = onClearPendingShareUris
             )
         }
 
@@ -252,7 +264,8 @@ fun SafaiNavHost(
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
-                onShowSnackbar = { showSnackbar(it) }
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
             )
         }
 
@@ -286,6 +299,19 @@ fun SafaiNavHost(
 
         composable(Route.RecycleBin.path) {
             RecycleBinScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
+                onOpenHistory = { navController.navigate(Route.CleanupHistory.path) },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) }
+            )
+        }
+
+        composable(Route.CleanupHistory.path) {
+            CleanupHistoryScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
                         navController.navigate(Route.Home.path)

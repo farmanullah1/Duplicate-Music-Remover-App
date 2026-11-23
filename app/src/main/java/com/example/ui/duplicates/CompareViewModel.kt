@@ -19,7 +19,9 @@ import java.io.File
 data class CompareUiState(
     val groups: List<DuplicateGroupUi> = emptyList(),
     val currentIndex: Int = 0,
-    val fileKeepOverrides: Map<String, Boolean> = emptyMap()
+    val fileKeepOverrides: Map<String, Boolean> = emptyMap(),
+    val aiPicking: Boolean = false,
+    val aiRationale: String? = null
 ) {
     val currentGroup: DuplicateGroupUi? get() = groups.getOrNull(currentIndex)
 }
@@ -38,6 +40,7 @@ class CompareViewModel(
 
     private val _currentIndex = MutableStateFlow(0)
     private val _fileKeepOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private val _aiState = MutableStateFlow<Pair<Boolean, Map<Long, String>>>(false to emptyMap())
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
@@ -48,13 +51,17 @@ class CompareViewModel(
     val uiState: StateFlow<CompareUiState> = combine(
         fileRepository.groupsUi(),
         _currentIndex,
-        _fileKeepOverrides
-    ) { groups, index, overrides ->
+        _fileKeepOverrides,
+        _aiState
+    ) { groups, index, overrides, aiPair ->
         val safeIndex = index.coerceIn(0, (groups.size - 1).coerceAtLeast(0))
+        val currGroup = groups.getOrNull(safeIndex)
         CompareUiState(
             groups = groups,
             currentIndex = safeIndex,
-            fileKeepOverrides = overrides
+            fileKeepOverrides = overrides,
+            aiPicking = aiPair.first,
+            aiRationale = currGroup?.let { aiPair.second[it.id] }
         )
     }.stateIn(
         viewModelScope,
@@ -115,6 +122,36 @@ class CompareViewModel(
 
         _fileKeepOverrides.value = overrides
         return true
+    }
+
+    fun aiPickBestForCurrentGroup(
+        geminiAdvisorService: com.example.data.ai.GeminiAdvisorService,
+        onResult: (String) -> Unit
+    ) {
+        val group = uiState.value.currentGroup ?: return
+        if (group.category != MediaCategory.IMAGE || group.files.size < 2) return
+        viewModelScope.launch {
+            _aiState.value = true to _aiState.value.second
+            val res = geminiAdvisorService.pickBestBurstKeeper(group.files.map { it.file })
+            res.onSuccess { rec ->
+                val overrides = _fileKeepOverrides.value.toMutableMap()
+                group.files.forEach { member ->
+                    overrides[member.file.path] = (member.file.path == rec.bestPath)
+                }
+                _fileKeepOverrides.value = overrides
+                val updated = _aiState.value.second.toMutableMap().apply {
+                    put(group.id, "${rec.confidenceLabel} confidence: ${rec.rationale}")
+                }
+                _aiState.value = false to updated
+                val chosenName = group.files.firstOrNull { it.file.path == rec.bestPath }?.file?.name ?: "best photo"
+                onResult("AI selected \"$chosenName\" to keep")
+            }.onFailure { err ->
+                _aiState.value = false to _aiState.value.second
+                val msg = err.localizedMessage ?: "AI photo evaluation failed"
+                _errorState.value = UiError(DiagnosticsSubsystem.SCAN, "AI Photo Picker Failed", msg, canRetry = false)
+                onResult(msg)
+            }
+        }
     }
 
     fun updateMetadata(path: String, title: String?, artist: String?, album: String?, onComplete: () -> Unit) {
