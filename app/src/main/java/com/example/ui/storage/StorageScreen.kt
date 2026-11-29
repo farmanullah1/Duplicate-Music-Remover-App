@@ -44,6 +44,7 @@ import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.*
 import com.example.ui.theme.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -65,7 +66,8 @@ fun StorageScreen(
                 fileRepository = c.fileRepository,
                 trashUseCase = c.trashUseCase,
                 diagnostics = c.diagnosticsLogger,
-                computeStorageDiffUseCase = c.computeStorageDiffUseCase
+                computeStorageDiffUseCase = c.computeStorageDiffUseCase,
+                folderZipArchiver = c.folderZipArchiver
             )
         })
     }
@@ -78,6 +80,7 @@ fun StorageScreen(
     val scanHistory by viewModel.scanHistory.collectAsStateWithLifecycle()
     val storageDiff by viewModel.storageDiff.collectAsStateWithLifecycle()
     val haptics = rememberSafaiHaptics()
+    val coroutineScope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showConfirmTrashDialog by remember { mutableStateOf(false) }
@@ -272,7 +275,8 @@ fun StorageScreen(
                 if (uiState.isSelectionMode) {
                     viewModel.clearSelection()
                 }
-            }
+            },
+            isTextInputActive = { previewingFile != null }
         )
     ) { contentModifier ->
         Column(modifier = contentModifier) {
@@ -465,8 +469,38 @@ fun StorageScreen(
                                             )
                                         },
                                         onDeleteFile = { node ->
-                                            viewModel.moveNodesToTrash(listOf(node.path)) {
-                                                onShowSnackbar("Moved ${node.name} to Recycle Bin")
+                                            viewModel.moveNodesToTrashWithIds(listOf(node.path)) { count, ids ->
+                                                if (count > 0 && ids.isNotEmpty()) {
+                                                    onShowSnackbarWithAction("Moved ${node.name} to Recycle Bin", "Undo") {
+                                                        viewModel.undoTrash(ids) { restored ->
+                                                            onShowSnackbar("Restored $restored item(s)")
+                                                        }
+                                                    }
+                                                } else {
+                                                    onShowSnackbar("Moved ${node.name} to Recycle Bin")
+                                                }
+                                            }
+                                        },
+                                        onArchiveFolder = { node ->
+                                            val outDir = java.io.File(
+                                                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                                                "Safai_Archives"
+                                            )
+                                            viewModel.archiveNodeToZip(node.path, outDir) { res ->
+                                                if (res.archivedCount > 0) {
+                                                    val msg = "Archived ${res.archivedCount} file(s) -> ${res.archiveFile?.name ?: "archive.zip"}"
+                                                    if (res.trashIds.isNotEmpty()) {
+                                                        onShowSnackbarWithAction(msg, "Undo") {
+                                                            viewModel.undoTrash(res.trashIds) { restored ->
+                                                                onShowSnackbar("Restored $restored original file(s)")
+                                                            }
+                                                        }
+                                                    } else {
+                                                        onShowSnackbar(msg)
+                                                    }
+                                                } else {
+                                                    onShowSnackbar(res.error ?: "No files archived")
+                                                }
                                             }
                                         }
                                     )
@@ -753,6 +787,19 @@ fun StorageScreen(
                                                     onShowSnackbar("Moved ${activePreview.name} to Recycle Bin")
                                                 }
                                             }
+                                        },
+                                        onSecureShred = {
+                                            coroutineScope.launch {
+                                                val res = appContainer.secureShredder.shredFiles(listOf(activePreview), passes = 2)
+                                                if (res.shreddedCount > 0) {
+                                                    previewingFile = null
+                                                    appContainer.statsRepository.refresh()
+                                                    viewModel.analyze()
+                                                    onShowSnackbar("Securely shredded ${activePreview.name}")
+                                                } else {
+                                                    onShowSnackbar(res.failures.firstOrNull() ?: "Could not shred ${activePreview.name}")
+                                                }
+                                            }
                                         }
                                     )
                                 }
@@ -874,6 +921,18 @@ fun StorageScreen(
                         }
                     } else {
                         onShowSnackbar("Moved ${file.name} to Recycle Bin")
+                    }
+                }
+            },
+            onSecureShred = {
+                coroutineScope.launch {
+                    val res = appContainer.secureShredder.shredFiles(listOf(file), passes = 2)
+                    if (res.shreddedCount > 0) {
+                        appContainer.statsRepository.refresh()
+                        viewModel.analyze()
+                        onShowSnackbar("Securely shredded ${file.name}")
+                    } else {
+                        onShowSnackbar(res.failures.firstOrNull() ?: "Could not shred ${file.name}")
                     }
                 }
             }

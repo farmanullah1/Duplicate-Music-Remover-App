@@ -17,9 +17,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VaultItemEntity::class,
         ScanFolderSnapshotEntity::class,
         CleanupHistoryEntity::class,
-        ScreenshotOcrEntity::class
+        ScreenshotOcrEntity::class,
+        FolderSyncStampEntity::class,
+        ScanCheckpointEntity::class,
+        SmartRuleEntity::class
     ],
-    version = 6,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -33,6 +36,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun scanSnapshotDao(): ScanSnapshotDao
     abstract fun cleanupHistoryDao(): CleanupHistoryDao
     abstract fun screenshotOcrDao(): ScreenshotOcrDao
+    abstract fun folderSyncStampDao(): FolderSyncStampDao
+    abstract fun scanCheckpointDao(): ScanCheckpointDao
+    abstract fun smartRuleDao(): SmartRuleDao
 
     companion object {
         val MIGRATION_3_4 = object : Migration(3, 4) {
@@ -110,6 +116,65 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_screenshot_ocr_index_indexedAt` ON `screenshot_ocr_index` (`indexedAt`)")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `folder_sync_stamps` (
+                        `folderPath` TEXT NOT NULL,
+                        `folderModifiedMs` INTEGER NOT NULL,
+                        `fileCount` INTEGER NOT NULL,
+                        `lastSyncedScanId` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`folderPath`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `scan_checkpoints` (
+                        `id` INTEGER NOT NULL,
+                        `scanId` INTEGER NOT NULL,
+                        `accessMode` TEXT NOT NULL,
+                        `phase` TEXT NOT NULL,
+                        `totalCandidates` INTEGER NOT NULL,
+                        `processedCount` INTEGER NOT NULL,
+                        `lastProcessedPath` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `smart_rules` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `sourceType` TEXT NOT NULL,
+                        `minAgeDays` INTEGER NOT NULL,
+                        `minSizeMb` INTEGER NOT NULL,
+                        `nameContains` TEXT NOT NULL,
+                        `actionType` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `includeInAutoClean` INTEGER NOT NULL,
+                        `lastMatchCount` INTEGER NOT NULL,
+                        `lastMatchedBytes` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_smart_rules_enabled` ON `smart_rules` (`enabled`)")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `scanned_files` ADD COLUMN `videoFrameHash` TEXT")
+                db.execSQL("ALTER TABLE `scanned_files` ADD COLUMN `burstGroupKey` TEXT")
             }
         }
     }

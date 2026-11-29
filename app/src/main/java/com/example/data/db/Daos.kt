@@ -298,3 +298,63 @@ interface ScreenshotOcrDao {
     @Query("DELETE FROM screenshot_ocr_index WHERE path = :path")
     suspend fun deleteByPath(path: String)
 }
+
+@Dao
+interface FolderSyncStampDao {
+    @Upsert
+    suspend fun upsertAll(stamps: List<FolderSyncStampEntity>)
+
+    @Query("SELECT * FROM folder_sync_stamps")
+    suspend fun all(): List<FolderSyncStampEntity>
+
+    @Query("DELETE FROM folder_sync_stamps")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ScanCheckpointDao {
+    @Upsert
+    suspend fun upsert(checkpoint: ScanCheckpointEntity)
+
+    @Query("SELECT * FROM scan_checkpoints WHERE id = 1 LIMIT 1")
+    fun observeActive(): Flow<ScanCheckpointEntity?>
+
+    @Query("SELECT * FROM scan_checkpoints WHERE id = 1 LIMIT 1")
+    suspend fun getActive(): ScanCheckpointEntity?
+
+    @Query("UPDATE scan_checkpoints SET isCompleted = 1, updatedAtMs = :nowMs WHERE id = 1")
+    suspend fun markCompleted(nowMs: Long)
+
+    @Query("DELETE FROM scan_checkpoints")
+    suspend fun clear()
+}
+
+@Dao
+interface SmartRuleDao {
+    @Insert
+    suspend fun insert(rule: SmartRuleEntity): Long
+
+    @Update
+    suspend fun update(rule: SmartRuleEntity)
+
+    @Query("SELECT * FROM smart_rules ORDER BY createdAtMs DESC")
+    fun allFlow(): Flow<List<SmartRuleEntity>>
+
+    @Query("SELECT * FROM smart_rules ORDER BY createdAtMs DESC")
+    suspend fun all(): List<SmartRuleEntity>
+
+    @Query("SELECT * FROM smart_rules WHERE enabled = 1")
+    suspend fun enabledRules(): List<SmartRuleEntity>
+
+    @Query("SELECT * FROM smart_rules WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): SmartRuleEntity?
+
+    @Query("UPDATE smart_rules SET enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean)
+
+    @Query("UPDATE smart_rules SET lastMatchCount = :count, lastMatchedBytes = :bytes WHERE id = :id")
+    suspend fun updateMatchStats(id: Long, count: Int, bytes: Long)
+
+    @Query("DELETE FROM smart_rules WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}

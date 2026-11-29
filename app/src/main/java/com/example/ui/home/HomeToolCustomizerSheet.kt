@@ -32,6 +32,7 @@ fun homeToolMeta(id: String): HomeToolMeta = when (id) {
     "duplicates" -> HomeToolMeta("duplicates", "Duplicates", "Review exact & similar sets", Icons.Rounded.ContentCopy, null)
     "photo_audit" -> HomeToolMeta("photo_audit", "Photo Audit", "Swipe blurry & receipt shots", Icons.Rounded.PhotoFilter, CatImage)
     "junk" -> HomeToolMeta("junk", "Junk Clean", "Temp caches & orphaned folders", Icons.Rounded.CleaningServices, CatApk)
+    "smart_rules" -> HomeToolMeta("smart_rules", "Smart Rules", "Custom auto-clean rules", Icons.Rounded.AutoFixHigh, CatDocument)
     "apk_inspector" -> HomeToolMeta("apk_inspector", "Downloads & Archives", "Inspect APKs, ZIPs & old files", Icons.Rounded.InstallMobile, Gold400)
     "social_cleaner" -> HomeToolMeta("social_cleaner", "Social Cleaner", "WhatsApp & Telegram junk", Icons.AutoMirrored.Rounded.Chat, CatVideo)
     "compressor" -> HomeToolMeta("compressor", "Media Compressor", "Shrink photos, video & audio", Icons.Rounded.Speed, null)

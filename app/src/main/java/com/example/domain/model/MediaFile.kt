@@ -18,7 +18,9 @@ data class MediaFile(
     val height: Int? = null,
     val fullHash: String? = null,
     val pHash: Long? = null,
-    val uri: String? = null
+    val uri: String? = null,
+    val videoFrameHash: String? = null,
+    val burstGroupKey: String? = null
 ) {
     val folder: String get() = path.substringBeforeLast('/', "")
 }

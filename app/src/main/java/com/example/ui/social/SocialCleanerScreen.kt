@@ -24,12 +24,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesomeMotion
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Timer
@@ -47,11 +51,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +96,7 @@ import com.example.ui.components.UnifiedFilterBar
 import com.example.ui.theme.rememberSafaiHaptics
 import com.example.ui.theme.CatApk
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.CatDocument
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatVideo
 import com.example.ui.theme.Danger
@@ -127,6 +136,51 @@ fun SocialCleanerScreen(
     var categoryToPurge by remember { mutableStateOf<SocialCategory?>(null) }
     var expandedCategory by remember { mutableStateOf<SocialCategory?>(null) }
     var guardReport by remember { mutableStateOf<HealthGuardReport?>(null) }
+    var playingVoicePath by remember { mutableStateOf<String?>(null) }
+    var isVoicePlaying by remember { mutableStateOf(false) }
+
+    val voicePlayer = remember(context) {
+        runCatching { ExoPlayer.Builder(context).build() }.getOrNull()
+    }
+    DisposableEffect(voicePlayer) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                isVoicePlaying = isPlaying
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    isVoicePlaying = false
+                    playingVoicePath = null
+                }
+            }
+        }
+        voicePlayer?.addListener(listener)
+        onDispose {
+            voicePlayer?.removeListener(listener)
+            voicePlayer?.release()
+        }
+    }
+
+    fun toggleVoicePlayback(file: File) {
+        val player = voicePlayer
+        if (player == null) {
+            SafeFileActions.openFile(context, file, "audio/*", appContainer.diagnosticsLogger)
+            return
+        }
+        if (playingVoicePath == file.absolutePath) {
+            if (player.isPlaying) {
+                player.pause()
+            } else {
+                player.play()
+            }
+        } else {
+            playingVoicePath = file.absolutePath
+            player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)))
+            player.prepare()
+            player.play()
+        }
+    }
 
     fun requestScan() {
         val report = PermissionHealthGuard.inspect(context)
@@ -236,6 +290,7 @@ fun SocialCleanerScreen(
             val categories = remember {
                 listOf(
                     SocialCategory.VOICE_NOTES to Icons.Rounded.Mic,
+                    SocialCategory.FORWARDED_MEMES to Icons.Rounded.AutoAwesomeMotion,
                     SocialCategory.SENT_DUPLICATES to Icons.AutoMirrored.Rounded.Send,
                     SocialCategory.STATUS_CACHE to Icons.Rounded.Timer,
                     SocialCategory.STICKERS_GIFS to Icons.Rounded.SentimentSatisfied
@@ -345,6 +400,8 @@ fun SocialCleanerScreen(
                                     summary = summary,
                                     icon = icon,
                                     isExpanded = isExpanded,
+                                    playingAudioPath = if (isVoicePlaying) playingVoicePath else null,
+                                    onTogglePlayAudio = { file -> toggleVoicePlayback(file) },
                                     onToggleExpand = {
                                         expandedCategory = if (isExpanded) null else cat
                                     },
@@ -360,7 +417,20 @@ fun SocialCleanerScreen(
                                             onShowSnackbar(outcome.message)
                                         }
                                     },
+                                    onMoveToVault = { item ->
+                                        if (playingVoicePath == item.file.absolutePath) {
+                                            voicePlayer?.stop()
+                                            playingVoicePath = null
+                                        }
+                                        viewModel.moveSingleToVault(item, appContainer.vaultRepository) { _, msg ->
+                                            onShowSnackbar(msg)
+                                        }
+                                    },
                                     onDeleteFile = { item ->
+                                        if (playingVoicePath == item.file.absolutePath) {
+                                            voicePlayer?.stop()
+                                            playingVoicePath = null
+                                        }
                                         viewModel.cleanSingleFileWithIds(item) { ids ->
                                             val msg = "Moved ${item.file.name} to Recycle Bin"
                                             if (ids.isNotEmpty()) {
@@ -396,6 +466,8 @@ fun SocialCleanerScreen(
                                     summary = summary,
                                     icon = icon,
                                     isExpanded = isExpanded,
+                                    playingAudioPath = if (isVoicePlaying) playingVoicePath else null,
+                                    onTogglePlayAudio = { file -> toggleVoicePlayback(file) },
                                     onToggleExpand = {
                                         expandedCategory = if (isExpanded) null else cat
                                     },
@@ -411,7 +483,20 @@ fun SocialCleanerScreen(
                                             onShowSnackbar(outcome.message)
                                         }
                                     },
+                                    onMoveToVault = { item ->
+                                        if (playingVoicePath == item.file.absolutePath) {
+                                            voicePlayer?.stop()
+                                            playingVoicePath = null
+                                        }
+                                        viewModel.moveSingleToVault(item, appContainer.vaultRepository) { _, msg ->
+                                            onShowSnackbar(msg)
+                                        }
+                                    },
                                     onDeleteFile = { item ->
+                                        if (playingVoicePath == item.file.absolutePath) {
+                                            voicePlayer?.stop()
+                                            playingVoicePath = null
+                                        }
                                         viewModel.cleanSingleFileWithIds(item) { ids ->
                                             val msg = "Moved ${item.file.name} to Recycle Bin"
                                             if (ids.isNotEmpty()) {
@@ -518,13 +603,17 @@ private fun SocialCategoryCard(
     summary: SocialCategorySummary,
     icon: ImageVector,
     isExpanded: Boolean,
+    playingAudioPath: String? = null,
+    onTogglePlayAudio: (File) -> Unit = {},
     onToggleExpand: () -> Unit,
     onPurge: () -> Unit,
     onOpenFile: (File) -> Unit,
+    onMoveToVault: (SocialMediaItem) -> Unit = {},
     onDeleteFile: (SocialMediaItem) -> Unit
 ) {
     val catColor = when (summary.category) {
         SocialCategory.VOICE_NOTES -> CatAudio
+        SocialCategory.FORWARDED_MEMES -> CatDocument
         SocialCategory.SENT_DUPLICATES -> CatImage
         SocialCategory.STATUS_CACHE -> CatVideo
         SocialCategory.STICKERS_GIFS -> CatApk
@@ -609,13 +698,18 @@ private fun SocialCategoryCard(
                             modifier = Modifier.padding(12.dp)
                         )
                     } else {
-                        summary.items.take(15).forEachIndexed { idx, item ->
+                        summary.items.take(20).forEachIndexed { idx, item ->
+                            val isPlaying = playingAudioPath == item.file.absolutePath
                             SocialFileItemRow(
                                 item = item,
+                                isAudioMemo = summary.category == SocialCategory.VOICE_NOTES,
+                                isPlaying = isPlaying,
+                                onTogglePlay = { onTogglePlayAudio(item.file) },
                                 onOpen = { onOpenFile(item.file) },
+                                onMoveToVault = { onMoveToVault(item) },
                                 onDelete = { onDeleteFile(item) }
                             )
-                            if (idx < summary.items.take(15).lastIndex) {
+                            if (idx < summary.items.take(20).lastIndex) {
                                 HorizontalDivider(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
                                     thickness = 0.5.dp,
@@ -623,9 +717,9 @@ private fun SocialCategoryCard(
                                 )
                             }
                         }
-                        if (summary.items.size > 15) {
+                        if (summary.items.size > 20) {
                             Text(
-                                text = "+ ${summary.items.size - 15} more files",
+                                text = "+ ${summary.items.size - 20} more files",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(10.dp)
@@ -641,7 +735,11 @@ private fun SocialCategoryCard(
 @Composable
 private fun SocialFileItemRow(
     item: SocialMediaItem,
+    isAudioMemo: Boolean = false,
+    isPlaying: Boolean = false,
+    onTogglePlay: () -> Unit = {},
     onOpen: () -> Unit,
+    onMoveToVault: () -> Unit = {},
     onDelete: () -> Unit
 ) {
     val dateStr = remember(item.modifiedMs) {
@@ -651,11 +749,25 @@ private fun SocialFileItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpen() }
+            .clickable { if (isAudioMemo) onTogglePlay() else onOpen() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        if (isAudioMemo) {
+            IconButton(
+                onClick = onTogglePlay,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause voice note" else "Play voice note",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.file.name,
@@ -664,16 +776,24 @@ private fun SocialFileItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val extra = item.clusterLabel?.let { " · $it" } ?: ""
             Text(
-                text = "$dateStr · ${Formatters.formatBytes(item.sizeBytes)} · ${item.app.displayName}",
+                text = "$dateStr · ${Formatters.formatBytes(item.sizeBytes)} · ${item.app.displayName}$extra",
                 style = MonoMetricStyle.copy(fontSize = 10.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onMoveToVault, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Lock, contentDescription = "Move to Vault", modifier = Modifier.size(18.dp))
+            }
+            if (!isAudioMemo) {
+                IconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open", modifier = Modifier.size(18.dp))
+                }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Danger, modifier = Modifier.size(18.dp))

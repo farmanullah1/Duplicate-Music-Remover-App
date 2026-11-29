@@ -30,7 +30,9 @@ data class ScannedFileEntity(
     val pHash: Long?,
     val docSimHash: Long? = null,
     val uri: String?,
-    val lastSeenScanId: Long
+    val lastSeenScanId: Long,
+    val videoFrameHash: String? = null,
+    val burstGroupKey: String? = null
 )
 
 @Entity(tableName = "duplicate_groups", indices = [Index("category")])
@@ -160,6 +162,47 @@ data class ScreenshotOcrEntity(
     val detectedTagsCsv: String,
     val fileModifiedMs: Long,
     val indexedAt: Long
+)
+
+@Entity(tableName = "folder_sync_stamps")
+data class FolderSyncStampEntity(
+    @PrimaryKey val folderPath: String,
+    val folderModifiedMs: Long,
+    val fileCount: Int,
+    val lastSyncedScanId: Long,
+    val updatedAtMs: Long
+)
+
+@Entity(tableName = "scan_checkpoints")
+data class ScanCheckpointEntity(
+    @PrimaryKey val id: Int = 1,
+    val scanId: Long,
+    val accessMode: String,
+    val phase: String,
+    val totalCandidates: Int,
+    val processedCount: Int,
+    val lastProcessedPath: String,
+    val updatedAtMs: Long,
+    val isCompleted: Boolean = false
+)
+
+@Entity(
+    tableName = "smart_rules",
+    indices = [Index("enabled")]
+)
+data class SmartRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val sourceType: String,
+    val minAgeDays: Int,
+    val minSizeMb: Int,
+    val nameContains: String = "",
+    val actionType: String,
+    val enabled: Boolean = true,
+    val includeInAutoClean: Boolean = false,
+    val lastMatchCount: Int = 0,
+    val lastMatchedBytes: Long = 0L,
+    val createdAtMs: Long
 )
 
 data class CategoryTotal(val category: String, val count: Int, val bytes: Long)

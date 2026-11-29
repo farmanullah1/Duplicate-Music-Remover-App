@@ -35,6 +35,14 @@ data class StorageGrowthDiff(
     val categoryDeltas: List<CategoryGrowthDelta>
 )
 
+data class BloatAnomaly(
+    val folderPath: String,
+    val displayName: String,
+    val deltaBytes: Long,
+    val growthPercent: Int,
+    val currentBytes: Long
+)
+
 /**
  * Compares the two most recent scan snapshots to explain which folders and file categories
  * grew or shrank between scans.
@@ -121,9 +129,40 @@ class ComputeStorageDiffUseCase(
         )
     }
 
+    suspend fun detectLatestBloatSpikes(
+        minDeltaBytes: Long = 500L * 1024L * 1024L,
+        minGrowthRatio: Float = 0.25f
+    ): List<BloatAnomaly> {
+        val diff = computeLatest() ?: return emptyList()
+        return detectBloatSpikes(diff, minDeltaBytes, minGrowthRatio)
+    }
+
     companion object {
         const val FOLDER_ROLLUP_CATEGORY = "__FOLDER__"
         const val CATEGORY_ROLLUP_KEY = "__CATEGORY_TOTAL__"
+
+        fun detectBloatSpikes(
+            diff: StorageGrowthDiff,
+            minDeltaBytes: Long = 500L * 1024L * 1024L,
+            minGrowthRatio: Float = 0.25f
+        ): List<BloatAnomaly> {
+            return diff.topGrowingFolders.mapNotNull { folder ->
+                if (folder.deltaBytes < minDeltaBytes) return@mapNotNull null
+                val ratio = if (folder.previousBytes > 0L) {
+                    folder.deltaBytes.toFloat() / folder.previousBytes.toFloat()
+                } else {
+                    1.0f
+                }
+                if (ratio < minGrowthRatio) return@mapNotNull null
+                BloatAnomaly(
+                    folderPath = folder.folderPath,
+                    displayName = folder.displayName,
+                    deltaBytes = folder.deltaBytes,
+                    growthPercent = (ratio * 100f).toInt().coerceAtLeast(25),
+                    currentBytes = folder.currentBytes
+                )
+            }.sortedByDescending { it.deltaBytes }
+        }
 
         fun buildSnapshotEntities(
             scanId: Long,

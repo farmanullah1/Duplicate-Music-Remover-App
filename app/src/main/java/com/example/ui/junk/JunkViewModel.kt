@@ -177,6 +177,12 @@ class JunkViewModel(
         _selectedLargeFiles.value = current
     }
 
+    fun setLargeFilesSelected(paths: Collection<String>, selected: Boolean) {
+        val current = _selectedLargeFiles.value.toMutableSet()
+        if (selected) current.addAll(paths) else current.removeAll(paths.toSet())
+        _selectedLargeFiles.value = current
+    }
+
     fun clearSelectedLargeFiles() {
         _selectedLargeFiles.value = emptySet()
     }

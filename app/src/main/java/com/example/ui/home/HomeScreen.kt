@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -102,7 +104,8 @@ fun HomeScreen(
                 geminiAdvisorService = c.geminiAdvisorService,
                 diagnostics = c.diagnosticsLogger,
                 computeStorageDiffUseCase = c.computeStorageDiffUseCase,
-                screenshotOcrDao = c.database.screenshotOcrDao()
+                screenshotOcrDao = c.database.screenshotOcrDao(),
+                scanCheckpointDao = c.database.scanCheckpointDao()
             )
         })
     }
@@ -123,6 +126,8 @@ fun HomeScreen(
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val aiAdvisorState by viewModel.aiAdvisorState.collectAsStateWithLifecycle()
     val storageDiff by viewModel.storageDiff.collectAsStateWithLifecycle()
+    val bloatAnomalies by viewModel.bloatAnomalies.collectAsStateWithLifecycle()
+    val activeCheckpoint by viewModel.activeCheckpoint.collectAsStateWithLifecycle()
 
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchFilter by viewModel.searchFilter.collectAsStateWithLifecycle()
@@ -282,7 +287,8 @@ fun HomeScreen(
                     viewModel.setSearchActive(false)
                     focusManager.clearFocus()
                 }
-            }
+            },
+            isTextInputActive = { searchActive || previewingFile != null }
         )
     ) { contentModifier ->
         val handleAiAction: (AdvisorTargetTool) -> Unit = { tool ->
@@ -638,38 +644,35 @@ fun HomeScreen(
         }
 
         val addOverviewPrimary: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-        // Low storage banner
+        // Low storage banner (honors user-configurable lowSpaceAlertThresholdPercent & 24h dismiss)
+        val totalDeviceBytes = stats?.totalBytes ?: 0L
         val freeBytes = stats?.freeBytes ?: Long.MAX_VALUE
-        if (freeBytes < 1024L * 1024L * 1024L) {
+        val freeRatio = if (totalDeviceBytes > 0L) freeBytes.toFloat() / totalDeviceBytes.toFloat() else 1f
+        val thresholdRatio = settings.lowSpaceAlertThresholdPercent.coerceIn(3, 35) / 100f
+        val isAlertDismissed = System.currentTimeMillis() < settings.lowSpaceAlertDismissedUntilMs
+        if (!isAlertDismissed && (freeBytes < 1_000_000_000L || (totalDeviceBytes > 0L && freeRatio < thresholdRatio))) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Warning.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, Warning.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(Spacing.md),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                        ) {
-                            Icon(Icons.Rounded.Warning, contentDescription = null, tint = Warning)
-                            Text(
-                                text = stringResource(R.string.home_low_storage_banner),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        TextButton(onClick = onNavigateToJunk) {
-                            Text("Clean now", color = Warning, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
+                LowSpaceAlertBanner(
+                    freeBytes = freeBytes,
+                    freePercent = (freeRatio * 100f).toInt().coerceIn(0, 100),
+                    onCleanNow = onNavigateToJunk,
+                    onSmartRules = { onNavigateToRoute(Route.SmartRules) },
+                    onDismiss = { viewModel.dismissLowSpaceAlertFor24h() }
+                )
+            }
+        }
+
+        // Resume interrupted deep scan banner
+        val checkpoint = activeCheckpoint
+        if (checkpoint != null && scanState !is ScanState.Running) {
+            item {
+                ResumeScanBanner(
+                    processedCount = checkpoint.processedCount,
+                    totalCandidates = checkpoint.totalCandidates,
+                    phase = checkpoint.phase,
+                    onResume = { runWithGuard { viewModel.resumeInterruptedScan() } },
+                    onDiscard = { viewModel.discardCheckpoint() }
+                )
             }
         }
 
@@ -859,7 +862,12 @@ fun HomeScreen(
 
         if (storageDiff != null || stats?.lastScanAt != null) {
             item {
-                StorageGrowthDiffCard(diff = storageDiff, compact = true)
+                WeeklyGrowthInsightsCard(
+                    diff = storageDiff,
+                    anomalies = bloatAnomalies,
+                    onInspectStorage = onNavigateToStorage,
+                    onCleanQuickFolders = onNavigateToQuickFolders
+                )
             }
         }
 
@@ -959,6 +967,16 @@ fun HomeScreen(
                                                         }
                                                     )
                                                 }
+                                                DropdownMenuItem(
+                                                    text = { Text("Force full rescan (bypass delta)") },
+                                                    leadingIcon = {
+                                                        Icon(Icons.Rounded.Sync, contentDescription = null)
+                                                    },
+                                                    onClick = {
+                                                        showScanMenu = false
+                                                        viewModel.forceFullScan()
+                                                    }
+                                                )
                                             }
                                         }
                                     }
@@ -1107,6 +1125,36 @@ fun HomeScreen(
                                         color = Color.White,
                                         trackColor = Color.White.copy(alpha = 0.22f)
                                     )
+                                }
+
+                                if (p.throttleLabel != null) {
+                                    Spacer(Modifier.height(Spacing.xs))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        modifier = Modifier
+                                            .semantics { liveRegion = LiveRegionMode.Polite }
+                                            .testTag("scan_throttle_badge")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.BatterySaver,
+                                                contentDescription = null,
+                                                tint = Gold400,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = p.throttleLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (p.currentPath.isNotBlank()) {
@@ -1307,6 +1355,7 @@ fun HomeScreen(
                                             "duplicates" -> onNavigateToDuplicates(null)
                                             "photo_audit" -> onNavigateToPhotoAudit()
                                             "junk" -> onNavigateToJunk()
+                                            "smart_rules" -> onNavigateToRoute(Route.SmartRules)
                                             "apk_inspector" -> onNavigateToApkInspector()
                                             "social_cleaner" -> onNavigateToSocialCleaner()
                                             "compressor" -> onNavigateToCompressor()
@@ -1993,6 +2042,16 @@ fun HomeScreen(
                 viewModel.resetHomeTools()
             },
             onDismiss = { showToolCustomizerSheet = false }
+        )
+    }
+
+    if (settings.onboardingDone && !settings.safetyTourCompleted) {
+        SafetyTourSheet(
+            onFinish = {
+                viewModel.completeSafetyTour()
+                onShowSnackbar("Safety guardrails confirmed")
+            },
+            onDismiss = { viewModel.completeSafetyTour() }
         )
     }
 }

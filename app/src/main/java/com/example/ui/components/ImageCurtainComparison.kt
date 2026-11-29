@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.ViewColumn
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,10 +54,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -71,6 +76,7 @@ import kotlin.math.roundToInt
  * Interactive Split-Screen Curtain Wipe and Synchronized Zoom Photo Comparison.
  * Allows pixel-level scrutiny of sharpness, exposure, blur, and compression between duplicate/burst photos.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImageCurtainComparison(
     fileA: MediaFile,
@@ -82,6 +88,8 @@ fun ImageCurtainComparison(
     var dividerFraction by remember { mutableFloatStateOf(0.5f) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var loupeEnabled by remember { mutableStateOf(false) }
+    var loupeNorm by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
 
     val transformableState = rememberTransformableState { zoomChange, offsetChange, _ ->
         scale = (scale * zoomChange).coerceIn(1f, 5f)
@@ -113,47 +121,58 @@ fun ImageCurtainComparison(
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (scale > 1.05f) {
-                        IconButton(
-                            onClick = {
-                                scale = 1f
-                                offset = Offset.Zero
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.RestartAlt,
-                                contentDescription = "Reset Zoom",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                if (scale > 1.05f) {
+                    IconButton(
+                        onClick = {
+                            scale = 1f
+                            offset = Offset.Zero
+                        },
+                        modifier = Modifier.size(48.dp).testTag("compare_zoom_reset_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RestartAlt,
+                            contentDescription = "Reset Zoom",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-
-                    FilterChip(
-                        selected = viewMode == 0,
-                        onClick = { viewMode = 0 },
-                        label = { Text("Curtain Wipe", fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = safaiFilterChipColors(),
-                        border = safaiFilterChipBorder(viewMode == 0)
-                    )
-
-                    FilterChip(
-                        selected = viewMode == 1,
-                        onClick = { viewMode = 1 },
-                        label = { Text("Side by Side", fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = safaiFilterChipColors(),
-                        border = safaiFilterChipBorder(viewMode == 1)
-                    )
                 }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilterChip(
+                    selected = viewMode == 0,
+                    onClick = { viewMode = 0 },
+                    label = { Text("Curtain Wipe", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(viewMode == 0)
+                )
+
+                FilterChip(
+                    selected = viewMode == 1,
+                    onClick = { viewMode = 1 },
+                    label = { Text("Side by Side", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(viewMode == 1)
+                )
+
+                FilterChip(
+                    selected = loupeEnabled,
+                    onClick = { loupeEnabled = !loupeEnabled },
+                    label = { Text("2.5x Loupe", fontSize = 11.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.ZoomIn, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(loupeEnabled),
+                    modifier = Modifier.testTag("compare_loupe_toggle")
+                )
             }
 
             // Main Interactive Display Viewport
@@ -179,6 +198,7 @@ fun ImageCurtainComparison(
                     val containerHeight = maxHeight
                     val density = LocalDensity.current
                     val widthPx = with(density) { containerWidth.toPx() }
+                    val heightPx = with(density) { containerHeight.toPx() }
 
                     // Layer 1: Photo B (Full width background)
                     AsyncImage(
@@ -236,7 +256,7 @@ fun ImageCurtainComparison(
                             .offset {
                                 IntOffset(
                                     x = ((widthPx * dividerFraction) - with(density) { handleSize.toPx() } / 2f).roundToInt(),
-                                    y = ((with(density) { containerHeight.toPx() } - with(density) { handleSize.toPx() }) / 2f).roundToInt()
+                                    y = ((heightPx - with(density) { handleSize.toPx() }) / 2f).roundToInt()
                                 )
                             }
                             .size(handleSize)
@@ -258,6 +278,41 @@ fun ImageCurtainComparison(
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
                         )
+                    }
+
+                    // Loupe focal reticle overlay (draggable)
+                    if (loupeEnabled) {
+                        val reticleSize = 44.dp
+                        val reticlePx = with(density) { reticleSize.toPx() }
+                        Box(
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = ((widthPx * loupeNorm.x) - reticlePx / 2f).roundToInt(),
+                                        y = ((heightPx * loupeNorm.y) - reticlePx / 2f).roundToInt()
+                                    )
+                                }
+                                .size(reticleSize)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                .pointerInput(widthPx, heightPx) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        loupeNorm = Offset(
+                                            x = (loupeNorm.x + dragAmount.x / widthPx.coerceAtLeast(1f)).coerceIn(0.08f, 0.92f),
+                                            y = (loupeNorm.y + dragAmount.y / heightPx.coerceAtLeast(1f)).coerceIn(0.08f, 0.92f)
+                                        )
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(Color.White, CircleShape)
+                            )
+                        }
                     }
 
                     // Overlay Labels (Photo A Left, Photo B Right)
@@ -299,7 +354,11 @@ fun ImageCurtainComparison(
 
                     // Instruction tooltip on bottom
                     Text(
-                        text = "Slide center bar to wipe · Pinch to zoom (${String.format(java.util.Locale.US, "%.1f", scale)}x)",
+                        text = if (loupeEnabled) {
+                            "Drag target reticle to inspect 2.5x crops · Pinch (${String.format(java.util.Locale.US, "%.1f", scale)}x)"
+                        } else {
+                            "Slide center bar to wipe · Pinch to zoom (${String.format(java.util.Locale.US, "%.1f", scale)}x)"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.75f),
                         fontSize = 10.sp,
@@ -311,11 +370,12 @@ fun ImageCurtainComparison(
                     )
                 }
             } else {
-                // Side by Side View
+                // Side by Side View (synchronized pinch-to-zoom & pan)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp),
+                        .height(220.dp)
+                        .transformable(state = transformableState),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(fileA to MaterialTheme.colorScheme.primary, fileB to CatImage).forEachIndexed { idx, (file, tint) ->
@@ -354,6 +414,92 @@ fun ImageCurtainComparison(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Synchronized 2.5x Diff Loupe Strip
+            AnimatedVisibility(visible = loupeEnabled) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("compare_loupe_strip"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "2.5x Synchronized Diff Loupe (${(loupeNorm.x * 100).toInt()}%, ${(loupeNorm.y * 100).toInt()}%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Drag crop to pan",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(118.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            Triple(fileA, "A · 2.5x", MaterialTheme.colorScheme.primary),
+                            Triple(fileB, "B · 2.5x", CatImage)
+                        ).forEach { (file, label, tint) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clipToBounds()
+                                    .background(Color.Black)
+                                    .border(1.5.dp, tint.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                    .pointerInput(Unit) {
+                                        detectDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            loupeNorm = Offset(
+                                                x = (loupeNorm.x - dragAmount.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f),
+                                                y = (loupeNorm.y - dragAmount.y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                                            )
+                                        }
+                                    }
+                            ) {
+                                val loupeScale = 2.5f * scale
+                                AsyncImage(
+                                    model = file.uri ?: file.path,
+                                    contentDescription = "$label magnified crop of ${file.name}",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer(
+                                            scaleX = loupeScale,
+                                            scaleY = loupeScale,
+                                            transformOrigin = TransformOrigin(loupeNorm.x, loupeNorm.y)
+                                        ),
+                                    contentScale = ContentScale.Fit
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.72f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(6.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = tint,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }

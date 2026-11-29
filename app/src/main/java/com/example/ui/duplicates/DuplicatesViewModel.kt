@@ -292,6 +292,46 @@ class DuplicatesViewModel(
         return true
     }
 
+    fun setGroupSelection(group: DuplicateGroupUi, selectForRemoval: Boolean) {
+        if (group.files.size < 2) return
+        val protected = uiState.value.protectedFolders
+        val overrides = _fileKeepOverrides.value.toMutableMap()
+        if (selectForRemoval) {
+            val keeper = group.files.firstOrNull { isPathProtected(it.file.path, protected) }
+                ?: group.files.firstOrNull { it.recommendedKeep }
+                ?: group.files.first()
+            group.files.forEach { m ->
+                overrides[m.file.path] = (m.file.path == keeper.file.path) || isPathProtected(m.file.path, protected)
+            }
+        } else {
+            group.files.forEach { m ->
+                overrides[m.file.path] = true
+            }
+        }
+        _fileKeepOverrides.value = overrides
+    }
+
+    fun setFolderGroupSelection(groupsInFolder: List<DuplicateGroupUi>, selectForRemoval: Boolean) {
+        val protected = uiState.value.protectedFolders
+        val overrides = _fileKeepOverrides.value.toMutableMap()
+        for (group in groupsInFolder) {
+            if (group.files.size < 2) continue
+            if (selectForRemoval) {
+                val keeper = group.files.firstOrNull { isPathProtected(it.file.path, protected) }
+                    ?: group.files.firstOrNull { it.recommendedKeep }
+                    ?: group.files.first()
+                group.files.forEach { m ->
+                    overrides[m.file.path] = (m.file.path == keeper.file.path) || isPathProtected(m.file.path, protected)
+                }
+            } else {
+                group.files.forEach { m ->
+                    overrides[m.file.path] = true
+                }
+            }
+        }
+        _fileKeepOverrides.value = overrides
+    }
+
     fun applyGroupStrategy(group: DuplicateGroupUi, strategy: KeepStrategy) {
         if (strategy == KeepStrategy.SHARPEST) {
             viewModelScope.launch {

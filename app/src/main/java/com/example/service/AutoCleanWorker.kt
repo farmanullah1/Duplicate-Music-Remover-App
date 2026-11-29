@@ -113,6 +113,22 @@ class AutoCleanWorker(
                             )
                         }
                     }
+                    // Evaluate user-defined Smart Clean rules opted into weekly auto-clean
+                    runCatching {
+                        val customRules = app.container.smartRulesRepository.enabledAutoCleanRules()
+                        for (rule in customRules) {
+                            val outcome = app.container.smartRulesRepository.executeRule(rule)
+                            freedBytes += outcome.bytesProcessed
+                            removedCount += outcome.movedOrDeletedCount
+                            failedCount += outcome.failedCount
+                        }
+                    }.onFailure { err ->
+                        diagnostics.logWarning(
+                            DiagnosticsSubsystem.WORKER,
+                            "Auto-clean custom rules skipped",
+                            err.localizedMessage
+                        )
+                    }
                 }
 
                 if (freedBytes > 0L) {

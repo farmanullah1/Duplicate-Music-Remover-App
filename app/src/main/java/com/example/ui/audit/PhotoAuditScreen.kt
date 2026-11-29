@@ -20,6 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -28,6 +32,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -74,7 +79,8 @@ fun PhotoAuditScreen(
                 exifPrivacyStripper = c.exifPrivacyStripper,
                 screenshotOcrIndexer = c.screenshotOcrIndexer,
                 screenshotOcrDao = c.database.screenshotOcrDao(),
-                cleanupHistoryRepository = c.cleanupHistoryRepository
+                cleanupHistoryRepository = c.cleanupHistoryRepository,
+                burstShotDetector = c.burstShotDetector
             )
         })
     }
@@ -89,9 +95,12 @@ fun PhotoAuditScreen(
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val exifAuditResults by viewModel.exifAuditResults.collectAsStateWithLifecycle()
     val isExifBusy by viewModel.isExifBusy.collectAsStateWithLifecycle()
+    val exifScopeLabel by viewModel.exifScopeLabel.collectAsStateWithLifecycle()
     val ocrSearchQuery by viewModel.ocrSearchQuery.collectAsStateWithLifecycle()
     val ocrProgress by viewModel.ocrProgress.collectAsStateWithLifecycle()
     val indexedOcrCount by viewModel.indexedOcrCount.collectAsStateWithLifecycle()
+    val burstClusters by viewModel.burstClusters.collectAsStateWithLifecycle()
+    val isBurstBusy by viewModel.isBurstBusy.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val appContainer = LocalAppContainer.current
@@ -101,6 +110,8 @@ fun PhotoAuditScreen(
     var guardReport by remember { mutableStateOf<HealthGuardReport?>(null) }
     var showCompareSheet by remember { mutableStateOf(false) }
     var showOcrSearch by remember { mutableStateOf(false) }
+    var isOcrSearchFocused by remember { mutableStateOf(false) }
+    var showBurstSheet by remember { mutableStateOf(false) }
     var previewCandidate by remember { mutableStateOf<AuditCandidate?>(null) }
     val isWide = rememberIsWideLayout()
 
@@ -131,13 +142,38 @@ fun PhotoAuditScreen(
         )
     }
 
-    BackHandler { onNavigateBack() }
+    BackHandler {
+        if (showBurstSheet) {
+            showBurstSheet = false
+        } else {
+            onNavigateBack()
+        }
+    }
 
     SafaiScreenScaffold(
         title = stringResource(R.string.photo_audit_title),
         subtitle = "${deck.size} left · $keptCount kept",
         onNavigateBack = onNavigateBack,
         actions = {
+            if (burstClusters.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        haptics.tap()
+                        showBurstSheet = true
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("audit_burst_picker_btn")
+                ) {
+                    BadgedBox(
+                        badge = {
+                            Badge { Text("${burstClusters.size}") }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.BurstMode, contentDescription = "Burst Shot Auto-Picker")
+                    }
+                }
+            }
             IconButton(
                 onClick = {
                     haptics.tap()
@@ -212,7 +248,19 @@ fun PhotoAuditScreen(
         },
         onDismissError = { viewModel.clearError() },
         onOpenDiagnostics = onOpenDiagnostics,
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onFind = { showOcrSearch = true },
+            onEscape = {
+                when {
+                    showBurstSheet -> showBurstSheet = false
+                    showOcrSearch || ocrSearchQuery.isNotBlank() -> {
+                        viewModel.setOcrSearchQuery("")
+                        showOcrSearch = false
+                    }
+                }
+            },
+            isTextInputActive = { isOcrSearchFocused }
+        )
     ) { contentModifier ->
         val top = deck.firstOrNull()
         val next = deck.getOrNull(1)
@@ -234,6 +282,10 @@ fun PhotoAuditScreen(
                         showOcrSearch = showOcrSearch || ocrSearchQuery.isNotBlank(),
                         ocrSearchQuery = ocrSearchQuery,
                         onOcrSearchChange = { viewModel.setOcrSearchQuery(it) },
+                        onOcrFocusChanged = { isOcrSearchFocused = it },
+                        burstClustersCount = burstClusters.size,
+                        burstReclaimableBytes = burstClusters.sumOf { it.totalReclaimableBytes },
+                        onOpenBurstPicker = { showBurstSheet = true },
                         onSelectFilter = { viewModel.setFilter(it) },
                         onResetFilter = { viewModel.resetFilter() },
                         onStageAllFlagged = {
@@ -334,6 +386,10 @@ fun PhotoAuditScreen(
                 showOcrSearch = showOcrSearch || ocrSearchQuery.isNotBlank(),
                 ocrSearchQuery = ocrSearchQuery,
                 onOcrSearchChange = { viewModel.setOcrSearchQuery(it) },
+                onOcrFocusChanged = { isOcrSearchFocused = it },
+                burstClustersCount = burstClusters.size,
+                burstReclaimableBytes = burstClusters.sumOf { it.totalReclaimableBytes },
+                onOpenBurstPicker = { showBurstSheet = true },
                 onSelectFilter = { viewModel.setFilter(it) },
                 onResetFilter = { viewModel.resetFilter() },
                 onStageAllFlagged = {
@@ -693,13 +749,19 @@ fun PhotoAuditScreen(
             icon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text("Photo EXIF & GPS Privacy", fontWeight = FontWeight.Bold) },
             text = {
-                if (infos.isEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(
-                        "No GPS location or sensitive camera EXIF metadata found in your current photo queue.",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "Scope: $exifScopeLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
                     )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    if (infos.isEmpty()) {
+                        Text(
+                            "No GPS location or sensitive camera EXIF metadata found in this photo scope.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else {
                         Text(
                             "${infos.size} photo(s) contain embedded metadata ($gpsCount with GPS coordinates, $cameraCount with camera/device tags).",
                             style = MaterialTheme.typography.bodyMedium
@@ -709,6 +771,19 @@ fun PhotoAuditScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (!exifScopeLabel.startsWith("All Scanned") && viewModel.totalScannedCount > 60) {
+                        OutlinedButton(
+                            onClick = { viewModel.inspectExifForAllScanned() },
+                            enabled = !isExifBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("exif_scan_all_btn")
+                        ) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Audit All Scanned Photos (${viewModel.totalScannedCount})")
+                        }
                     }
                 }
             },
@@ -729,7 +804,8 @@ fun PhotoAuditScreen(
                                     onShowSnackbar("Stripped ${res.strippedTagsCount} EXIF tags from ${res.processedCount} photo(s)")
                                 }
                             }
-                        }
+                        },
+                        modifier = Modifier.testTag("exif_strip_confirm_btn")
                     ) {
                         Text("Strip Metadata (${infos.size})")
                     }
@@ -748,6 +824,32 @@ fun PhotoAuditScreen(
             }
         )
     }
+
+    if (showBurstSheet) {
+        BurstShotPickerDialog(
+            clusters = burstClusters,
+            isBusy = isBurstBusy,
+            onDismiss = { showBurstSheet = false },
+            onKeepBestAndTrashRest = { cluster ->
+                haptics.warning()
+                viewModel.keepBestAndTrashRest(cluster) { trashed, freed, ids, err ->
+                    if (err != null && trashed == 0) {
+                        onShowSnackbar(err)
+                    } else if (ids.isNotEmpty()) {
+                        onShowSnackbarWithAction(
+                            "Kept ${cluster.bestShot.file.name} · Trashed $trashed burst frame(s) (${Formatters.formatBytes(freed)})",
+                            "Undo"
+                        ) {
+                            viewModel.undoCommittedTrash(ids) { onShowSnackbar(it) }
+                        }
+                    } else {
+                        onShowSnackbar("Kept sharpest frame in burst group")
+                    }
+                }
+            }
+        )
+    }
+
     previewCandidate?.let { cand ->
         FilePreviewSheet(
             file = cand.file,
@@ -771,6 +873,18 @@ fun PhotoAuditScreen(
             onMoveToTrash = {
                 if (deck.firstOrNull()?.file?.path == cand.file.path) {
                     viewModel.swipeTop(SwipeDecision.TRASH) { onShowSnackbar(it) }
+                }
+            },
+            onSecureShred = {
+                scope.launch {
+                    val res = appContainer.secureShredder.shredFiles(listOf(cand.file), passes = 2)
+                    if (res.shreddedCount > 0) {
+                        appContainer.statsRepository.refresh()
+                        viewModel.loadCandidates()
+                        onShowSnackbar("Securely shredded ${cand.file.name}")
+                    } else {
+                        onShowSnackbar(res.failures.firstOrNull() ?: "Could not shred ${cand.file.name}")
+                    }
                 }
             }
         )
@@ -909,6 +1023,10 @@ internal fun PhotoAuditFilterAndStageBar(
     showOcrSearch: Boolean = false,
     ocrSearchQuery: String = "",
     onOcrSearchChange: (String) -> Unit = {},
+    onOcrFocusChanged: (Boolean) -> Unit = {},
+    burstClustersCount: Int = 0,
+    burstReclaimableBytes: Long = 0L,
+    onOpenBurstPicker: () -> Unit = {},
     onSelectFilter: (AuditFilter) -> Unit,
     onResetFilter: () -> Unit,
     onStageAllFlagged: () -> Unit
@@ -920,6 +1038,54 @@ internal fun PhotoAuditFilterAndStageBar(
         showReset = filter != AuditFilter.FLAGGED || ocrSearchQuery.isNotBlank(),
         onReset = onResetFilter
     )
+    if (burstClustersCount > 0) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenBurstPicker)
+                .semantics(mergeDescendants = true) {}
+                .testTag("audit_burst_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BurstMode,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "$burstClustersCount camera burst group(s) · Save ${Formatters.formatBytes(burstReclaimableBytes)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "Pick Best",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
     if (ocrProgress != null) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LinearProgressIndicator(
@@ -954,6 +1120,7 @@ internal fun PhotoAuditFilterAndStageBar(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { onOcrFocusChanged(it.isFocused) }
                 .testTag("audit_ocr_search_input")
         )
     }
@@ -976,4 +1143,148 @@ internal fun PhotoAuditFilterAndStageBar(
             }
         }
     }
+}
+
+@Composable
+internal fun BurstShotPickerDialog(
+    clusters: List<com.example.data.quality.BurstShotCluster>,
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onKeepBestAndTrashRest: (com.example.data.quality.BurstShotCluster) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.testTag("burst_picker_sheet"),
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.BurstMode,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = { Text("Burst Shot Auto-Picker", fontWeight = FontWeight.Bold) },
+        text = {
+            if (clusters.isEmpty()) {
+                Text(
+                    text = "No rapid-fire camera burst groups remain.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    modifier = Modifier.heightIn(max = 380.dp)
+                ) {
+                    items(clusters, key = { it.burstGroupKey }) { cluster ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {}
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(Spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${cluster.allMembers.size} shots in ${cluster.folderName}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = cluster.bestShot.badgeReason,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    SafetyBadgeChip(
+                                        text = "Save ${Formatters.formatBytes(cluster.totalReclaimableBytes)}",
+                                        tint = Success
+                                    )
+                                }
+
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                ) {
+                                    items(cluster.allMembers, key = { it.file.path }) { member ->
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.width(68.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(64.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                            ) {
+                                                AsyncImage(
+                                                    model = member.file.uri ?: member.file.path,
+                                                    contentDescription = member.file.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                if (member.isBestShot) {
+                                                    Surface(
+                                                        color = Success,
+                                                        shape = RoundedCornerShape(bottomEnd = 8.dp),
+                                                        modifier = Modifier.align(Alignment.TopStart)
+                                                    ) {
+                                                        Text(
+                                                            text = "BEST",
+                                                            style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                                            color = Color.White,
+                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = "${member.sharpnessScore}%",
+                                                style = MonoMetricStyle.copy(fontSize = 10.sp),
+                                                color = if (member.isBestShot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Button(
+                                    onClick = { onKeepBestAndTrashRest(cluster) },
+                                    enabled = !isBusy,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("burst_clean_btn_${cluster.burstGroupKey}")
+                                ) {
+                                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Keep Best & Trash ${cluster.candidatesToTrash.size}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("burst_picker_done_btn")
+            ) {
+                Text("Done")
+            }
+        }
+    )
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -58,6 +59,7 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import java.io.File
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PrivateVaultScreen(
     onNavigateBack: () -> Unit,
@@ -300,7 +302,25 @@ fun PrivateVaultScreen(
                 }
             }
         },
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onSelectAll = {
+                if (isUnlocked && !isDecoyMode && filteredItems.isNotEmpty()) {
+                    viewModel.selectAllVisible()
+                }
+            },
+            onDeleteSelection = {
+                if (isUnlocked && !isDecoyMode && selectedIds.isNotEmpty()) {
+                    confirmBatchShred = true
+                }
+            },
+            onEscape = {
+                when {
+                    inspectingItem != null -> inspectingItem = null
+                    selectedIds.isNotEmpty() -> viewModel.clearSelection()
+                }
+            },
+            isTextInputActive = { pendingExportUri != null || pendingImportUri != null }
+        )
     ) { contentModifier ->
         if (!isUnlocked) {
             if (disguiseActive) {
@@ -543,31 +563,90 @@ fun PrivateVaultScreen(
                             modifier = Modifier.weight(1f)
                         )
                     } else {
+                        val groupedByFolder = remember(filteredItems) {
+                            filteredItems.groupBy { item ->
+                                File(item.originalPath).parentFile?.name?.ifBlank { "Root" } ?: "Vault"
+                            }
+                        }
+                        val flatOrderedIds = remember(groupedByFolder) {
+                            groupedByFolder.values.flatten().map { it.id }
+                        }
+                        val indexToItemKey = remember(groupedByFolder) {
+                            buildList<String?> {
+                                groupedByFolder.forEach { (_, folderItems) ->
+                                    add(null) // stickyHeader slot
+                                    folderItems.forEach { add(it.id.toString()) }
+                                }
+                            }
+                        }
+                        val vaultListState = rememberLazyListState()
+
+                        if (selectedIds.isNotEmpty() && !isDecoyMode) {
+                            RangeSelectionBar(
+                                selectedCount = selectedIds.size,
+                                onSelectRange = if (selectedIds.size >= 2) {
+                                    { viewModel.fillSelectedRange(flatOrderedIds) }
+                                } else null,
+                                onSelectAll = { viewModel.selectAllVisible() },
+                                onClear = { viewModel.clearSelection() }
+                            )
+                        }
+
                         LazyColumn(
-                            modifier = Modifier.weight(1f),
+                            state = vaultListState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .rangeDragSelectable(
+                                    listState = vaultListState,
+                                    enabled = !isDecoyMode && flatOrderedIds.isNotEmpty(),
+                                    keyAtListIndex = { idx -> indexToItemKey.getOrNull(idx) },
+                                    isSelected = { key -> key.toLongOrNull()?.let { it in selectedIds } == true },
+                                    onSetSelected = { key, sel ->
+                                        key.toLongOrNull()?.let { viewModel.setItemSelected(it, sel) }
+                                    },
+                                    onTick = { haptics.tap() }
+                                ),
                             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                             contentPadding = PaddingValues(bottom = Spacing.lg)
                         ) {
-                            items(filteredItems, key = { it.id }) { item ->
-                                val isChecked = item.id in selectedIds
-                                VaultItemRow(
-                                    item = item,
-                                    isSelected = isChecked,
-                                    selectionActive = selectedIds.isNotEmpty(),
-                                    loadThumb = { viewModel.loadDecryptedBytes(item) },
-                                    onInspect = {
-                                        if (selectedIds.isNotEmpty()) {
-                                            viewModel.toggleSelection(item.id)
-                                        } else {
-                                            inspectingItem = item
-                                        }
-                                    },
-                                    onToggleSelect = { viewModel.toggleSelection(item.id) },
-                                    onRestore = {
-                                        viewModel.restoreItem(item) { onShowSnackbar(it) }
-                                    },
-                                    onShred = { itemToShred = item }
-                                )
+                            groupedByFolder.forEach { (folderName, folderItems) ->
+                                val folderIds = folderItems.map { it.id }
+                                val folderSelected = folderIds.count { it in selectedIds }
+                                stickyHeader(key = "vault_hdr_$folderName") {
+                                    StickyFolderHeader(
+                                        folderTitle = folderName,
+                                        itemCount = folderItems.size,
+                                        totalBytes = folderItems.sumOf { it.sizeBytes },
+                                        selectedCount = folderSelected,
+                                        onToggleSelectFolder = if (!isDecoyMode) {
+                                            {
+                                                val selectAllInFolder = folderSelected < folderIds.size
+                                                viewModel.setIdsSelected(folderIds, selectAllInFolder)
+                                            }
+                                        } else null
+                                    )
+                                }
+                                items(folderItems, key = { it.id }) { item ->
+                                    val isChecked = item.id in selectedIds
+                                    VaultItemRow(
+                                        item = item,
+                                        isSelected = isChecked,
+                                        selectionActive = selectedIds.isNotEmpty(),
+                                        loadThumb = { viewModel.loadDecryptedBytes(item) },
+                                        onInspect = {
+                                            if (selectedIds.isNotEmpty()) {
+                                                viewModel.toggleSelection(item.id)
+                                            } else {
+                                                inspectingItem = item
+                                            }
+                                        },
+                                        onToggleSelect = { viewModel.toggleSelection(item.id) },
+                                        onRestore = {
+                                            viewModel.restoreItem(item) { onShowSnackbar(it) }
+                                        },
+                                        onShred = { itemToShred = item }
+                                    )
+                                }
                             }
                         }
                     }

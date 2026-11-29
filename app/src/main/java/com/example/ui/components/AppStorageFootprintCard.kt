@@ -1,13 +1,18 @@
 package com.example.ui.components
 
+import android.app.AppOpsManager
+import android.app.usage.StorageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
+import android.os.Process
+import android.os.storage.StorageManager
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,31 +22,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import android.widget.Toast
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Launch
+import androidx.compose.material.icons.rounded.QueryStats
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,13 +59,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.core.Formatters
+import com.example.core.SafeFileActions
 import com.example.ui.theme.CatApk
+import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.Warning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -67,40 +83,132 @@ data class InstalledAppItem(
     val packageName: String,
     val appName: String,
     val sizeBytes: Long,
-    val isSystemApp: Boolean
+    val isSystemApp: Boolean,
+    val appBytes: Long = sizeBytes,
+    val dataBytes: Long = 0L,
+    val cacheBytes: Long = 0L,
+    val hasUsageStats: Boolean = false
 )
 
+enum class AppFootprintSort(val label: String) {
+    CACHE("Cache"),
+    TOTAL_SIZE("Total Size"),
+    NAME("Name")
+}
+
 object AppStorageScanner {
+
+    fun hasUsageAccess(context: Context): Boolean {
+        return runCatching {
+            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+                ?: return false
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName
+                )
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+    }
+
     suspend fun loadInstalledApps(context: Context): List<InstalledAppItem> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+        val usageAllowed = hasUsageAccess(context)
+        val storageStatsManager = if (usageAllowed) {
+            context.getSystemService(Context.STORAGE_STATS_SERVICE) as? StorageStatsManager
+        } else null
+        val userHandle = Process.myUserHandle()
+
         try {
-            val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            val result = mutableListOf<InstalledAppItem>()
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(launcherIntent, 0)
+            }
 
-            for (app in apps) {
+            val seenPackages = HashSet<String>()
+            val appInfos = mutableListOf<ApplicationInfo>()
+            for (ri in resolved) {
+                val ai = ri.activityInfo?.applicationInfo ?: continue
+                if (seenPackages.add(ai.packageName)) {
+                    appInfos.add(ai)
+                }
+            }
+
+            // Fallback in environments where launcher query returns empty
+            if (appInfos.isEmpty()) {
+                val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                }
+                for (ai in installed) {
+                    if (seenPackages.add(ai.packageName)) {
+                        appInfos.add(ai)
+                    }
+                }
+            }
+
+            val result = ArrayList<InstalledAppItem>(appInfos.size)
+            for (app in appInfos) {
                 val isSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
-                        (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-                // Focus primarily on user-installed and updated applications
-                val file = File(app.sourceDir)
-                val size = if (file.exists()) file.length() else 0L
+                    (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
 
-                val label = try {
-                    pm.getApplicationLabel(app).toString()
-                } catch (e: Exception) {
-                    app.packageName
+                val label = runCatching { pm.getApplicationLabel(app).toString() }
+                    .getOrDefault(app.packageName)
+
+                val apkFile = runCatching { File(app.sourceDir) }.getOrNull()
+                val apkSize = if (apkFile != null && apkFile.exists()) apkFile.length() else 0L
+
+                var appBytes = apkSize
+                var dataBytes = 0L
+                var cacheBytes = 0L
+                var gotStats = false
+
+                if (usageAllowed && storageStatsManager != null) {
+                    runCatching {
+                        val uuid = app.storageUuid ?: StorageManager.UUID_DEFAULT
+                        val stats = storageStatsManager.queryStatsForPackage(uuid, app.packageName, userHandle)
+                        appBytes = stats.appBytes
+                        dataBytes = (stats.dataBytes - stats.cacheBytes).coerceAtLeast(0L)
+                        cacheBytes = stats.cacheBytes.coerceAtLeast(0L)
+                        gotStats = true
+                    }
+                }
+
+                val totalBytes = if (gotStats) {
+                    appBytes + dataBytes + cacheBytes
+                } else {
+                    apkSize
                 }
 
                 result.add(
                     InstalledAppItem(
                         packageName = app.packageName,
                         appName = label,
-                        sizeBytes = size,
-                        isSystemApp = isSystem
+                        sizeBytes = totalBytes,
+                        isSystemApp = isSystem,
+                        appBytes = appBytes,
+                        dataBytes = dataBytes,
+                        cacheBytes = cacheBytes,
+                        hasUsageStats = gotStats
                     )
                 )
             }
-            result.sortedByDescending { it.sizeBytes }
-        } catch (e: Exception) {
+            result.sortedByDescending { if (it.hasUsageStats) it.cacheBytes else it.sizeBytes }
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -108,27 +216,72 @@ object AppStorageScanner {
 
 @Composable
 fun AppStorageFootprintCard(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialApps: List<InstalledAppItem>? = null,
+    initialHasUsageAccess: Boolean? = null
 ) {
     val context = LocalContext.current
-    var apps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var apps by remember(initialApps) { mutableStateOf(initialApps.orEmpty()) }
+    var hasUsageStats by remember(initialHasUsageAccess) {
+        mutableStateOf(initialHasUsageAccess ?: AppStorageScanner.hasUsageAccess(context))
+    }
+    var isLoading by remember(initialApps) { mutableStateOf(initialApps == null) }
     var expanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOption by remember {
+        mutableStateOf(if (hasUsageStats) AppFootprintSort.CACHE else AppFootprintSort.TOTAL_SIZE)
+    }
+    var refreshTrigger by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        apps = AppStorageScanner.loadInstalledApps(context)
-        isLoading = false
+    if (initialApps == null) {
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    val granted = AppStorageScanner.hasUsageAccess(context)
+                    if (granted != hasUsageStats) {
+                        hasUsageStats = granted
+                        if (granted) sortOption = AppFootprintSort.CACHE
+                        refreshTrigger++
+                    }
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+
+        LaunchedEffect(refreshTrigger) {
+            isLoading = true
+            hasUsageStats = AppStorageScanner.hasUsageAccess(context)
+            apps = AppStorageScanner.loadInstalledApps(context)
+            isLoading = false
+        }
     }
 
-    val userApps = remember(apps) { apps.filter { !it.isSystemApp } }
-    val totalAppBytes = remember(userApps) { userApps.sumOf { it.sizeBytes } }
-    val displayList = remember(userApps, expanded) {
-        if (expanded) userApps else userApps.take(5)
+    val filteredSortedApps = remember(apps, searchQuery, sortOption) {
+        val base = apps.filter { !it.isSystemApp || it.cacheBytes >= 5L * 1024L * 1024L }
+        val q = searchQuery.trim().lowercase()
+        val matching = if (q.isEmpty()) base else base.filter {
+            it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+        }
+        when (sortOption) {
+            AppFootprintSort.CACHE -> matching.sortedWith(
+                compareByDescending<InstalledAppItem> { it.cacheBytes }
+                    .thenByDescending { it.sizeBytes }
+            )
+            AppFootprintSort.TOTAL_SIZE -> matching.sortedByDescending { it.sizeBytes }
+            AppFootprintSort.NAME -> matching.sortedBy { it.appName.lowercase() }
+        }
     }
 
-    SafaiCard(modifier = modifier.fillMaxWidth()) {
+    val totalAppBytes = remember(filteredSortedApps) { filteredSortedApps.sumOf { it.sizeBytes } }
+    val totalCacheBytes = remember(filteredSortedApps) { filteredSortedApps.sumOf { it.cacheBytes } }
+    val displayList = remember(filteredSortedApps, expanded) {
+        if (expanded) filteredSortedApps else filteredSortedApps.take(5)
+    }
+
+    SafaiCard(modifier = modifier.fillMaxWidth().testTag("app_storage_footprint_card")) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -136,7 +289,8 @@ fun AppStorageFootprintCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Apps,
@@ -145,19 +299,24 @@ fun AppStorageFootprintCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "App Storage & Cache Footprint",
+                        text = "App Storage & Cache Inspector",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
-                if (!isLoading && userApps.isNotEmpty()) {
+                if (!isLoading && filteredSortedApps.isNotEmpty()) {
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(12.dp)
                     ) {
+                        val badgeText = if (hasUsageStats && totalCacheBytes > 0L) {
+                            "${filteredSortedApps.size} Apps · ${Formatters.formatBytes(totalCacheBytes)} cache"
+                        } else {
+                            "${filteredSortedApps.size} Apps · ${Formatters.formatBytes(totalAppBytes)}"
+                        }
                         Text(
-                            text = "${userApps.size} Apps • ${Formatters.formatBytes(totalAppBytes)}",
+                            text = badgeText,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -167,11 +326,103 @@ fun AppStorageFootprintCard(
                 }
             }
 
-            Text(
-                text = "Inspect installed applications taking up storage space. Tap any app to manage storage or wipe app cache in system settings.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (!hasUsageStats) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Warning.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, Warning.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QueryStats,
+                                contentDescription = null,
+                                tint = Warning,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Showing APK sizes only — grant Usage Access to inspect real app cache & data bloat.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val res = SafeFileActions.openSystemIntent(
+                                    context = context,
+                                    primaryIntent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+                                    fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                    }
+                                )
+                                if (!res.success && res.message != null) {
+                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("app_usage_access_btn")
+                        ) {
+                            Text("Grant Usage Access")
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Inspect app binary, data, and cache sizes. Tap any app to clear its cache in system settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Filter installed apps...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Clear, contentDescription = "Clear app search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("app_footprint_search")
             )
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(AppFootprintSort.entries.size) { idx ->
+                    val option = AppFootprintSort.entries[idx]
+                    val selected = sortOption == option
+                    FilterChip(
+                        selected = selected,
+                        onClick = { sortOption = option },
+                        label = { Text("Sort: ${option.label}") },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(selected),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("app_sort_${option.name.lowercase()}")
+                    )
+                }
+            }
 
             if (isLoading) {
                 Row(
@@ -183,11 +434,11 @@ fun AppStorageFootprintCard(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Scanning installed applications...", fontSize = 12.sp)
+                    Text("Inspecting installed applications...", fontSize = 12.sp)
                 }
-            } else if (userApps.isEmpty()) {
+            } else if (filteredSortedApps.isEmpty()) {
                 Text(
-                    text = "No user-installed applications found.",
+                    text = if (searchQuery.isBlank()) "No launcher applications found." else "No installed apps match \"$searchQuery\".",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp)
@@ -228,10 +479,13 @@ fun AppStorageFootprintCard(
                     }
                 }
 
-                if (userApps.size > 5) {
+                if (filteredSortedApps.size > 5) {
                     OutlinedButton(
                         onClick = { expanded = !expanded },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("app_footprint_expand_btn"),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(
@@ -241,7 +495,7 @@ fun AppStorageFootprintCard(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (expanded) "Show Top 5 Only" else "Show All (${userApps.size} Installed Apps)",
+                            text = if (expanded) "Show Top 5 Only" else "Show All (${filteredSortedApps.size} Apps)",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -262,7 +516,7 @@ private fun AppFootprintRow(
         try {
             val pm = context.packageManager
             pm.getApplicationIcon(app.packageName).toBitmap(64, 64).asImageBitmap()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -271,7 +525,9 @@ private fun AppFootprintRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpenAppInfo() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("app_row_${app.packageName}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -312,9 +568,14 @@ private fun AppFootprintRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val breakdownText = if (app.hasUsageStats) {
+                    "App ${Formatters.formatBytes(app.appBytes)} · Data ${Formatters.formatBytes(app.dataBytes)}"
+                } else {
+                    "APK ${Formatters.formatBytes(app.sizeBytes)}"
+                }
                 Text(
-                    text = app.packageName,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = breakdownText,
+                    style = MonoMetricStyle.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -324,14 +585,29 @@ private fun AppFootprintRow(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = Formatters.formatBytes(app.sizeBytes),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = Formatters.formatBytes(app.sizeBytes),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (app.hasUsageStats && app.cacheBytes > 0L) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Warning.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = "Cache ${Formatters.formatBytes(app.cacheBytes)}",
+                            style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                            color = Warning,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
 
             IconButton(
                 onClick = onOpenAppInfo,
@@ -339,7 +615,7 @@ private fun AppFootprintRow(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = "Manage App Storage",
+                    contentDescription = "Manage ${app.appName} storage",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )

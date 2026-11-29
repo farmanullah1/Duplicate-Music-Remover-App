@@ -5,12 +5,17 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.UiError
+import com.example.data.cleaner.FolderZipArchiver
 import com.example.data.cleaner.QuickFolderItem
 import com.example.data.cleaner.QuickFolderScanner
 import com.example.data.cleaner.QuickFolderSource
+import com.example.data.cleaner.ZipArchivePreview
+import com.example.data.cleaner.ZipArchiveResult
 import com.example.data.db.DuplicateDao
 import com.example.data.db.ScanSessionDao
 import com.example.data.db.ScannedFileDao
+import com.example.data.privacy.SecureShredResult
+import com.example.data.privacy.SecureShredder
 import com.example.data.repository.FileRepository
 import com.example.data.repository.StatsRepository
 import com.example.data.settings.SettingsRepository
@@ -24,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class QuickFolderSourceFilter(val label: String, val source: QuickFolderSource?) {
     ALL("All Folders", null),
@@ -68,7 +74,9 @@ class QuickFolderCleanerViewModel(
     private val statsRepository: StatsRepository? = null,
     private val fileRepository: FileRepository? = null,
     private val settingsRepository: SettingsRepository? = null,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val folderZipArchiver: FolderZipArchiver? = null,
+    private val secureShredder: SecureShredder? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuickFolderUiState())
@@ -296,6 +304,101 @@ class QuickFolderCleanerViewModel(
                 diagnostics?.logWarning(DiagnosticsSubsystem.STORAGE, msg, item.file.path)
                 _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Rename Failed", msg, item.file.path, false)
                 onDone(msg)
+            }
+        }
+    }
+
+    fun estimateArchiveForSelected(): ZipArchivePreview? {
+        val archiver = folderZipArchiver ?: return null
+        val selected = _uiState.value.allItems.filter { it.file.path in _uiState.value.selectedPaths }
+        if (selected.isEmpty()) return null
+        return archiver.estimateSavings(selected.map { it.file })
+    }
+
+    fun archiveSelectedToZip(
+        outputDir: File,
+        onDone: (ZipArchiveResult) -> Unit
+    ) {
+        val archiver = folderZipArchiver ?: return
+        val selected = _uiState.value.allItems.filter { it.file.path in _uiState.value.selectedPaths }
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCleaning = true) }
+            try {
+                val baseName = when (_uiState.value.sourceFilter) {
+                    QuickFolderSourceFilter.WHATSAPP -> "Safai_WhatsApp"
+                    QuickFolderSourceFilter.DOWNLOADS -> "Safai_Downloads"
+                    QuickFolderSourceFilter.SCREENSHOTS -> "Safai_Screenshots"
+                    QuickFolderSourceFilter.ALL -> "Safai_QuickFolders"
+                }
+                val result = archiver.archiveFiles(
+                    files = selected.map { it.file },
+                    outputDir = outputDir,
+                    archiveBaseName = baseName,
+                    moveOriginalsToTrash = true
+                )
+                if (result.netSavedBytes > 0L) {
+                    settingsRepository?.recordFreedTowardGoal(result.netSavedBytes)
+                }
+                statsRepository?.refresh()
+                val res = scanner.scan()
+                val protected = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+                val allowedItems = filterProtected(res.items, protected)
+                _uiState.update { curr ->
+                    curr.copy(
+                        isCleaning = false,
+                        allItems = allowedItems,
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        countsBySource = allowedItems.groupingBy { it.source }.eachCount(),
+                        selectedPaths = emptySet()
+                    )
+                }
+                if (result.archivedCount == 0 && result.error != null) {
+                    _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", result.error!!, canRetry = false)
+                }
+                onDone(result)
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Archive failed"
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Quick folder ZIP failed", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", msg)
+                _uiState.update { it.copy(isCleaning = false) }
+                onDone(ZipArchiveResult(null, 0, 0L, 0L, 0L, emptyList(), listOf(msg)))
+            }
+        }
+    }
+
+    fun shredSingle(item: QuickFolderItem, onDone: (SecureShredResult) -> Unit) {
+        val shredder = secureShredder ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCleaning = true) }
+            try {
+                val result = shredder.shredFiles(listOf(item.file), passes = 2)
+                if (result.shreddedBytes > 0L) {
+                    settingsRepository?.recordFreedTowardGoal(result.shreddedBytes)
+                }
+                statsRepository?.refresh()
+                val res = scanner.scan()
+                val protected = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+                val allowedItems = filterProtected(res.items, protected)
+                _uiState.update { curr ->
+                    curr.copy(
+                        isCleaning = false,
+                        allItems = allowedItems,
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        countsBySource = allowedItems.groupingBy { it.source }.eachCount(),
+                        selectedPaths = curr.selectedPaths - item.file.path
+                    )
+                }
+                if (result.shreddedCount == 0 && result.failures.isNotEmpty()) {
+                    _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Secure Shred Failed", result.failures.first(), item.file.path, false)
+                }
+                onDone(result)
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Secure shred failed"
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Secure shred failed", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Secure Shred Error", msg, item.file.path, false)
+                _uiState.update { it.copy(isCleaning = false) }
+                onDone(SecureShredResult(0, 0L, listOf(msg)))
             }
         }
     }

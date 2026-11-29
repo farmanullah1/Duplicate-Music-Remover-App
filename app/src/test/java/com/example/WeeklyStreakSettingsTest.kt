@@ -23,7 +23,8 @@ class WeeklyStreakSettingsTest {
             "storage",
             "recycle_bin",
             "quick_folders",
-            "file_explorer"
+            "file_explorer",
+            "smart_rules"
         )
         val settings = AppSettings(
             weeklyDigestEnabled = false,

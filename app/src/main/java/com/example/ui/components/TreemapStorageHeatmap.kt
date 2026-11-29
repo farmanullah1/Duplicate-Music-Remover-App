@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,11 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -24,11 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +55,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,13 +76,62 @@ import com.example.ui.theme.CatOther
 import com.example.ui.theme.CatVideo
 import com.example.ui.theme.Danger
 import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.Spacing
 import kotlin.math.max
 import kotlin.math.min
 
+enum class TreemapCategoryFilter(val label: String) {
+    ALL("All"),
+    PHOTOS("Photos"),
+    VIDEOS("Videos"),
+    AUDIO("Audio"),
+    DOCS("Docs"),
+    APPS("Apps & ZIP")
+}
+
+private val PHOTO_EXTS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "dng")
+private val VIDEO_EXTS = setOf("mp4", "mkv", "mov", "avi", "3gp", "webm")
+private val AUDIO_EXTS = setOf("mp3", "m4a", "flac", "wav", "aac", "ogg", "opus")
+private val DOC_EXTS = setOf("pdf", "doc", "docx", "txt", "xlsx", "pptx", "csv", "md")
+private val APP_ARCHIVE_EXTS = setOf("apk", "xapk", "apks", "zip", "rar", "7z", "tar", "gz")
+
+fun fileMatchesTreemapFilter(fileName: String, filter: TreemapCategoryFilter): Boolean {
+    if (filter == TreemapCategoryFilter.ALL) return true
+    val ext = fileName.substringAfterLast('.', "").lowercase()
+    return when (filter) {
+        TreemapCategoryFilter.ALL -> true
+        TreemapCategoryFilter.PHOTOS -> ext in PHOTO_EXTS
+        TreemapCategoryFilter.VIDEOS -> ext in VIDEO_EXTS
+        TreemapCategoryFilter.AUDIO -> ext in AUDIO_EXTS
+        TreemapCategoryFilter.DOCS -> ext in DOC_EXTS
+        TreemapCategoryFilter.APPS -> ext in APP_ARCHIVE_EXTS
+    }
+}
+
+private fun folderContainsFilter(
+    index: StorageIndex,
+    dirPath: String,
+    filter: TreemapCategoryFilter,
+    visited: MutableSet<String> = HashSet()
+): Boolean {
+    if (filter == TreemapCategoryFilter.ALL) return true
+    if (!visited.add(dirPath)) return false
+    if (index.filesIn[dirPath].orEmpty().any { fileMatchesTreemapFilter(it.path.substringAfterLast('/'), filter) }) {
+        return true
+    }
+    return index.childDirs[dirPath].orEmpty().any { child ->
+        folderContainsFilter(index, child, filter, visited)
+    }
+}
+
 /**
- * Computes color token for a file extension or directory.
+ * Computes color token for a file extension or directory using MaterialTheme semantic tokens.
  */
-fun getStorageNodeColor(node: StorageNode): Color {
+fun getStorageNodeColor(
+    node: StorageNode,
+    socialColor: Color = CatArchive,
+    neutralColor: Color = CatOther
+): Color {
     if (node.isDir) {
         val name = node.name.lowercase()
         return when {
@@ -83,20 +139,20 @@ fun getStorageNodeColor(node: StorageNode): Color {
             name.contains("movie") || name.contains("video") -> CatVideo
             name.contains("music") || name.contains("audio") || name.contains("podcast") -> CatAudio
             name.contains("download") || name.contains("document") -> CatDocument
-            name.contains("whatsapp") || name.contains("telegram") -> Color(0xFF14B8A6)
-            else -> Color(0xFF64748B)
+            name.contains("whatsapp") || name.contains("telegram") -> socialColor
+            else -> neutralColor
         }
     }
 
     val ext = node.name.substringAfterLast('.', "").lowercase()
     return when (ext) {
-        "jpg", "jpeg", "png", "webp", "heic", "gif" -> CatImage
-        "mp4", "mkv", "mov", "avi", "3gp", "webm" -> CatVideo
-        "mp3", "m4a", "flac", "wav", "aac", "ogg", "opus" -> CatAudio
-        "pdf", "doc", "docx", "txt", "xlsx", "pptx" -> CatDocument
+        in PHOTO_EXTS -> CatImage
+        in VIDEO_EXTS -> CatVideo
+        in AUDIO_EXTS -> CatAudio
+        in DOC_EXTS -> CatDocument
         "zip", "rar", "7z", "tar", "gz" -> CatArchive
         "apk", "xapk", "apks" -> CatApk
-        else -> CatOther
+        else -> neutralColor
     }
 }
 
@@ -114,7 +170,9 @@ object TreemapSquarifier {
 
     fun layout(
         nodes: List<StorageNode>,
-        bounds: Rect
+        bounds: Rect,
+        socialColor: Color = CatArchive,
+        neutralColor: Color = CatOther
     ): List<TreemapLayoutItem> {
         val validNodes = nodes.filter { it.bytes > 0 }.sortedByDescending { it.bytes }
         if (validNodes.isEmpty() || bounds.width <= 0f || bounds.height <= 0f) return emptyList()
@@ -127,6 +185,8 @@ object TreemapSquarifier {
             currentRow = mutableListOf(),
             bounds = bounds,
             totalBytes = totalBytes,
+            socialColor = socialColor,
+            neutralColor = neutralColor,
             out = result
         )
 
@@ -138,12 +198,14 @@ object TreemapSquarifier {
         currentRow: MutableList<StorageNode>,
         bounds: Rect,
         totalBytes: Float,
+        socialColor: Color,
+        neutralColor: Color,
         out: MutableList<TreemapLayoutItem>
     ) {
         if (bounds.width <= 1f || bounds.height <= 1f) return
         if (children.isEmpty()) {
             if (currentRow.isNotEmpty()) {
-                layoutRow(currentRow, bounds, totalBytes, out)
+                layoutRow(currentRow, bounds, totalBytes, socialColor, neutralColor, out)
             }
             return
         }
@@ -158,11 +220,11 @@ object TreemapSquarifier {
 
         if (worstWithNext <= worstCurrent) {
             currentRow.add(next)
-            squarify(rest, currentRow, bounds, totalBytes, out)
+            squarify(rest, currentRow, bounds, totalBytes, socialColor, neutralColor, out)
         } else {
-            val remainingBounds = layoutRow(currentRow, bounds, totalBytes, out)
+            val remainingBounds = layoutRow(currentRow, bounds, totalBytes, socialColor, neutralColor, out)
             val newRow = mutableListOf(next)
-            squarify(rest, newRow, remainingBounds, totalBytes, out)
+            squarify(rest, newRow, remainingBounds, totalBytes, socialColor, neutralColor, out)
         }
     }
 
@@ -194,6 +256,8 @@ object TreemapSquarifier {
         row: List<StorageNode>,
         bounds: Rect,
         totalBytes: Float,
+        socialColor: Color,
+        neutralColor: Color,
         out: MutableList<TreemapLayoutItem>
     ): Rect {
         if (row.isEmpty()) return bounds
@@ -202,7 +266,7 @@ object TreemapSquarifier {
         val rowArea = (rowBytes / totalBytes) * totalArea
 
         val isHorizontal = bounds.width >= bounds.height
-        var remainingBounds: Rect
+        val remainingBounds: Rect
 
         if (isHorizontal) {
             val rowWidth = (rowArea / bounds.height).coerceAtMost(bounds.width)
@@ -211,7 +275,7 @@ object TreemapSquarifier {
                 val nodeArea = (node.bytes.toFloat() / totalBytes) * totalArea
                 val nodeHeight = if (rowWidth > 0f) (nodeArea / rowWidth).coerceAtMost(bounds.bottom - currentY) else 0f
                 val rect = Rect(bounds.left, currentY, bounds.left + rowWidth, currentY + nodeHeight)
-                out.add(TreemapLayoutItem(node, rect, getStorageNodeColor(node)))
+                out.add(TreemapLayoutItem(node, rect, getStorageNodeColor(node, socialColor, neutralColor)))
                 currentY += nodeHeight
             }
             remainingBounds = Rect(bounds.left + rowWidth, bounds.top, bounds.right, bounds.bottom)
@@ -222,7 +286,7 @@ object TreemapSquarifier {
                 val nodeArea = (node.bytes.toFloat() / totalBytes) * totalArea
                 val nodeWidth = if (rowHeight > 0f) (nodeArea / rowHeight).coerceAtMost(bounds.right - currentX) else 0f
                 val rect = Rect(currentX, bounds.top, currentX + nodeWidth, bounds.top + rowHeight)
-                out.add(TreemapLayoutItem(node, rect, getStorageNodeColor(node)))
+                out.add(TreemapLayoutItem(node, rect, getStorageNodeColor(node, socialColor, neutralColor)))
                 currentX += nodeWidth
             }
             remainingBounds = Rect(bounds.left, bounds.top + rowHeight, bounds.right, bounds.bottom)
@@ -241,23 +305,42 @@ fun TreemapStorageHeatmap(
     index: StorageIndex?,
     onOpenFile: (StorageNode) -> Unit,
     onDeleteFile: (StorageNode) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onArchiveFolder: ((StorageNode) -> Unit)? = null
 ) {
     val rootPath = index?.roots?.firstOrNull() ?: ""
-    val pathStack = remember { mutableStateListOf<String>() }
+    val pathStack = remember(rootPath) { mutableStateListOf<String>() }
+    var selectedFilter by remember { mutableStateOf(TreemapCategoryFilter.ALL) }
 
     val currentPath = pathStack.lastOrNull() ?: rootPath
     var inspectingNode by remember { mutableStateOf<StorageNode?>(null) }
 
-    val currentNodes = remember(index, currentPath) {
+    val socialColor = MaterialTheme.colorScheme.secondary
+    val neutralColor = MaterialTheme.colorScheme.outline
+    val borderStrokeColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
+    val tileLabelColor = MaterialTheme.colorScheme.onPrimary
+
+    val currentNodes = remember(index, currentPath, selectedFilter) {
         if (index != null && currentPath.isNotEmpty()) {
-            index.listing(currentPath, StorageSort.SIZE)
-        } else emptyList()
+            val all = index.listing(currentPath, StorageSort.SIZE)
+            if (selectedFilter == TreemapCategoryFilter.ALL) {
+                all
+            } else {
+                all.filter { node ->
+                    if (node.isDir) {
+                        folderContainsFilter(index, node.path, selectedFilter)
+                    } else {
+                        fileMatchesTreemapFilter(node.name, selectedFilter)
+                    }
+                }
+            }
+        } else {
+            emptyList()
+        }
     }
 
-    SafaiCard(modifier = modifier.fillMaxWidth()) {
+    SafaiCard(modifier = modifier.fillMaxWidth().testTag("treemap_storage_heatmap")) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Header with Breadcrumbs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -283,10 +366,32 @@ fun TreemapStorageHeatmap(
                 if (pathStack.isNotEmpty()) {
                     IconButton(
                         onClick = { pathStack.removeAt(pathStack.lastIndex) },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("treemap_back_btn")
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back up one folder", modifier = Modifier.size(18.dp))
                     }
+                }
+            }
+
+            // Category Filter Chips
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                items(TreemapCategoryFilter.entries.size) { idx ->
+                    val filter = TreemapCategoryFilter.entries[idx]
+                    val selected = selectedFilter == filter
+                    FilterChip(
+                        selected = selected,
+                        onClick = { selectedFilter = filter },
+                        label = { Text(filter.label) },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(selected),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("treemap_filter_${filter.name.lowercase()}")
+                    )
                 }
             }
 
@@ -300,14 +405,16 @@ fun TreemapStorageHeatmap(
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = if (pathStack.isEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.clickable { pathStack.clear() }
+                        modifier = Modifier
+                            .clickable { pathStack.clear() }
+                            .testTag("treemap_root_chip")
                     ) {
                         Text(
                             text = "Root",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (pathStack.isEmpty()) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -331,7 +438,7 @@ fun TreemapStorageHeatmap(
                             color = if (indexStep == pathStack.lastIndex) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -348,7 +455,7 @@ fun TreemapStorageHeatmap(
                 LegendBadge("Audio", CatAudio)
                 LegendBadge("Docs", CatDocument)
                 LegendBadge("Apps/Archives", CatApk)
-                LegendBadge("Other/System", Color(0xFF64748B))
+                LegendBadge("Other", neutralColor)
             }
 
             if (index == null || currentNodes.isEmpty()) {
@@ -361,7 +468,11 @@ fun TreemapStorageHeatmap(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Scan storage to generate treemap heatmap visualization.",
+                        text = if (index == null) {
+                            "Scan storage to generate treemap heatmap visualization."
+                        } else {
+                            "No ${selectedFilter.label.lowercase()} files found in this folder."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -378,38 +489,53 @@ fun TreemapStorageHeatmap(
                     val widthPx = with(density) { maxWidth.toPx() }
                     val heightPx = with(density) { maxHeight.toPx() }
 
-                    val layoutItems = remember(currentNodes, widthPx, heightPx) {
-                        TreemapSquarifier.layout(currentNodes, Rect(0f, 0f, widthPx, heightPx))
+                    val layoutItems = remember(currentNodes, widthPx, heightPx, socialColor, neutralColor) {
+                        TreemapSquarifier.layout(
+                            nodes = currentNodes,
+                            bounds = Rect(0f, 0f, widthPx, heightPx),
+                            socialColor = socialColor,
+                            neutralColor = neutralColor
+                        )
                     }
 
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(layoutItems) {
-                                detectTapGestures { tapOffset ->
-                                    val hit = layoutItems.firstOrNull { it.bounds.contains(tapOffset) }
-                                    if (hit != null) {
-                                        if (hit.node.isDir) {
-                                            pathStack.add(hit.node.path)
-                                        } else {
-                                            inspectingNode = hit.node
+                                detectTapGestures(
+                                    onTap = { tapOffset ->
+                                        val hit = layoutItems.firstOrNull { it.bounds.contains(tapOffset) }
+                                        if (hit != null) {
+                                            if (hit.node.isDir) {
+                                                pathStack.add(hit.node.path)
+                                            } else {
+                                                inspectingNode = hit.node
+                                            }
+                                        }
+                                    },
+                                    onLongPress = { pressOffset ->
+                                        val hit = layoutItems.firstOrNull { it.bounds.contains(pressOffset) }
+                                        if (hit != null) {
+                                            if (hit.node.isDir) {
+                                                inspectingNode = hit.node
+                                            } else {
+                                                onOpenFile(hit.node)
+                                            }
                                         }
                                     }
-                                }
+                                )
                             }
                     ) {
                         for (item in layoutItems) {
                             val r = item.bounds
                             if (r.width > 2f && r.height > 2f) {
-                                // Draw Tile Fill
                                 drawRect(
-                                    color = item.color.copy(alpha = 0.85f),
+                                    color = item.color.copy(alpha = 0.88f),
                                     topLeft = Offset(r.left + 1f, r.top + 1f),
                                     size = Size(r.width - 2f, r.height - 2f)
                                 )
-                                // Draw Border
                                 drawRect(
-                                    color = Color.Black.copy(alpha = 0.35f),
+                                    color = borderStrokeColor,
                                     topLeft = Offset(r.left, r.top),
                                     size = Size(r.width, r.height),
                                     style = Stroke(width = 1f)
@@ -432,19 +558,34 @@ fun TreemapStorageHeatmap(
                                         top = with(density) { r.top.toDp() + 2.dp }
                                     )
                                     .size(wDp - 4.dp, hDp - 4.dp)
-                                    .clickable {
-                                        if (item.node.isDir) {
-                                            pathStack.add(item.node.path)
-                                        } else {
-                                            inspectingNode = item.node
-                                        }
+                                    .semantics {
+                                        contentDescription = "${item.node.name}, ${Formatters.formatBytes(item.node.bytes)}"
+                                    }
+                                    .pointerInput(item.node) {
+                                        detectTapGestures(
+                                            onTap = {
+                                                if (item.node.isDir) {
+                                                    pathStack.add(item.node.path)
+                                                } else {
+                                                    inspectingNode = item.node
+                                                }
+                                            },
+                                            onLongPress = {
+                                                if (item.node.isDir) {
+                                                    inspectingNode = item.node
+                                                } else {
+                                                    onOpenFile(item.node)
+                                                }
+                                            }
+                                        )
                                     }
                                     .padding(2.dp)
+                                    .testTag("treemap_tile_${item.node.name}")
                             ) {
                                 Column {
                                     Text(
                                         text = item.node.name,
-                                        color = Color.White,
+                                        color = tileLabelColor,
                                         fontSize = if (wDp > 80.dp) 11.sp else 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -453,7 +594,7 @@ fun TreemapStorageHeatmap(
                                     Text(
                                         text = Formatters.formatBytes(item.node.bytes),
                                         style = MonoMetricStyle.copy(fontSize = 9.sp),
-                                        color = Color.White.copy(alpha = 0.85f),
+                                        color = tileLabelColor.copy(alpha = 0.9f),
                                         maxLines = 1
                                     )
                                 }
@@ -463,7 +604,7 @@ fun TreemapStorageHeatmap(
                 }
 
                 Text(
-                    text = "Tip: Tap any block to zoom into that folder. Smallest sub-blocks can be inspected directly.",
+                    text = "Tap a folder block to drill down. Long-press any folder to Archive/Recycle or long-press a file to preview.",
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -481,17 +622,35 @@ fun TreemapStorageHeatmap(
                 Icon(
                     imageVector = if (target.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
                     contentDescription = null,
-                    tint = getStorageNodeColor(target)
+                    tint = getStorageNodeColor(target, socialColor, neutralColor)
                 )
             },
             title = {
                 Text(target.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Size: ${Formatters.formatBytes(target.bytes)}", fontWeight = FontWeight.Bold)
                     Text("Type: ${if (target.isDir) "Directory (${target.fileCount} files)" else "File"}")
                     Text("Path: ${target.path}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (onArchiveFolder != null) {
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = {
+                                val node = target
+                                inspectingNode = null
+                                onArchiveFolder(node)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("treemap_archive_btn")
+                        ) {
+                            Icon(Icons.Rounded.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Archive to ZIP & Stage Originals")
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -501,9 +660,10 @@ fun TreemapStorageHeatmap(
                         inspectingNode = null
                         onDeleteFile(node)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger)
+                    colors = ButtonDefaults.buttonColors(containerColor = Danger),
+                    modifier = Modifier.testTag("treemap_recycle_btn")
                 ) {
-                    Text("Recycle")
+                    Text("Move to Trash")
                 }
             },
             dismissButton = {
@@ -514,7 +674,7 @@ fun TreemapStorageHeatmap(
                             inspectingNode = null
                             onOpenFile(node)
                         }) {
-                            Text("Open")
+                            Text("Preview")
                         }
                     }
                     TextButton(onClick = { inspectingNode = null }) {

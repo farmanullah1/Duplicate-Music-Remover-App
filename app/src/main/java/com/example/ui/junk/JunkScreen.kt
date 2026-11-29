@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.Message
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -502,6 +503,7 @@ fun JunkScreen(
                 }
             } else {
                 // LARGE FILES TAB
+                var groupLargeByFolder by remember { mutableStateOf(true) }
                 val thresholdOptions = remember {
                     listOf(
                         QuickFilterOption(50, "50 MB+"),
@@ -511,8 +513,9 @@ fun JunkScreen(
                     )
                 }
                 val largeFilesListPane: @Composable () -> Unit = {
-                    val usePaged = pagedLargeFiles.itemCount > 0
-                    if (!usePaged && largeFiles.isEmpty()) {
+                    val usePaged = !groupLargeByFolder && pagedLargeFiles.itemCount > 0
+                    val hasAny = usePaged || largeFiles.isNotEmpty()
+                    if (!hasAny) {
                         EmptyState(
                             icon = Icons.Rounded.Storage,
                             illustrationRes = R.drawable.img_empty_clean,
@@ -522,204 +525,303 @@ fun JunkScreen(
                         )
                     } else {
                         val listState = rememberLazyListState()
-                        val totalVisibleCount = if (usePaged) pagedLargeFiles.itemCount else largeFiles.size
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .dragMultiselect(
-                                        listState = listState,
-                                        enabled = totalVisibleCount > 0,
-                                        keyAtListIndex = { idx ->
-                                            val dataIdx = idx - 1 // index 0 is stickyHeader
-                                            if (dataIdx < 0) null
-                                            else if (usePaged) pagedLargeFiles.peek(dataIdx)?.path
-                                            else largeFiles.getOrNull(dataIdx)?.path
-                                        },
-                                        isSelected = { path -> path in selectedLargeFiles },
-                                        onSetSelected = { path, sel -> viewModel.setLargeFileSelected(path, sel) },
-                                        onTick = { haptics.tap() }
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                contentPadding = PaddingValues(bottom = Spacing.lg)
-                            ) {
-                                stickyHeader(key = "hdr_large_files") {
-                                    SafaiStickyHeader(
-                                        title = if (usePaged) "Indexed Large Files" else "Large Files on Storage",
-                                        count = totalVisibleCount
-                                    )
-                                }
-
-                                if (usePaged) {
-                                    items(
-                                        count = pagedLargeFiles.itemCount,
-                                        key = { idx -> pagedLargeFiles.peek(idx)?.path ?: "lf_$idx" }
-                                    ) { idx ->
-                                        val entity = pagedLargeFiles[idx] ?: return@items
-                                        val isSelected = entity.path in selectedLargeFiles
-                                        val parentFolder = entity.path.substringBeforeLast('/')
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
-                                            border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { viewModel.toggleLargeFileSelection(entity.path) }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(Spacing.sm),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                                            ) {
-                                                Checkbox(
-                                                    checked = isSelected,
-                                                    onCheckedChange = { viewModel.toggleLargeFileSelection(entity.path) }
-                                                )
-
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = entity.name,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = parentFolder,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = "${Formatters.formatBytes(entity.sizeBytes)} · ${Formatters.formatDate(entity.modifiedMs)}",
-                                                        style = MonoMetricStyle.copy(fontSize = 11.sp),
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                }
-
-                                                if (parentFolder.isNotBlank()) {
-                                                    OneTapIgnoreFolderButton(
-                                                        folderPath = parentFolder,
-                                                        compact = true,
-                                                        onIgnoreFolder = { folder ->
-                                                            viewModel.ignoreFolder(folder) {
-                                                                onShowSnackbarWithAction(
-                                                                    "Protected folder ${File(folder).name}",
-                                                                    "Undo"
-                                                                ) { viewModel.undoIgnoreFolder(folder) }
-                                                            }
-                                                        }
-                                                    )
-                                                }
-
-                                                IconButton(
-                                                    onClick = {
-                                                        previewingLargeFile = com.example.domain.model.MediaFile(
-                                                            path = entity.path,
-                                                            name = entity.name,
-                                                            sizeBytes = entity.sizeBytes,
-                                                            modifiedMs = entity.modifiedMs,
-                                                            category = com.example.domain.model.MediaCategory.OTHER,
-                                                            extension = entity.extension,
-                                                            mime = entity.mime
-                                                        )
-                                                    },
-                                                    modifier = Modifier.size(48.dp)
-                                                ) {
-                                                    Icon(Icons.Rounded.Info, contentDescription = "Inspect file")
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    items(largeFiles, key = { it.path }) { item ->
-                                        val isSelected = item.path in selectedLargeFiles
-                                        val ioFile = File(item.path)
-                                        val parentFolder = item.path.substringBeforeLast('/')
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
-                                            border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { viewModel.toggleLargeFileSelection(item.path) }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(Spacing.sm),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                                            ) {
-                                                Checkbox(
-                                                    checked = isSelected,
-                                                    onCheckedChange = { viewModel.toggleLargeFileSelection(item.path) }
-                                                )
-
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = ioFile.name,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = parentFolder,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = "${Formatters.formatBytes(item.sizeBytes)} · ${Formatters.formatDate(item.modifiedMs)}",
-                                                        style = MonoMetricStyle.copy(fontSize = 11.sp),
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                }
-
-                                                if (parentFolder.isNotBlank()) {
-                                                    OneTapIgnoreFolderButton(
-                                                        folderPath = parentFolder,
-                                                        compact = true,
-                                                        onIgnoreFolder = { folder ->
-                                                            viewModel.ignoreFolder(folder) {
-                                                                onShowSnackbarWithAction(
-                                                                    "Protected folder ${File(folder).name}",
-                                                                    "Undo"
-                                                                ) { viewModel.undoIgnoreFolder(folder) }
-                                                            }
-                                                        }
-                                                    )
-                                                }
-
-                                                IconButton(
-                                                    onClick = {
-                                                        previewingLargeFile = com.example.domain.model.MediaFile(
-                                                            path = item.path,
-                                                            name = ioFile.name,
-                                                            sizeBytes = item.sizeBytes,
-                                                            modifiedMs = item.modifiedMs,
-                                                            category = com.example.domain.model.MediaCategory.OTHER,
-                                                            extension = ioFile.extension,
-                                                            mime = null
-                                                        )
-                                                    },
-                                                    modifier = Modifier.size(48.dp)
-                                                ) {
-                                                    Icon(Icons.Rounded.Info, contentDescription = "Inspect file")
-                                                }
-                                            }
-                                        }
-                                    }
+                        val groupedByFolder = remember(largeFiles, usePaged) {
+                            if (usePaged) emptyMap()
+                            else largeFiles.groupBy { item ->
+                                File(item.path).parentFile?.name?.ifBlank { "Storage" } ?: "Storage"
+                            }
+                        }
+                        val orderedNonPagedPaths = remember(groupedByFolder) {
+                            groupedByFolder.values.flatten().map { it.path }
+                        }
+                        val indexToPathNonPaged = remember(groupedByFolder) {
+                            buildList<String?> {
+                                groupedByFolder.forEach { (_, itemsInFolder) ->
+                                    add(null) // stickyHeader
+                                    itemsInFolder.forEach { add(it.path) }
                                 }
                             }
+                        }
+                        val totalVisibleCount = if (usePaged) pagedLargeFiles.itemCount else largeFiles.size
 
-                            FastScrollThumb(
-                                listState = listState,
-                                totalItemsCount = totalVisibleCount + 1,
-                                modifier = Modifier.align(Alignment.CenterEnd)
-                            )
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = groupLargeByFolder,
+                                    onClick = { groupLargeByFolder = true },
+                                    label = { Text("By Folder", fontSize = 11.sp) },
+                                    leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(groupLargeByFolder),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("junk_large_group_folder_chip")
+                                )
+                                FilterChip(
+                                    selected = !groupLargeByFolder,
+                                    onClick = { groupLargeByFolder = false },
+                                    label = { Text("By Size", fontSize = 11.sp) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(!groupLargeByFolder),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("junk_large_group_size_chip")
+                                )
+                            }
+
+                            if (selectedLargeFiles.isNotEmpty()) {
+                                val currentOrderedPaths = remember(usePaged, orderedNonPagedPaths, pagedLargeFiles.itemCount) {
+                                    if (usePaged) {
+                                        (0 until pagedLargeFiles.itemCount).mapNotNull { pagedLargeFiles.peek(it)?.path }
+                                    } else {
+                                        orderedNonPagedPaths
+                                    }
+                                }
+                                val anchorBounds = remember(selectedLargeFiles, currentOrderedPaths) {
+                                    val idxs = currentOrderedPaths.mapIndexedNotNull { idx, p ->
+                                        if (p in selectedLargeFiles) idx to p else null
+                                    }
+                                    if (idxs.size >= 2) idxs.first().second to idxs.last().second else null
+                                }
+                                RangeSelectionBar(
+                                    selectedCount = selectedLargeFiles.size,
+                                    onSelectRange = anchorBounds?.let { (fromPath, toPath) ->
+                                        {
+                                            val slice = selectPathRange(currentOrderedPaths, fromPath, toPath)
+                                            viewModel.selectAllLargeFiles(slice)
+                                        }
+                                    },
+                                    onSelectAll = { viewModel.selectAllLargeFiles(currentOrderedPaths) },
+                                    onClear = { viewModel.clearSelectedLargeFiles() }
+                                )
+                            }
+
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .rangeDragSelectable(
+                                            listState = listState,
+                                            enabled = totalVisibleCount > 0,
+                                            keyAtListIndex = { idx ->
+                                                if (usePaged) {
+                                                    val dataIdx = idx - 1
+                                                    if (dataIdx < 0) null else pagedLargeFiles.peek(dataIdx)?.path
+                                                } else {
+                                                    indexToPathNonPaged.getOrNull(idx)
+                                                }
+                                            },
+                                            isSelected = { path -> path in selectedLargeFiles },
+                                            onSetSelected = { path, sel -> viewModel.setLargeFileSelected(path, sel) },
+                                            onTick = { haptics.tap() }
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    contentPadding = PaddingValues(bottom = Spacing.lg)
+                                ) {
+                                    if (usePaged) {
+                                        val pagedPaths = (0 until pagedLargeFiles.itemCount).mapNotNull { pagedLargeFiles.peek(it)?.path }
+                                        val pagedTotalBytes = (0 until pagedLargeFiles.itemCount).sumOf { pagedLargeFiles.peek(it)?.sizeBytes ?: 0L }
+                                        stickyHeader(key = "hdr_large_files") {
+                                            StickyFolderHeader(
+                                                folderTitle = "Indexed Large Files",
+                                                itemCount = totalVisibleCount,
+                                                totalBytes = pagedTotalBytes,
+                                                selectedCount = pagedPaths.count { it in selectedLargeFiles },
+                                                onToggleSelectFolder = {
+                                                    val allSel = pagedPaths.isNotEmpty() && pagedPaths.all { it in selectedLargeFiles }
+                                                    viewModel.setLargeFilesSelected(pagedPaths, !allSel)
+                                                }
+                                            )
+                                        }
+                                        items(
+                                            count = pagedLargeFiles.itemCount,
+                                            key = { idx -> pagedLargeFiles.peek(idx)?.path ?: "lf_$idx" }
+                                        ) { idx ->
+                                            val entity = pagedLargeFiles[idx] ?: return@items
+                                            val isSelected = entity.path in selectedLargeFiles
+                                            val parentFolder = entity.path.substringBeforeLast('/')
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
+                                                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { viewModel.toggleLargeFileSelection(entity.path) }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(Spacing.sm),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                                ) {
+                                                    Checkbox(
+                                                        checked = isSelected,
+                                                        onCheckedChange = { viewModel.toggleLargeFileSelection(entity.path) }
+                                                    )
+
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = entity.name,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = parentFolder,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = "${Formatters.formatBytes(entity.sizeBytes)} · ${Formatters.formatDate(entity.modifiedMs)}",
+                                                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+
+                                                    if (parentFolder.isNotBlank()) {
+                                                        OneTapIgnoreFolderButton(
+                                                            folderPath = parentFolder,
+                                                            compact = true,
+                                                            onIgnoreFolder = { folder ->
+                                                                viewModel.ignoreFolder(folder) {
+                                                                    onShowSnackbarWithAction(
+                                                                        "Protected folder ${File(folder).name}",
+                                                                        "Undo"
+                                                                    ) { viewModel.undoIgnoreFolder(folder) }
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+
+                                                    IconButton(
+                                                        onClick = {
+                                                            previewingLargeFile = com.example.domain.model.MediaFile(
+                                                                path = entity.path,
+                                                                name = entity.name,
+                                                                sizeBytes = entity.sizeBytes,
+                                                                modifiedMs = entity.modifiedMs,
+                                                                category = com.example.domain.model.MediaCategory.OTHER,
+                                                                extension = entity.extension,
+                                                                mime = entity.mime
+                                                            )
+                                                        },
+                                                        modifier = Modifier.size(48.dp)
+                                                    ) {
+                                                        Icon(Icons.Rounded.Info, contentDescription = "Inspect file")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        groupedByFolder.forEach { (folderTitle, folderItems) ->
+                                            val folderPaths = folderItems.map { it.path }
+                                            val folderSelectedCount = folderPaths.count { it in selectedLargeFiles }
+                                            stickyHeader(key = "hdr_large_folder_$folderTitle") {
+                                                StickyFolderHeader(
+                                                    folderTitle = folderTitle,
+                                                    itemCount = folderItems.size,
+                                                    totalBytes = folderItems.sumOf { it.sizeBytes },
+                                                    selectedCount = folderSelectedCount,
+                                                    onToggleSelectFolder = {
+                                                        val selectAll = folderSelectedCount < folderPaths.size
+                                                        viewModel.setLargeFilesSelected(folderPaths, selectAll)
+                                                    }
+                                                )
+                                            }
+                                            items(folderItems, key = { it.path }) { item ->
+                                                val isSelected = item.path in selectedLargeFiles
+                                                val ioFile = File(item.path)
+                                                val parentFolder = item.path.substringBeforeLast('/')
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
+                                                    border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable { viewModel.toggleLargeFileSelection(item.path) }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(Spacing.sm),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                                    ) {
+                                                        Checkbox(
+                                                            checked = isSelected,
+                                                            onCheckedChange = { viewModel.toggleLargeFileSelection(item.path) }
+                                                        )
+
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = ioFile.name,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = parentFolder,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = "${Formatters.formatBytes(item.sizeBytes)} · ${Formatters.formatDate(item.modifiedMs)}",
+                                                                style = MonoMetricStyle.copy(fontSize = 11.sp),
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
+
+                                                        if (parentFolder.isNotBlank()) {
+                                                            OneTapIgnoreFolderButton(
+                                                                folderPath = parentFolder,
+                                                                compact = true,
+                                                                onIgnoreFolder = { folder ->
+                                                                    viewModel.ignoreFolder(folder) {
+                                                                        onShowSnackbarWithAction(
+                                                                            "Protected folder ${File(folder).name}",
+                                                                            "Undo"
+                                                                        ) { viewModel.undoIgnoreFolder(folder) }
+                                                                    }
+                                                                }
+                                                            )
+                                                        }
+
+                                                        IconButton(
+                                                            onClick = {
+                                                                previewingLargeFile = com.example.domain.model.MediaFile(
+                                                                    path = item.path,
+                                                                    name = ioFile.name,
+                                                                    sizeBytes = item.sizeBytes,
+                                                                    modifiedMs = item.modifiedMs,
+                                                                    category = com.example.domain.model.MediaCategory.OTHER,
+                                                                    extension = ioFile.extension,
+                                                                    mime = null
+                                                                )
+                                                            },
+                                                            modifier = Modifier.size(48.dp)
+                                                        ) {
+                                                            Icon(Icons.Rounded.Info, contentDescription = "Inspect file")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                FastScrollThumb(
+                                    listState = listState,
+                                    totalItemsCount = totalVisibleCount + groupedByFolder.size + 1,
+                                    modifier = Modifier.align(Alignment.CenterEnd)
+                                )
+                            }
                         }
                     }
                 }

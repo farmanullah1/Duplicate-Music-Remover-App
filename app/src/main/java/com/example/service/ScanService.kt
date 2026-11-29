@@ -29,11 +29,13 @@ class ScanService : Service() {
         const val ACTION_START = "ACTION_START"
         const val ACTION_CANCEL = "ACTION_CANCEL"
         const val EXTRA_ROOT = "EXTRA_ROOT"
+        const val EXTRA_FORCE_FULL = "EXTRA_FORCE_FULL"
 
-        fun start(ctx: android.content.Context, root: String? = null) {
+        fun start(ctx: android.content.Context, root: String? = null, forceFull: Boolean = false) {
             val intent = Intent(ctx, ScanService::class.java).apply {
                 action = ACTION_START
                 root?.let { putExtra(EXTRA_ROOT, it) }
+                putExtra(EXTRA_FORCE_FULL, forceFull)
             }
             androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
         }
@@ -55,6 +57,7 @@ class ScanService : Service() {
         }
 
         val rootOverride = intent?.getStringExtra(EXTRA_ROOT)
+        val forceFull = intent?.getBooleanExtra(EXTRA_FORCE_FULL, false) ?: false
 
         startForegroundServiceWithNotification()
 
@@ -67,7 +70,7 @@ class ScanService : Service() {
             val diagnostics = app.container.diagnosticsLogger
             try {
                 ScanStateHolder.state.value = ScanState.Running(ScanProgress())
-                val summary = scanUseCase(settings, mode, rootOverride) { progress ->
+                val summary = scanUseCase(settings, mode, rootOverride, forceFull) { progress ->
                     ScanStateHolder.state.value = ScanState.Running(progress)
                     updateNotification(progress)
                 }

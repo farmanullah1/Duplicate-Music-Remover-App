@@ -1,5 +1,6 @@
 package com.example.ui.folders
 
+import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,12 +27,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FolderSpecial
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +68,7 @@ import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
 import com.example.data.cleaner.QuickFolderItem
 import com.example.data.cleaner.QuickFolderSource
+import com.example.data.cleaner.ZipArchivePreview
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
@@ -109,7 +115,9 @@ fun QuickFolderCleanerScreen(
                 statsRepository = c.statsRepository,
                 fileRepository = c.fileRepository,
                 settingsRepository = c.settingsRepository,
-                diagnostics = c.diagnosticsLogger
+                diagnostics = c.diagnosticsLogger,
+                folderZipArchiver = c.folderZipArchiver,
+                secureShredder = c.secureShredder
             )
         })
     }
@@ -122,6 +130,7 @@ fun QuickFolderCleanerScreen(
 
     var guardReport by remember { mutableStateOf<HealthGuardReport?>(null) }
     var showConfirmDialog by remember { mutableStateOf(false) }
+    var archivePreview by remember { mutableStateOf<ZipArchivePreview?>(null) }
     var previewItem by remember { mutableStateOf<QuickFolderItem?>(null) }
 
     fun requestScan() {
@@ -208,13 +217,39 @@ fun QuickFolderCleanerScreen(
         onOpenDiagnostics = onOpenDiagnostics,
         bottomBar = {
             if (uiState.selectedPaths.isNotEmpty()) {
-                SelectionBottomBar(
-                    count = uiState.selectedPaths.size,
-                    size = selectedBytes,
-                    onClear = { viewModel.clearSelection() },
-                    onDelete = { showConfirmDialog = true },
-                    label = "To Trash"
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.tap()
+                                archivePreview = viewModel.estimateArchiveForSelected()
+                            },
+                            enabled = !uiState.isCleaning,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quick_folders_archive_zip_btn")
+                        ) {
+                            Icon(Icons.Rounded.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Archive ${uiState.selectedPaths.size} to ZIP")
+                        }
+                    }
+                    SelectionBottomBar(
+                        count = uiState.selectedPaths.size,
+                        size = selectedBytes,
+                        onClear = { viewModel.clearSelection() },
+                        onDelete = { showConfirmDialog = true },
+                        label = "To Trash"
+                    )
+                }
             }
         },
         modifier = modifier.safaiKeyboardShortcuts(
@@ -494,6 +529,72 @@ fun QuickFolderCleanerScreen(
         )
     }
 
+    val activeArchivePreview = archivePreview
+    if (activeArchivePreview != null && selectedItems.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { archivePreview = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.testTag("quick_folders_archive_dialog"),
+            icon = { Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Archive Selected to ZIP?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        text = "Compress ${activeArchivePreview.fileCount} file(s) (${Formatters.formatBytes(activeArchivePreview.originalBytes)}) into Downloads/Safai_Archives.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Estimated ZIP size: ~${Formatters.formatBytes(activeArchivePreview.estimatedCompressedBytes)} (saves ~${Formatters.formatBytes(activeArchivePreview.estimatedSavingsBytes)}).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Originals are moved to your 30-day Recycle Bin so you can undo anytime.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        archivePreview = null
+                        val archiveDir = File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                            "Safai_Archives"
+                        )
+                        viewModel.archiveSelectedToZip(archiveDir) { res ->
+                            if (res.archivedCount > 0) {
+                                val msg = "Archived ${res.archivedCount} file(s) (${Formatters.formatBytes(res.archiveBytes)})"
+                                if (res.trashIds.isNotEmpty()) {
+                                    onShowSnackbarWithAction(msg, "Undo") {
+                                        viewModel.undoTrash(res.trashIds) { restored ->
+                                            onShowSnackbar("Restored $restored original file(s)")
+                                        }
+                                    }
+                                } else {
+                                    onShowSnackbar(msg)
+                                }
+                            } else if (res.error != null) {
+                                onShowSnackbar(res.error!!)
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("quick_folders_archive_confirm_btn")
+                ) {
+                    Text("Create ZIP")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { archivePreview = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     val activePreview = previewItem
     if (activePreview != null) {
         FilePreviewSheet(
@@ -521,6 +622,15 @@ fun QuickFolderCleanerScreen(
                                 onShowSnackbar("Restored $restored file(s)")
                             }
                         }
+                    }
+                }
+            },
+            onSecureShred = {
+                viewModel.shredSingle(activePreview) { shredRes ->
+                    if (shredRes.shreddedCount > 0) {
+                        onShowSnackbar("Securely shredded ${activePreview.file.name}")
+                    } else {
+                        onShowSnackbar(shredRes.failures.firstOrNull() ?: "Could not shred ${activePreview.file.name}")
                     }
                 }
             }
@@ -566,7 +676,8 @@ private fun QuickFolderItemRow(
             .combinedClickable(
                 onClick = onPreview,
                 onLongClick = onToggleSelect
-            ),
+            )
+            .semantics(mergeDescendants = true) {},
         shape = RoundedCornerShape(14.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(

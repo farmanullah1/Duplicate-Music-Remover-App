@@ -22,8 +22,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -87,6 +89,7 @@ fun DuplicatesScreen(
     var showBatchRenameDialog by remember { mutableStateOf(false) }
     var showBatchAudioMetadataDialog by remember { mutableStateOf(false) }
     var batchAudioTargetFiles by remember { mutableStateOf<List<MediaFile>>(emptyList()) }
+    var isSearchFocused by remember { mutableStateOf(false) }
 
     // Quick audition ExoPlayer
     val exoPlayer = remember {
@@ -316,6 +319,13 @@ fun DuplicatesScreen(
                 } else if (uiState.totalSelectedCount > 0) {
                     viewModel.deselectAllDuplicates()
                 }
+            },
+            isTextInputActive = {
+                isSearchFocused ||
+                    fileToEditMetadata != null ||
+                    showBatchAudioMetadataDialog ||
+                    showBatchRenameDialog ||
+                    previewingFile != null
             }
         )
     ) { contentModifier ->
@@ -330,12 +340,32 @@ fun DuplicatesScreen(
                 modifier = contentModifier
             )
         } else {
+            val haptics = rememberSafaiHaptics()
             var renderLimit by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(500) }
+            var groupByFolder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             val visibleGroups = remember(uiState.filteredGroups, renderLimit) {
                 uiState.filteredGroups.take(renderLimit)
             }
             val groupedVisible = remember(visibleGroups) {
                 visibleGroups.groupBy { it.category }
+            }
+            val groupedByFolder = remember(visibleGroups) {
+                visibleGroups.groupBy { g ->
+                    val folderPath = g.files.firstOrNull { !it.recommendedKeep }?.file?.folder
+                        ?: g.files.firstOrNull()?.file?.folder
+                        ?: "Storage"
+                    java.io.File(folderPath).name.ifBlank { folderPath }
+                }
+            }
+            val groupsById = remember(visibleGroups) {
+                visibleGroups.associateBy { it.id.toString() }
+            }
+            val orderedVisibleGroupIds = remember(groupByFolder, groupedVisible, groupedByFolder) {
+                if (groupByFolder) {
+                    groupedByFolder.values.flatten().map { it.id.toString() }
+                } else {
+                    groupedVisible.values.flatten().map { it.id.toString() }
+                }
             }
             val catOptions = remember(uiState.allGroups, uiState.selectedCategory) {
                 buildList<QuickFilterOption<MediaCategory?>> {
@@ -412,7 +442,9 @@ fun DuplicatesScreen(
                         OutlinedTextField(
                             value = uiState.searchQuery,
                             onValueChange = { viewModel.setSearchQuery(it) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { isSearchFocused = it.isFocused },
                             placeholder = { Text(stringResource(R.string.dup_search_hint)) },
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                             trailingIcon = {
@@ -543,6 +575,60 @@ fun DuplicatesScreen(
                                         }
                                     }
                                 }
+                                Spacer(Modifier.height(Spacing.xs))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    FilterChip(
+                                        selected = !groupByFolder,
+                                        onClick = { groupByFolder = false },
+                                        label = { Text("By Category", fontSize = 11.sp) },
+                                        leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                        colors = safaiFilterChipColors(),
+                                        border = safaiFilterChipBorder(!groupByFolder),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("dup_group_category_chip")
+                                    )
+                                    FilterChip(
+                                        selected = groupByFolder,
+                                        onClick = { groupByFolder = true },
+                                        label = { Text("By Folder", fontSize = 11.sp) },
+                                        leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                        colors = safaiFilterChipColors(),
+                                        border = safaiFilterChipBorder(groupByFolder),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.testTag("dup_group_folder_chip")
+                                    )
+                                }
+                            }
+                        }
+                        if (uiState.totalSelectedCount > 0) {
+                            item {
+                                val selectedGroupIds = remember(visibleGroups, uiState.fileKeepOverrides) {
+                                    visibleGroups.mapNotNull { g ->
+                                        val hasRemoval = g.files.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) }
+                                        if (hasRemoval) g.id.toString() else null
+                                    }
+                                }
+                                val bounds = remember(selectedGroupIds, orderedVisibleGroupIds) {
+                                    val idxs = orderedVisibleGroupIds.mapIndexedNotNull { idx, id ->
+                                        if (id in selectedGroupIds) idx to id else null
+                                    }
+                                    if (idxs.size >= 2) idxs.first().second to idxs.last().second else null
+                                }
+                                RangeSelectionBar(
+                                    selectedCount = uiState.totalSelectedCount,
+                                    onSelectRange = bounds?.let { (fromId, toId) ->
+                                        {
+                                            selectPathRange(orderedVisibleGroupIds, fromId, toId).forEach { id ->
+                                                groupsById[id]?.let { g -> viewModel.setGroupSelection(g, true) }
+                                            }
+                                        }
+                                    },
+                                    onSelectAll = { viewModel.selectAllDuplicates() },
+                                    onClear = { viewModel.deselectAllDuplicates() }
+                                )
                             }
                         }
                     }
@@ -571,23 +657,104 @@ fun DuplicatesScreen(
                                 )
                             }
                         }
-                        groupedVisible.forEach { (category, catGroups) ->
-                            val catTitle = when (category) {
-                                MediaCategory.IMAGE -> "Photos"
-                                MediaCategory.AUDIO -> "Audio & Music"
-                                MediaCategory.VIDEO -> "Videos"
-                                MediaCategory.DOCUMENT -> "Documents & PDFs"
-                                MediaCategory.ARCHIVE -> "Archives"
-                                MediaCategory.APK -> "APKs"
-                                MediaCategory.OTHER -> "Other Files"
+                        if (groupByFolder) {
+                            groupedByFolder.forEach { (folderTitle, folderGroups) ->
+                                val selectedInFolder = folderGroups.count { g ->
+                                    g.files.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) }
+                                }
+                                stickyHeader(key = "dup_folder_hdr_$folderTitle") {
+                                    StickyFolderHeader(
+                                        folderTitle = folderTitle,
+                                        itemCount = folderGroups.size,
+                                        totalBytes = folderGroups.sumOf { it.reclaimableBytes },
+                                        selectedCount = selectedInFolder,
+                                        onToggleSelectFolder = {
+                                            val selectAll = selectedInFolder < folderGroups.size
+                                            viewModel.setFolderGroupSelection(folderGroups, selectAll)
+                                        }
+                                    )
+                                }
+                                items(items = folderGroups, key = { it.id }) { group ->
+                                    DuplicateGroupCard(
+                                        group = group,
+                                        fileKeepOverrides = uiState.fileKeepOverrides,
+                                        onToggleKeep = { path ->
+                                            val success = viewModel.toggleFileKeep(group, path)
+                                            if (!success) onShowSnackbar("At least one file must be kept")
+                                        },
+                                        onCompare = { onNavigateToCompare(group.id) },
+                                        onNotDuplicate = {
+                                            viewModel.markNotDuplicate(group) { undoFn ->
+                                                onShowSnackbarWithAction("Won't show these together again", "Undo") {
+                                                    coroutineScope.launch { undoFn() }
+                                                }
+                                            }
+                                        },
+                                        onCleanGroup = {
+                                            if (scanState is com.example.data.scan.ScanState.Running) {
+                                                onShowSnackbar("Wait for the scan to finish")
+                                            } else {
+                                                groupToConfirmClean = group
+                                            }
+                                        },
+                                        onSelectStrategy = { strategy -> viewModel.applyGroupStrategy(group, strategy) },
+                                        onEditTags = { file -> fileToEditMetadata = file },
+                                        onBatchEditTags = { files ->
+                                            batchAudioTargetFiles = files
+                                            showBatchAudioMetadataDialog = true
+                                        },
+                                        currentlyPlayingPath = currentlyPlayingPath,
+                                        onTogglePlayAudio = { audioFile ->
+                                            if (currentlyPlayingPath == audioFile.path) {
+                                                exoPlayer.stop()
+                                                currentlyPlayingPath = null
+                                            } else {
+                                                currentlyPlayingPath = audioFile.path
+                                                val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(java.io.File(audioFile.path))
+                                                exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+                                                exoPlayer.prepare()
+                                                exoPlayer.playWhenReady = true
+                                            }
+                                        },
+                                        playingProgressMs = auditionProgressMs,
+                                        onInspectFile = { file -> previewingFile = file },
+                                        onShowMessage = onShowSnackbar,
+                                        onIgnoreFolder = { folder ->
+                                            viewModel.ignoreFolder(folder) {
+                                                onShowSnackbarWithAction(
+                                                    "Protected folder ${java.io.File(folder).name}",
+                                                    "Undo"
+                                                ) { viewModel.undoIgnoreFolder(folder) }
+                                            }
+                                        },
+                                        isAiPicking = uiState.aiAnalyzingGroupId == group.id,
+                                        aiRationale = uiState.aiGroupRationale[group.id],
+                                        onAiPickBest = {
+                                            viewModel.aiPickBestForGroup(group, appContainer.geminiAdvisorService) { msg ->
+                                                onShowSnackbar(msg)
+                                            }
+                                        }
+                                    )
+                                }
                             }
-                            stickyHeader(key = "dup_hdr_${category.name}") {
-                                SafaiStickyHeader(
-                                    title = catTitle,
-                                    count = catGroups.size
-                                )
-                            }
-                            items(items = catGroups, key = { it.id }) { group ->
+                        } else {
+                            groupedVisible.forEach { (category, catGroups) ->
+                                val catTitle = when (category) {
+                                    MediaCategory.IMAGE -> "Photos"
+                                    MediaCategory.AUDIO -> "Audio & Music"
+                                    MediaCategory.VIDEO -> "Videos"
+                                    MediaCategory.DOCUMENT -> "Documents & PDFs"
+                                    MediaCategory.ARCHIVE -> "Archives"
+                                    MediaCategory.APK -> "APKs"
+                                    MediaCategory.OTHER -> "Other Files"
+                                }
+                                stickyHeader(key = "dup_hdr_${category.name}") {
+                                    SafaiStickyHeader(
+                                        title = catTitle,
+                                        count = catGroups.size
+                                    )
+                                }
+                                items(items = catGroups, key = { it.id }) { group ->
                                 DuplicateGroupCard(
                                     group = group,
                                     fileKeepOverrides = uiState.fileKeepOverrides,
@@ -650,6 +817,7 @@ fun DuplicatesScreen(
                                 )
                             }
                         }
+                        }
                         if (uiState.filteredGroups.size > visibleGroups.size) {
                             item {
                                 Surface(
@@ -694,90 +862,196 @@ fun DuplicatesScreen(
                         )
                     } else {
                         val dupListState = rememberLazyListState()
+                        val wideIndexKeys = remember(groupByFolder, groupedVisible, groupedByFolder) {
+                            buildList<String?> {
+                                val sections = if (groupByFolder) groupedByFolder.values else groupedVisible.values
+                                sections.forEach { sectionGroups ->
+                                    add(null) // stickyHeader
+                                    sectionGroups.forEach { add(it.id.toString()) }
+                                }
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             LazyColumn(
                                 state = dupListState,
-                                modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.sm),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = Spacing.sm)
+                                    .rangeDragSelectable(
+                                        listState = dupListState,
+                                        enabled = visibleGroups.isNotEmpty(),
+                                        keyAtListIndex = { idx -> wideIndexKeys.getOrNull(idx) },
+                                        isSelected = { key ->
+                                            val g = groupsById[key]
+                                            g?.files?.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) } == true
+                                        },
+                                        onSetSelected = { key, sel ->
+                                            groupsById[key]?.let { g -> viewModel.setGroupSelection(g, sel) }
+                                        },
+                                        onTick = { haptics.tap() }
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                                 contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
                             ) {
-                                groupedVisible.forEach { (category, catGroups) ->
-                                    val catTitle = when (category) {
-                                        MediaCategory.IMAGE -> "Photos"
-                                        MediaCategory.AUDIO -> "Audio & Music"
-                                        MediaCategory.VIDEO -> "Videos"
-                                        MediaCategory.DOCUMENT -> "Documents & PDFs"
-                                        MediaCategory.ARCHIVE -> "Archives"
-                                        MediaCategory.APK -> "APKs"
-                                        MediaCategory.OTHER -> "Other Files"
-                                    }
-                                    stickyHeader(key = "dup_hdr_wide_${category.name}") {
-                                        SafaiStickyHeader(
-                                            title = catTitle,
-                                            count = catGroups.size
-                                        )
-                                    }
-                                    items(items = catGroups, key = { it.id }) { group ->
-                                        DuplicateGroupCard(
-                                            group = group,
-                                            fileKeepOverrides = uiState.fileKeepOverrides,
-                                            onToggleKeep = { path ->
-                                                val success = viewModel.toggleFileKeep(group, path)
-                                                if (!success) onShowSnackbar("At least one file must be kept")
-                                            },
-                                            onCompare = { onNavigateToCompare(group.id) },
-                                            onNotDuplicate = {
-                                                viewModel.markNotDuplicate(group) { undoFn ->
-                                                    onShowSnackbarWithAction("Won't show these together again", "Undo") {
-                                                        coroutineScope.launch { undoFn() }
+                                if (groupByFolder) {
+                                    groupedByFolder.forEach { (folderTitle, folderGroups) ->
+                                        val selectedInFolder = folderGroups.count { g ->
+                                            g.files.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) }
+                                        }
+                                        stickyHeader(key = "dup_hdr_wide_folder_$folderTitle") {
+                                            StickyFolderHeader(
+                                                folderTitle = folderTitle,
+                                                itemCount = folderGroups.size,
+                                                totalBytes = folderGroups.sumOf { it.reclaimableBytes },
+                                                selectedCount = selectedInFolder,
+                                                onToggleSelectFolder = {
+                                                    val selectAll = selectedInFolder < folderGroups.size
+                                                    viewModel.setFolderGroupSelection(folderGroups, selectAll)
+                                                }
+                                            )
+                                        }
+                                        items(items = folderGroups, key = { it.id }) { group ->
+                                            DuplicateGroupCard(
+                                                group = group,
+                                                fileKeepOverrides = uiState.fileKeepOverrides,
+                                                onToggleKeep = { path ->
+                                                    val success = viewModel.toggleFileKeep(group, path)
+                                                    if (!success) onShowSnackbar("At least one file must be kept")
+                                                },
+                                                onCompare = { onNavigateToCompare(group.id) },
+                                                onNotDuplicate = {
+                                                    viewModel.markNotDuplicate(group) { undoFn ->
+                                                        onShowSnackbarWithAction("Won't show these together again", "Undo") {
+                                                            coroutineScope.launch { undoFn() }
+                                                        }
+                                                    }
+                                                },
+                                                onCleanGroup = {
+                                                    if (scanState is com.example.data.scan.ScanState.Running) {
+                                                        onShowSnackbar("Wait for the scan to finish")
+                                                    } else {
+                                                        groupToConfirmClean = group
+                                                    }
+                                                },
+                                                onSelectStrategy = { strategy -> viewModel.applyGroupStrategy(group, strategy) },
+                                                onEditTags = { file -> fileToEditMetadata = file },
+                                                onBatchEditTags = { files ->
+                                                    batchAudioTargetFiles = files
+                                                    showBatchAudioMetadataDialog = true
+                                                },
+                                                currentlyPlayingPath = currentlyPlayingPath,
+                                                onTogglePlayAudio = { audioFile ->
+                                                    if (currentlyPlayingPath == audioFile.path) {
+                                                        exoPlayer.stop()
+                                                        currentlyPlayingPath = null
+                                                    } else {
+                                                        currentlyPlayingPath = audioFile.path
+                                                        val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(java.io.File(audioFile.path))
+                                                        exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+                                                        exoPlayer.prepare()
+                                                        exoPlayer.playWhenReady = true
+                                                    }
+                                                },
+                                                playingProgressMs = auditionProgressMs,
+                                                onInspectFile = { file -> previewingFile = file },
+                                                onShowMessage = onShowSnackbar,
+                                                onIgnoreFolder = { folder ->
+                                                    viewModel.ignoreFolder(folder) {
+                                                        onShowSnackbarWithAction(
+                                                            "Protected folder ${java.io.File(folder).name}",
+                                                            "Undo"
+                                                        ) { viewModel.undoIgnoreFolder(folder) }
+                                                    }
+                                                },
+                                                isAiPicking = uiState.aiAnalyzingGroupId == group.id,
+                                                aiRationale = uiState.aiGroupRationale[group.id],
+                                                onAiPickBest = {
+                                                    viewModel.aiPickBestForGroup(group, appContainer.geminiAdvisorService) { msg ->
+                                                        onShowSnackbar(msg)
                                                     }
                                                 }
-                                            },
-                                            onCleanGroup = {
-                                                if (scanState is com.example.data.scan.ScanState.Running) {
-                                                    onShowSnackbar("Wait for the scan to finish")
-                                                } else {
-                                                    groupToConfirmClean = group
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    groupedVisible.forEach { (category, catGroups) ->
+                                        val catTitle = when (category) {
+                                            MediaCategory.IMAGE -> "Photos"
+                                            MediaCategory.AUDIO -> "Audio & Music"
+                                            MediaCategory.VIDEO -> "Videos"
+                                            MediaCategory.DOCUMENT -> "Documents & PDFs"
+                                            MediaCategory.ARCHIVE -> "Archives"
+                                            MediaCategory.APK -> "APKs"
+                                            MediaCategory.OTHER -> "Other Files"
+                                        }
+                                        stickyHeader(key = "dup_hdr_wide_${category.name}") {
+                                            SafaiStickyHeader(
+                                                title = catTitle,
+                                                count = catGroups.size
+                                            )
+                                        }
+                                        items(items = catGroups, key = { it.id }) { group ->
+                                            DuplicateGroupCard(
+                                                group = group,
+                                                fileKeepOverrides = uiState.fileKeepOverrides,
+                                                onToggleKeep = { path ->
+                                                    val success = viewModel.toggleFileKeep(group, path)
+                                                    if (!success) onShowSnackbar("At least one file must be kept")
+                                                },
+                                                onCompare = { onNavigateToCompare(group.id) },
+                                                onNotDuplicate = {
+                                                    viewModel.markNotDuplicate(group) { undoFn ->
+                                                        onShowSnackbarWithAction("Won't show these together again", "Undo") {
+                                                            coroutineScope.launch { undoFn() }
+                                                        }
+                                                    }
+                                                },
+                                                onCleanGroup = {
+                                                    if (scanState is com.example.data.scan.ScanState.Running) {
+                                                        onShowSnackbar("Wait for the scan to finish")
+                                                    } else {
+                                                        groupToConfirmClean = group
+                                                    }
+                                                },
+                                                onSelectStrategy = { strategy -> viewModel.applyGroupStrategy(group, strategy) },
+                                                onEditTags = { file -> fileToEditMetadata = file },
+                                                onBatchEditTags = { files ->
+                                                    batchAudioTargetFiles = files
+                                                    showBatchAudioMetadataDialog = true
+                                                },
+                                                currentlyPlayingPath = currentlyPlayingPath,
+                                                onTogglePlayAudio = { audioFile ->
+                                                    if (currentlyPlayingPath == audioFile.path) {
+                                                        exoPlayer.stop()
+                                                        currentlyPlayingPath = null
+                                                    } else {
+                                                        currentlyPlayingPath = audioFile.path
+                                                        val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(java.io.File(audioFile.path))
+                                                        exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+                                                        exoPlayer.prepare()
+                                                        exoPlayer.playWhenReady = true
+                                                    }
+                                                },
+                                                playingProgressMs = auditionProgressMs,
+                                                onInspectFile = { file -> previewingFile = file },
+                                                onShowMessage = onShowSnackbar,
+                                                onIgnoreFolder = { folder ->
+                                                    viewModel.ignoreFolder(folder) {
+                                                        onShowSnackbarWithAction(
+                                                            "Protected folder ${java.io.File(folder).name}",
+                                                            "Undo"
+                                                        ) { viewModel.undoIgnoreFolder(folder) }
+                                                    }
+                                                },
+                                                isAiPicking = uiState.aiAnalyzingGroupId == group.id,
+                                                aiRationale = uiState.aiGroupRationale[group.id],
+                                                onAiPickBest = {
+                                                    viewModel.aiPickBestForGroup(group, appContainer.geminiAdvisorService) { msg ->
+                                                        onShowSnackbar(msg)
+                                                    }
                                                 }
-                                            },
-                                            onSelectStrategy = { strategy -> viewModel.applyGroupStrategy(group, strategy) },
-                                            onEditTags = { file -> fileToEditMetadata = file },
-                                            onBatchEditTags = { files ->
-                                                batchAudioTargetFiles = files
-                                                showBatchAudioMetadataDialog = true
-                                            },
-                                            currentlyPlayingPath = currentlyPlayingPath,
-                                            onTogglePlayAudio = { audioFile ->
-                                                if (currentlyPlayingPath == audioFile.path) {
-                                                    exoPlayer.stop()
-                                                    currentlyPlayingPath = null
-                                                } else {
-                                                    currentlyPlayingPath = audioFile.path
-                                                    val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(java.io.File(audioFile.path))
-                                                    exoPlayer.setMediaItem(MediaItem.fromUri(uri))
-                                                    exoPlayer.prepare()
-                                                    exoPlayer.playWhenReady = true
-                                                }
-                                            },
-                                            playingProgressMs = auditionProgressMs,
-                                            onInspectFile = { file -> previewingFile = file },
-                                            onShowMessage = onShowSnackbar,
-                                            onIgnoreFolder = { folder ->
-                                                viewModel.ignoreFolder(folder) {
-                                                    onShowSnackbarWithAction(
-                                                        "Protected folder ${java.io.File(folder).name}",
-                                                        "Undo"
-                                                    ) { viewModel.undoIgnoreFolder(folder) }
-                                                }
-                                            },
-                                            isAiPicking = uiState.aiAnalyzingGroupId == group.id,
-                                            aiRationale = uiState.aiGroupRationale[group.id],
-                                            onAiPickBest = {
-                                                viewModel.aiPickBestForGroup(group, appContainer.geminiAdvisorService) { msg ->
-                                                    onShowSnackbar(msg)
-                                                }
-                                            }
-                                        )
+                                            )
+                                        }
                                     }
                                 }
                                 if (uiState.filteredGroups.size > visibleGroups.size) {

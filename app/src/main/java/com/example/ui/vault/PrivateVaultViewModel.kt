@@ -114,6 +114,31 @@ class PrivateVaultViewModel(
         _selectedIds.value = next
     }
 
+    fun setItemSelected(id: Long, selected: Boolean) {
+        val next = _selectedIds.value.toMutableSet()
+        if (selected) next.add(id) else next.remove(id)
+        _selectedIds.value = next
+    }
+
+    fun setIdsSelected(ids: Collection<Long>, selected: Boolean) {
+        val next = _selectedIds.value.toMutableSet()
+        if (selected) next.addAll(ids) else next.removeAll(ids.toSet())
+        _selectedIds.value = next
+    }
+
+    fun fillSelectedRange(orderedIds: List<Long>) {
+        val selected = _selectedIds.value
+        val indices = orderedIds.mapIndexedNotNull { idx, id -> if (id in selected) idx else null }
+        if (indices.size < 2) return
+        val lo = indices.first()
+        val hi = indices.last()
+        val next = selected.toMutableSet()
+        for (i in lo..hi) {
+            next.add(orderedIds[i])
+        }
+        _selectedIds.value = next
+    }
+
     fun selectAllVisible() {
         _selectedIds.value = filteredItems.value.map { it.id }.toSet()
     }

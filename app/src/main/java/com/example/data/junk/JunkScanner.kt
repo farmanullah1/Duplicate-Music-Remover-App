@@ -154,7 +154,7 @@ class JunkScanner(
             }
         }
         val topMostEmptyFolders = emptyDirs.filter { dir ->
-            (dir.parentFile == null || dir.parentFile !in emptyDirs) &&
+            (dir.parentFile?.let { it !in emptyDirs } ?: true) &&
             dir.name !in protectedFolderNames &&
             dir.absolutePath !in rootPaths
         }.map { dir ->

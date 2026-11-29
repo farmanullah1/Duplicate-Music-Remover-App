@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,30 +99,34 @@ fun VideoComparePlayer(
     }
 
     val playerA = remember {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ALL
-            volume = 1f
-        }
+        runCatching {
+            ExoPlayer.Builder(context).build().apply {
+                repeatMode = Player.REPEAT_MODE_ALL
+                volume = 1f
+            }
+        }.getOrNull()
     }
     val playerB = remember {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ALL
-            volume = 0f
-        }
+        runCatching {
+            ExoPlayer.Builder(context).build().apply {
+                repeatMode = Player.REPEAT_MODE_ALL
+                volume = 0f
+            }
+        }.getOrNull()
     }
 
     DisposableEffect(fileA.path, fileB.path) {
         val uriA = resolveUri(fileA)
         val uriB = resolveUri(fileB)
-        playerA.setMediaItem(MediaItem.fromUri(uriA))
-        playerB.setMediaItem(MediaItem.fromUri(uriB))
-        playerA.prepare()
-        playerB.prepare()
+        playerA?.setMediaItem(MediaItem.fromUri(uriA))
+        playerB?.setMediaItem(MediaItem.fromUri(uriB))
+        playerA?.prepare()
+        playerB?.prepare()
 
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
-                    val maxDur = maxOf(playerA.duration, playerB.duration)
+                    val maxDur = maxOf(playerA?.duration ?: 0L, playerB?.duration ?: 0L)
                     if (maxDur > 0) durationMs = maxDur
                 }
             }
@@ -129,12 +134,12 @@ fun VideoComparePlayer(
                 isPlaying = playing
             }
         }
-        playerA.addListener(listener)
+        playerA?.addListener(listener)
 
         onDispose {
-            playerA.removeListener(listener)
-            playerA.release()
-            playerB.release()
+            playerA?.removeListener(listener)
+            runCatching { playerA?.release() }
+            runCatching { playerB?.release() }
         }
     }
 
@@ -142,16 +147,16 @@ fun VideoComparePlayer(
     LaunchedEffect(audioSourceIndex) {
         when (audioSourceIndex) {
             0 -> {
-                playerA.volume = 1f
-                playerB.volume = 0f
+                playerA?.volume = 1f
+                playerB?.volume = 0f
             }
             1 -> {
-                playerA.volume = 0f
-                playerB.volume = 1f
+                playerA?.volume = 0f
+                playerB?.volume = 1f
             }
             else -> {
-                playerA.volume = 0f
-                playerB.volume = 0f
+                playerA?.volume = 0f
+                playerB?.volume = 0f
             }
         }
     }
@@ -159,33 +164,35 @@ fun VideoComparePlayer(
     // Position polling
     LaunchedEffect(isPlaying) {
         while (isPlaying) {
-            currentPositionMs = playerA.currentPosition
-            // Keep playerB in sync if it drifts by more than 150ms
-            val diff = playerA.currentPosition - playerB.currentPosition
+            val posA = playerA?.currentPosition ?: 0L
+            val posB = playerB?.currentPosition ?: 0L
+            currentPositionMs = posA
+            val diff = posA - posB
             if (kotlin.math.abs(diff) > 150) {
-                playerB.seekTo(playerA.currentPosition)
+                playerB?.seekTo(posA)
             }
             delay(50)
         }
     }
 
     fun togglePlay() {
+        val pA = playerA ?: return
+        val pB = playerB
         if (isPlaying) {
-            playerA.pause()
-            playerB.pause()
+            pA.pause()
+            pB?.pause()
         } else {
-            // align start positions
-            val pos = playerA.currentPosition
-            playerB.seekTo(pos)
-            playerA.play()
-            playerB.play()
+            val pos = pA.currentPosition
+            pB?.seekTo(pos)
+            pA.play()
+            pB?.play()
         }
     }
 
     fun seekTo(posMs: Long) {
         val clamped = posMs.coerceIn(0L, durationMs.coerceAtLeast(1L))
-        playerA.seekTo(clamped)
-        playerB.seekTo(clamped)
+        playerA?.seekTo(clamped)
+        playerB?.seekTo(clamped)
         currentPositionMs = clamped
     }
 
@@ -307,7 +314,7 @@ fun VideoComparePlayer(
                         val target = (frac * durationMs).toLong()
                         seekTo(target)
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("compare_video_scrubber")
                 )
 
                 Row(
@@ -348,7 +355,8 @@ fun VideoComparePlayer(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
+                            .testTag("compare_video_play_btn")
                             .clickable { togglePlay() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -462,7 +470,7 @@ fun VideoComparePlayer(
 @OptIn(UnstableApi::class)
 @Composable
 private fun VideoPlayerPanel(
-    player: ExoPlayer,
+    player: ExoPlayer?,
     label: String,
     file: MediaFile,
     isAudioActive: Boolean,
@@ -480,24 +488,26 @@ private fun VideoPlayerPanel(
                 shape = RoundedCornerShape(12.dp)
             )
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    this.player = player
-                    layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                }
-            },
-            update = { view ->
-                if (view.player != player) {
-                    view.player = player
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+        if (player != null) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        this.player = player
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                },
+                update = { view ->
+                    if (view.player != player) {
+                        view.player = player
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // Overlay Badge
         Surface(

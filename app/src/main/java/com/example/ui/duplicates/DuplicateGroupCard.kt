@@ -95,6 +95,7 @@ fun DuplicateGroupCard(
                             text = when (group.matchType) {
                                 MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
                                 MatchType.SIMILAR_IMAGE -> "Similar photo ${(group.score * 100).toInt()}%"
+                                MatchType.SIMILAR_VIDEO -> "Similar video ${(group.score * 100).toInt()}%"
                                 MatchType.SIMILAR_DOCUMENT -> "Similar doc ${(group.score * 100).toInt()}%"
                                 MatchType.SAME_AUDIO_TAGS -> "Same song tags"
                                 MatchType.NAME_VARIATION -> "Name variation"

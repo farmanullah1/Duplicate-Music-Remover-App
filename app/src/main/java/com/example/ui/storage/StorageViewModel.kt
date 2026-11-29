@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.UiError
+import com.example.data.cleaner.FolderZipArchiver
+import com.example.data.cleaner.ZipArchiveResult
 import com.example.data.db.ScanSessionEntity
 import com.example.data.repository.FileRepository
 import com.example.data.repository.HomeStats
@@ -44,7 +46,8 @@ class StorageViewModel(
     private val fileRepository: FileRepository? = null,
     private val trashUseCase: TrashUseCase? = null,
     private val diagnostics: DiagnosticsLogger? = null,
-    private val computeStorageDiffUseCase: ComputeStorageDiffUseCase? = null
+    private val computeStorageDiffUseCase: ComputeStorageDiffUseCase? = null,
+    private val folderZipArchiver: FolderZipArchiver? = null
 ) : ViewModel() {
 
     val stats: StateFlow<HomeStats?> = statsRepository?.stats?.stateIn(
@@ -385,6 +388,68 @@ class StorageViewModel(
             statsRepository?.refresh()
             analyze()
             onFinished(restored)
+        }
+    }
+
+    fun archiveNodeToZip(
+        nodePath: String,
+        outputDir: File,
+        onFinished: (ZipArchiveResult) -> Unit
+    ) {
+        val archiver = folderZipArchiver ?: return
+        viewModelScope.launch {
+            try {
+                val target = File(nodePath)
+                val files = if (target.isDirectory) {
+                    target.walkTopDown()
+                        .filter { it.isFile }
+                        .map { f ->
+                            MediaFile(
+                                path = f.absolutePath,
+                                name = f.name,
+                                sizeBytes = f.length(),
+                                modifiedMs = f.lastModified(),
+                                category = MediaCategory.OTHER,
+                                mime = null,
+                                extension = f.extension.lowercase()
+                            )
+                        }
+                        .toList()
+                } else if (target.isFile) {
+                    listOf(
+                        MediaFile(
+                            path = target.absolutePath,
+                            name = target.name,
+                            sizeBytes = target.length(),
+                            modifiedMs = target.lastModified(),
+                            category = MediaCategory.OTHER,
+                            mime = null,
+                            extension = target.extension.lowercase()
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
+
+                val baseName = target.name.substringBeforeLast('.').ifBlank { "Safai_Archive" }
+                val res = archiver.archiveFiles(
+                    files = files,
+                    outputDir = outputDir,
+                    archiveBaseName = baseName,
+                    moveOriginalsToTrash = true
+                )
+                if (res.archivedCount > 0) {
+                    statsRepository?.refresh()
+                    analyze()
+                } else if (res.error != null) {
+                    _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", res.error!!, canRetry = false)
+                }
+                onFinished(res)
+            } catch (t: Throwable) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "ZIP Archive failed", t)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", t.localizedMessage ?: "Failed")
+                onFinished(ZipArchiveResult(null, 0, 0L, 0L, 0L, emptyList(), listOf(t.localizedMessage ?: "Failed")))
+            }
         }
     }
 }

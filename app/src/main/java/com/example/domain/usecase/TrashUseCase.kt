@@ -29,7 +29,8 @@ class TrashUseCase(
     private val duplicateDao: DuplicateDao,
     private val scanSessionDao: ScanSessionDao,
     private val recycleBinDao: RecycleBinDao,
-    private val io: CoroutineDispatcher
+    private val io: CoroutineDispatcher,
+    private val onStorageChanged: suspend () -> Unit = {}
 ) {
     val progress = MutableStateFlow(0 to 0) // (done, total)
 
@@ -151,6 +152,10 @@ class TrashUseCase(
             android.util.Log.w("TrashUseCase", "Failed to rescan removed paths", e)
         }
 
+        if (succeeded.isNotEmpty()) {
+            runCatching { onStorageChanged() }
+        }
+
         BatchResult(succeeded, failed, freedBytes)
     }
 
@@ -217,10 +222,18 @@ class TrashUseCase(
             android.util.Log.w("TrashUseCase", "Failed to rescan paths after permanent delete", e)
         }
 
+        if (freedBytes > 0L) {
+            runCatching { onStorageChanged() }
+        }
+
         BatchResult(succeeded, failed, freedBytes)
     }
 
     suspend fun restore(ids: List<Long>): RestoreResult = withContext(io) {
-        recycleBinManager.restore(ids)
+        val result = recycleBinManager.restore(ids)
+        if (result.restored > 0) {
+            runCatching { onStorageChanged() }
+        }
+        result
     }
 }

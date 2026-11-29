@@ -12,6 +12,8 @@ import com.example.data.db.ScreenshotOcrDao
 import com.example.data.privacy.ExifAuditInfo
 import com.example.data.privacy.ExifPrivacyStripper
 import com.example.data.privacy.ExifStripSummary
+import com.example.data.quality.BurstShotCluster
+import com.example.data.quality.BurstShotDetector
 import com.example.data.quality.CorruptMediaDetector
 import com.example.data.quality.CorruptReason
 import com.example.data.quality.OcrIndexProgress
@@ -90,7 +92,8 @@ class PhotoAuditViewModel(
     private val exifPrivacyStripper: ExifPrivacyStripper? = null,
     private val screenshotOcrIndexer: ScreenshotOcrIndexer? = null,
     private val screenshotOcrDao: ScreenshotOcrDao? = null,
-    private val cleanupHistoryRepository: CleanupHistoryRepository? = null
+    private val cleanupHistoryRepository: CleanupHistoryRepository? = null,
+    private val burstShotDetector: BurstShotDetector? = BurstShotDetector()
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -142,6 +145,17 @@ class PhotoAuditViewModel(
     private val _isExifBusy = MutableStateFlow(false)
     val isExifBusy: StateFlow<Boolean> = _isExifBusy.asStateFlow()
 
+    private val _exifScopeLabel = MutableStateFlow("Current Queue")
+    val exifScopeLabel: StateFlow<String> = _exifScopeLabel.asStateFlow()
+
+    private val _burstClusters = MutableStateFlow<List<BurstShotCluster>>(emptyList())
+    val burstClusters: StateFlow<List<BurstShotCluster>> = _burstClusters.asStateFlow()
+
+    private val _isBurstBusy = MutableStateFlow(false)
+    val isBurstBusy: StateFlow<Boolean> = _isBurstBusy.asStateFlow()
+
+    val totalScannedCount: Int get() = allCandidates.size
+
     fun clearError() {
         _errorState.value = null
     }
@@ -153,6 +167,7 @@ class PhotoAuditViewModel(
     fun inspectExifForDeck() {
         val stripper = exifPrivacyStripper ?: return
         val targets = (_deck.value.ifEmpty { allCandidates }).take(60).map { it.file.path }
+        _exifScopeLabel.value = "Current Queue (${targets.size})"
         if (targets.isEmpty()) {
             _exifAuditResults.value = emptyList()
             return
@@ -164,6 +179,29 @@ class PhotoAuditViewModel(
                 _exifAuditResults.value = results.filter { it.sensitiveTagCount > 0 }
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "EXIF inspect failed", e)
+            } finally {
+                _isExifBusy.value = false
+            }
+        }
+    }
+
+    fun inspectExifForAllScanned() {
+        val stripper = exifPrivacyStripper ?: return
+        val targets = allCandidates
+            .filter { it.corruptReason == null }
+            .map { it.file.path }
+        _exifScopeLabel.value = "All Scanned Photos (${targets.size})"
+        if (targets.isEmpty()) {
+            _exifAuditResults.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            _isExifBusy.value = true
+            try {
+                val results = stripper.inspect(targets)
+                _exifAuditResults.value = results.filter { it.sensitiveTagCount > 0 }
+            } catch (e: Exception) {
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Bulk EXIF inspect failed", e)
             } finally {
                 _isExifBusy.value = false
             }
@@ -217,12 +255,80 @@ class PhotoAuditViewModel(
                     analyzeScannedPhotos(settings)
                 }
                 allCandidates = items
+                val clusters = withContext(Dispatchers.Default) {
+                    val detector = burstShotDetector ?: return@withContext emptyList()
+                    val candidateFiles = items.filter { it.corruptReason == null }.map { it.file }
+                    val scoreMap = items.mapNotNull { cand -> cand.quality?.let { cand.file.path to it } }.toMap()
+                    val fastDetector = BurstShotDetector { file ->
+                        scoreMap[file.path] ?: PhotoQualityAnalyzer.analyzePath(file.path)
+                    }
+                    if (items.isNotEmpty()) {
+                        fastDetector.detectClusters(candidateFiles).ifEmpty {
+                            detector.detectClusters(candidateFiles)
+                        }
+                    } else {
+                        emptyList()
+                    }
+                }
+                _burstClusters.value = clusters
                 applyFilter(_filter.value)
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not analyze photos", e)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Photo Audit Error", e.localizedMessage ?: "Failed")
             } finally {
                 _isLoading.value = false
+            }
+        }
+    }
+
+    fun keepBestAndTrashRest(
+        cluster: BurstShotCluster,
+        onDone: (trashedCount: Int, freedBytes: Long, trashIds: List<Long>, errorMessage: String?) -> Unit
+    ) {
+        val toTrash = cluster.candidatesToTrash.map { it.file }
+        if (toTrash.isEmpty()) {
+            onDone(0, 0L, emptyList(), null)
+            return
+        }
+        viewModelScope.launch {
+            _isBurstBusy.value = true
+            try {
+                val res = trashUseCase.trashFromGroups(mapOf(0L to toTrash))
+                if (res.failed.isNotEmpty() && res.succeeded.isEmpty()) {
+                    diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, res.failed.first())
+                    _errorState.value = UiError(DiagnosticsSubsystem.TRASH, "Burst Clean Failed", res.failed.first(), canRetry = false)
+                    onDone(0, 0L, emptyList(), res.failed.first())
+                    return@launch
+                }
+                if (res.bytes > 0L) {
+                    settingsRepository.recordFreedTowardGoal(res.bytes)
+                }
+                val ids = res.succeeded.map { it.id }
+                if (res.succeeded.isNotEmpty()) {
+                    runCatching {
+                        cleanupHistoryRepository?.recordRun(
+                            toolSource = "BURST_CLEAN",
+                            summaryTitle = "Burst Picker: kept ${cluster.bestShot.file.name}, trashed ${res.succeeded.size}",
+                            itemCount = res.succeeded.size,
+                            bytesFreed = res.bytes,
+                            trashIds = ids,
+                            sampleNames = res.succeeded.take(4).map { it.name }
+                        )
+                    }
+                }
+                statsRepository.refresh()
+                _burstClusters.value = _burstClusters.value.filterNot { it.burstGroupKey == cluster.burstGroupKey }
+                val trashedPaths = res.succeeded.map { it.originalPath }.toSet()
+                allCandidates = allCandidates.filterNot { it.file.path in trashedPaths }
+                applyFilter(_filter.value)
+                onDone(res.succeeded.size, res.bytes, ids, null)
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Burst clean failed"
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning burst shots", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Burst Clean Error", msg)
+                onDone(0, 0L, emptyList(), msg)
+            } finally {
+                _isBurstBusy.value = false
             }
         }
     }

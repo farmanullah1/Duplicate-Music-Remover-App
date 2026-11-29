@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.UiError
+import com.example.data.db.ScanCheckpointDao
+import com.example.data.db.ScanCheckpointEntity
 import com.example.data.db.ScanSessionEntity
 import com.example.data.db.ScannedFileDao
 import com.example.data.db.ScannedFileEntity
@@ -40,6 +42,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.example.domain.usecase.BatchResult
+import com.example.domain.usecase.BloatAnomaly
 import com.example.domain.usecase.ComputeHealthScoreUseCase
 import com.example.domain.usecase.ComputeStorageDiffUseCase
 import com.example.domain.usecase.SmartCleanUseCase
@@ -59,6 +62,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -115,7 +119,8 @@ class HomeViewModel(
     private val geminiAdvisorService: GeminiAdvisorService? = null,
     private val diagnostics: DiagnosticsLogger? = null,
     private val computeStorageDiffUseCase: ComputeStorageDiffUseCase? = null,
-    private val screenshotOcrDao: ScreenshotOcrDao? = null
+    private val screenshotOcrDao: ScreenshotOcrDao? = null,
+    private val scanCheckpointDao: ScanCheckpointDao? = null
 ) : ViewModel() {
 
     val stats: StateFlow<HomeStats?> = statsRepository.stats.stateIn(
@@ -141,6 +146,12 @@ class HomeViewModel(
         SharingStarted.WhileSubscribed(5000),
         AppSettings()
     )
+
+    val activeCheckpoint: StateFlow<ScanCheckpointEntity?> = (
+        scanCheckpointDao?.observeActive() ?: kotlinx.coroutines.flow.flowOf(null)
+    ).map { cp ->
+        if (cp != null && !cp.isCompleted) cp else null
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _smartPlan = MutableStateFlow<SmartPlan?>(null)
     val smartPlan: StateFlow<SmartPlan?> = _smartPlan.asStateFlow()
@@ -175,6 +186,15 @@ class HomeViewModel(
 
     private val _storageDiff = MutableStateFlow<StorageGrowthDiff?>(null)
     val storageDiff: StateFlow<StorageGrowthDiff?> = _storageDiff.asStateFlow()
+
+    val bloatAnomalies: StateFlow<List<BloatAnomaly>> = combine(_storageDiff, settings) { diff, s ->
+        if (diff == null) {
+            emptyList()
+        } else {
+            val thresholdBytes = s.bloatSpikeThresholdMb.coerceAtLeast(100) * 1024L * 1024L
+            ComputeStorageDiffUseCase.detectBloatSpikes(diff, minDeltaBytes = thresholdBytes)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _simulationReport = MutableStateFlow<SmartSimulationReport?>(null)
     val simulationReport: StateFlow<SmartSimulationReport?> = _simulationReport.asStateFlow()
@@ -473,14 +493,41 @@ class HomeViewModel(
         _errorState.value = null
         _scannedFolder.value = null
         _hasExternalChanges.value = false
-        ScanService.start(context, null)
+        ScanService.start(context, null, forceFull = false)
+    }
+
+    fun forceFullScan() {
+        _errorState.value = null
+        _scannedFolder.value = null
+        _hasExternalChanges.value = false
+        ScanService.start(context, null, forceFull = true)
+    }
+
+    fun resumeInterruptedScan() {
+        _errorState.value = null
+        _scannedFolder.value = null
+        ScanService.start(context, null, forceFull = false)
+    }
+
+    fun discardCheckpoint() {
+        val dao = scanCheckpointDao ?: return
+        viewModelScope.launch {
+            runCatching { dao.clear() }
+        }
+    }
+
+    fun dismissLowSpaceAlertFor24h() {
+        viewModelScope.launch {
+            val untilMs = System.currentTimeMillis() + 86_400_000L
+            settingsRepository.update { it.copy(lowSpaceAlertDismissedUntilMs = untilMs) }
+        }
     }
 
     fun scanFolder(folderPath: String) {
         _errorState.value = null
         _scannedFolder.value = folderPath
         _hasExternalChanges.value = false
-        ScanService.start(context, folderPath)
+        ScanService.start(context, folderPath, forceFull = false)
     }
 
     fun cancelScan() {
@@ -748,17 +795,24 @@ class HomeViewModel(
         }
     }
 
+    fun completeSafetyTour() {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(safetyTourCompleted = true) }
+        }
+    }
+
     companion object {
         val TOOL_SEARCH_CATALOG = listOf(
             GlobalSearchToolItem("smart_clean", "Smart Clean & Dry-Run", "Auto-pick duplicates, caches & old APKs", null, listOf("smart", "clean", "simulate", "dry run", "wizard")),
+            GlobalSearchToolItem("smart_rules", "Smart Clean Rules", "Custom age, size & folder cleanup rules", com.example.ui.nav.Route.SmartRules, listOf("rule", "rules", "custom", "auto", "filter", "automation")),
             GlobalSearchToolItem("photo_audit", "Photo Audit & OCR", "Swipe blurry photos, receipts & search OCR text", com.example.ui.nav.Route.PhotoAudit, listOf("photo", "blur", "receipt", "ocr", "screenshot", "otp", "exif", "gps")),
             GlobalSearchToolItem("downloads_archives", "Downloads & Archives", "Inspect APKs, ZIP archives & stale downloads", com.example.ui.nav.Route.ApkInspector, listOf("apk", "download", "zip", "archive", "rar", "7z", "iso", "installer")),
-            GlobalSearchToolItem("cleanup_history", "Activity & Rollback Log", "Review cleanup history & restore runs", com.example.ui.nav.Route.CleanupHistory, listOf("history", "timeline", "undo", "rollback", "activity", "log")),
+            GlobalSearchToolItem("cleanup_history", "Activity & Rollback Log", "Review cleanup history & restore runs", com.example.ui.nav.Route.CleanupHistory, listOf("history", "timeline", "undo", "rollback", "activity", "log", "pdf", "csv", "report")),
             GlobalSearchToolItem("duplicates", "Duplicates Finder", "Compare exact, similar photos & audio", com.example.ui.nav.Route.Duplicates, listOf("duplicate", "copy", "similar", "music", "audio", "pdf")),
             GlobalSearchToolItem("private_vault", "Private Vault", "AES-256 encrypted storage & backup", com.example.ui.nav.Route.PrivateVault, listOf("vault", "lock", "encrypt", "pin", "backup", "restore", "secret")),
             GlobalSearchToolItem("junk", "Junk & Cache Cleaner", "Orphaned app folders & empty dirs", com.example.ui.nav.Route.Junk, listOf("junk", "cache", "temp", "orphan", "empty")),
             GlobalSearchToolItem("compressor", "Media Compressor", "Resize photos & HEVC video shrinker", com.example.ui.nav.Route.Compressor, listOf("compress", "shrink", "hevc", "video", "resize")),
-            GlobalSearchToolItem("social_cleaner", "Social Media Cleaner", "WhatsApp & Telegram statuses/sent items", com.example.ui.nav.Route.SocialCleaner, listOf("whatsapp", "telegram", "social", "status")),
+            GlobalSearchToolItem("social_cleaner", "Social Media Cleaner", "Voice notes, memes, WhatsApp & Telegram junk", com.example.ui.nav.Route.SocialCleaner, listOf("whatsapp", "telegram", "social", "status", "voice", "meme", "recordings")),
             GlobalSearchToolItem("storage", "Storage & Explorer", "Treemap heatmap, forecast & folder tree", com.example.ui.nav.Route.Storage, listOf("storage", "treemap", "folder", "explorer", "disk")),
             GlobalSearchToolItem("recycle_bin", "Recycle Bin", "Restore trashed files or export ZIP", com.example.ui.nav.Route.RecycleBin, listOf("recycle", "trash", "restore", "bin")),
             GlobalSearchToolItem("quick_folders", "Quick Folders", "Scan Downloads, DCIM & Screenshots quickly", com.example.ui.nav.Route.QuickFolders, listOf("quick", "screenshots", "downloads"))

@@ -12,7 +12,8 @@ data class ScanProgress(
     val currentPath: String = "",
     val groupsFound: Int = 0,
     val etaSeconds: Long? = null,
-    val unreadable: Int = 0
+    val unreadable: Int = 0,
+    val throttleLabel: String? = null
 )
 
 sealed interface ScanState {
@@ -36,5 +37,7 @@ data class ScanSummary(
     val groupsFound: Int,
     val reclaimableBytes: Long,
     val unreadableFiles: Int,
-    val corruptFilesCount: Int = 0
+    val corruptFilesCount: Int = 0,
+    val skippedUnchangedFolders: Int = 0,
+    val resumedFromCheckpoint: Boolean = false
 )

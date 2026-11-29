@@ -13,6 +13,7 @@ import com.example.MainActivity
 import com.example.NotificationChannels
 import com.example.R
 import com.example.core.Formatters
+import kotlinx.coroutines.flow.first
 
 class StorageAlertWorker(
     appContext: Context,
@@ -27,13 +28,16 @@ class StorageAlertWorker(
 
             if (totalBytes <= 0) return Result.success()
 
+            val container = (applicationContext as? com.example.SafaiApp)?.container
+            val settings = container?.settingsRepository?.flow?.first()
             val freeRatio = freeBytes.toFloat() / totalBytes.toFloat()
             val freePercent = (freeRatio * 100).toInt()
+            val thresholdPercent = settings?.lowSpaceAlertThresholdPercent?.coerceIn(3, 35) ?: 10
+            val thresholdRatio = thresholdPercent / 100f
 
-            // Threshold: < 1.5 GB or < 8% free storage
-            if (freeBytes < 1_500_000_000L || freeRatio < 0.08f) {
-                val nm = applicationContext.getSystemService(NotificationManager::class.java)
+            val nm = applicationContext.getSystemService(NotificationManager::class.java)
 
+            if (freeBytes < 1_000_000_000L || freeRatio < thresholdRatio) {
                 val intent = Intent(applicationContext, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
@@ -54,6 +58,42 @@ class StorageAlertWorker(
                     .build()
 
                 nm?.notify(4001, notif)
+            }
+
+            // Detect folder bloat spikes against previous scan snapshot
+            if (settings?.bloatAnomalyAlertsEnabled != false && container != null) {
+                val thresholdBytes = (settings?.bloatSpikeThresholdMb ?: 500).toLong() * 1024L * 1024L
+                val spikes = container.computeStorageDiffUseCase.detectLatestBloatSpikes(
+                    minDeltaBytes = thresholdBytes,
+                    minGrowthRatio = 0.25f
+                )
+                val topSpike = spikes.firstOrNull()
+                if (topSpike != null) {
+                    val prefs = applicationContext.getSharedPreferences("safai_alerts", Context.MODE_PRIVATE)
+                    val lastNotifiedSignature = "${topSpike.folderPath}:${topSpike.deltaBytes}"
+                    if (prefs.getString("last_bloat_spike", null) != lastNotifiedSignature) {
+                        prefs.edit().putString("last_bloat_spike", lastNotifiedSignature).apply()
+                        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            putExtra("launch_route", "storage")
+                        }
+                        val pendingIntent = PendingIntent.getActivity(
+                            applicationContext,
+                            4002,
+                            intent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                        val notif = NotificationCompat.Builder(applicationContext, NotificationChannels.CLEANUP)
+                            .setSmallIcon(R.drawable.ic_w_clean)
+                            .setContentTitle("Unusual Folder Growth: ${topSpike.displayName}")
+                            .setContentText("Grew +${Formatters.formatBytes(topSpike.deltaBytes)} (+${topSpike.growthPercent}%). Tap to inspect in Storage.")
+                            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                            .setContentIntent(pendingIntent)
+                            .setAutoCancel(true)
+                            .build()
+                        nm?.notify(4002, notif)
+                    }
+                }
             }
 
             Result.success()

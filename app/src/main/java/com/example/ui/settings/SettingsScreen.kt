@@ -88,6 +88,7 @@ fun SettingsScreen(
     var showExclusionsDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
     var showVaultPinSetupDialog by remember { mutableStateOf(false) }
+    var showSafetyTourModal by remember { mutableStateOf(false) }
     var diagSeverityFilter by remember { mutableStateOf<com.example.core.DiagnosticsSeverity?>(null) }
     var hasCrashLog by remember { mutableStateOf(viewModel.hasCrashLog()) }
 
@@ -187,6 +188,12 @@ fun SettingsScreen(
                         }
                         SettingSwitchRow(stringResource(R.string.settings_skip_hidden), settings.skipHiddenFolders) {
                             viewModel.updateSettings { s -> s.copy(skipHiddenFolders = it) }
+                        }
+                        SettingSwitchRow("Delta-sync fast rescan (skip unchanged folders)", settings.deltaSyncEnabled) {
+                            viewModel.updateSettings { s -> s.copy(deltaSyncEnabled = it) }
+                        }
+                        SettingSwitchRow("Similar re-encoded video detection (keyframe dHash)", settings.videoSimilarityEnabled) {
+                            viewModel.updateSettings { s -> s.copy(videoSimilarityEnabled = it) }
                         }
 
                         Spacer(Modifier.height(Spacing.xs))
@@ -373,14 +380,58 @@ fun SettingsScreen(
                         }
 
                         Spacer(Modifier.height(Spacing.xs))
+                        Text("Low-Space Alert Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            listOf(5, 10, 15, 20).forEach { pct ->
+                                val selected = settings.lowSpaceAlertThresholdPercent == pct
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.updateSettings { it.copy(lowSpaceAlertThresholdPercent = pct) } },
+                                    label = { Text("$pct% free") },
+                                    colors = safaiFilterChipColors(),
+                                    border = safaiFilterChipBorder(selected),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(Spacing.xs))
                         SettingSwitchRow("Confirm batch deletions", settings.confirmBatchDeletes) {
                             viewModel.updateSettings { s -> s.copy(confirmBatchDeletes = it) }
                         }
-                        SettingSwitchRow("Weekly auto-scan (idle & charging)", settings.autoScanWeekly) {
+                        SettingSwitchRow("Weekly auto-scan (charging & idle only)", settings.autoScanWeekly) {
                             viewModel.updateSettings { s -> s.copy(autoScanWeekly = it) }
                         }
                         SettingSwitchRow("Monthly cleanup reminder", settings.cleanupReminder) {
                             viewModel.updateSettings { s -> s.copy(cleanupReminder = it) }
+                        }
+                        SettingSwitchRow("Folder bloat spike alerts", settings.bloatAnomalyAlertsEnabled) {
+                            viewModel.updateSettings { s -> s.copy(bloatAnomalyAlertsEnabled = it) }
+                        }
+                        if (settings.bloatAnomalyAlertsEnabled) {
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text("Bloat Spike Alert Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                listOf(250 to "250 MB", 500 to "500 MB", 1024 to "1 GB").forEach { (mb, label) ->
+                                    val selected = settings.bloatSpikeThresholdMb == mb
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { viewModel.updateSettings { it.copy(bloatSpikeThresholdMb = mb) } },
+                                        label = { Text(label) },
+                                        colors = safaiFilterChipColors(),
+                                        border = safaiFilterChipBorder(selected),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(Modifier.height(Spacing.xs))
@@ -432,7 +483,7 @@ fun SettingsScreen(
                 )
                 AnimatedVisibility(visible = autoCleanExpanded) {
                     Column(modifier = Modifier.padding(top = Spacing.sm)) {
-                        SettingSwitchRow("Enable weekly Smart Auto-Clean", settings.autoCleanWeekly) {
+                        SettingSwitchRow("Enable weekly Smart Auto-Clean (charging & idle)", settings.autoCleanWeekly) {
                             viewModel.updateSettings { s -> s.copy(autoCleanWeekly = it) }
                         }
                         SettingSwitchRow("Temp logs & residual crash files", settings.autoCleanTempLogs) {
@@ -796,6 +847,13 @@ fun SettingsScreen(
                         }
                     )
                 }
+
+                Spacer(Modifier.height(Spacing.xs))
+                SettingActionRow(
+                    title = "Replay Interactive Safety Tour",
+                    subtitle = "Review Protected Folders, 30-day Recycle Bin Undo, Simulator & Shredder",
+                    onClick = { showSafetyTourModal = true }
+                )
             }
         }
 
@@ -1446,6 +1504,17 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showVaultPinSetupDialog = false }) { Text("Cancel") }
             }
+        )
+    }
+
+    if (showSafetyTourModal) {
+        SafetyTourSheet(
+            onFinish = {
+                showSafetyTourModal = false
+                viewModel.updateSettings { it.copy(safetyTourCompleted = true) }
+                onShowSnackbar("Safety Tour completed")
+            },
+            onDismiss = { showSafetyTourModal = false }
         )
     }
 }

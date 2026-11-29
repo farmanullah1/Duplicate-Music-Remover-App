@@ -13,20 +13,34 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+data class MediaStoreDeltaResult(
+    val files: List<MediaFile>,
+    val maxModifiedSec: Long
+)
+
 class MediaStoreScanner(
     private val ctx: Context
 ) {
     suspend fun query(
         settings: AppSettings,
         onTick: (count: Int, dir: String) -> Unit
-    ): List<MediaFile> = withContext(Dispatchers.IO) {
+    ): List<MediaFile> = queryDelta(settings, deltaSinceSec = 0L, onTick = onTick).files
+
+    suspend fun queryDelta(
+        settings: AppSettings,
+        deltaSinceSec: Long = 0L,
+        onTick: (count: Int, dir: String) -> Unit
+    ): MediaStoreDeltaResult = withContext(Dispatchers.IO) {
         val list = mutableListOf<MediaFile>()
+        val maxSec = longArrayOf(deltaSinceSec)
 
         if (settings.scanAudio) {
             queryCollection(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 MediaCategory.AUDIO,
                 settings,
+                deltaSinceSec,
+                maxSec,
                 list,
                 onTick
             )
@@ -36,6 +50,8 @@ class MediaStoreScanner(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 MediaCategory.IMAGE,
                 settings,
+                deltaSinceSec,
+                maxSec,
                 list,
                 onTick
             )
@@ -45,18 +61,22 @@ class MediaStoreScanner(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 MediaCategory.VIDEO,
                 settings,
+                deltaSinceSec,
+                maxSec,
                 list,
                 onTick
             )
         }
 
-        list
+        MediaStoreDeltaResult(files = list, maxModifiedSec = maxSec[0])
     }
 
     private fun queryCollection(
         collection: Uri,
         category: MediaCategory,
         settings: AppSettings,
+        deltaSinceSec: Long,
+        maxSecHolder: LongArray,
         out: MutableList<MediaFile>,
         onTick: (count: Int, dir: String) -> Unit
     ) {
@@ -78,8 +98,16 @@ class MediaStoreScanner(
         }
 
         val minSize = settings.minFileSizeKb * 1024L
-        val selection = "${MediaStore.MediaColumns.SIZE} >= ?"
-        val selectionArgs = arrayOf(minSize.toString())
+        val selection = if (deltaSinceSec > 0L) {
+            "${MediaStore.MediaColumns.SIZE} >= ? AND ${MediaStore.MediaColumns.DATE_MODIFIED} >= ?"
+        } else {
+            "${MediaStore.MediaColumns.SIZE} >= ?"
+        }
+        val selectionArgs = if (deltaSinceSec > 0L) {
+            arrayOf(minSize.toString(), deltaSinceSec.toString())
+        } else {
+            arrayOf(minSize.toString())
+        }
 
         ctx.contentResolver.query(
             collection,
@@ -112,7 +140,9 @@ class MediaStoreScanner(
                 val path = cursor.getString(dataCol) ?: ""
                 val name = cursor.getString(nameCol) ?: File(path).name
                 val size = cursor.getLong(sizeCol)
-                val mod = cursor.getLong(modCol) * 1000L
+                val modSec = cursor.getLong(modCol)
+                if (modSec > maxSecHolder[0]) maxSecHolder[0] = modSec
+                val mod = modSec * 1000L
                 val mime = cursor.getString(mimeCol)
                 val ext = name.substringAfterLast('.', "")
 

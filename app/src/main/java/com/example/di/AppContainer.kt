@@ -9,17 +9,23 @@ import com.example.core.DiagnosticsLogger
 import com.example.data.db.AppDatabase
 import com.example.data.inspector.ApkAndDownloadInspector
 import com.example.data.junk.JunkScanner
+import com.example.data.cleaner.FolderZipArchiver
+import com.example.data.privacy.ExifPrivacyStripper
+import com.example.data.privacy.SecureShredder
+import com.example.data.quality.BurstShotDetector
 import com.example.data.quality.ScreenshotOcrIndexer
+import com.example.data.report.StorageReportExporter
 import com.example.data.repository.CleanupHistoryRepository
 import com.example.data.repository.FileRepository
 import com.example.data.repository.StatsRepository
+import com.example.data.rules.SmartRulesRepository
 import com.example.data.scan.FileScanner
 import com.example.data.scan.Hasher
 import com.example.data.scan.MediaStoreScanner
 import com.example.data.scan.MetadataReader
+import com.example.data.scan.ThermalThrottleController
 import com.example.data.settings.SettingsRepository
 import com.example.data.storage.StorageAnalyzer
-import com.example.data.privacy.ExifPrivacyStripper
 import com.example.data.trash.FileOps
 import com.example.data.trash.RecycleBinManager
 import com.example.data.vault.VaultCryptoManager
@@ -71,6 +77,12 @@ interface AppContainer {
     val computeStorageDiffUseCase: ComputeStorageDiffUseCase
     val cleanupHistoryRepository: CleanupHistoryRepository
     val screenshotOcrIndexer: ScreenshotOcrIndexer
+    val smartRulesRepository: SmartRulesRepository
+    val storageReportExporter: StorageReportExporter
+    val thermalThrottleController: ThermalThrottleController
+    val burstShotDetector: BurstShotDetector
+    val folderZipArchiver: FolderZipArchiver
+    val secureShredder: SecureShredder
     val ioDispatcher: CoroutineDispatcher
     val defaultDispatcher: CoroutineDispatcher
 }
@@ -89,7 +101,9 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             .addMigrations(
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
-                AppDatabase.MIGRATION_5_6
+                AppDatabase.MIGRATION_5_6,
+                AppDatabase.MIGRATION_6_7,
+                AppDatabase.MIGRATION_7_8
             )
             .build()
     }
@@ -214,7 +228,12 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher,
             diagnosticsLogger = diagnosticsLogger,
-            scanSnapshotDao = database.scanSnapshotDao()
+            scanSnapshotDao = database.scanSnapshotDao(),
+            folderSyncStampDao = database.folderSyncStampDao(),
+            scanCheckpointDao = database.scanCheckpointDao(),
+            settingsRepository = settingsRepository,
+            thermalThrottleController = thermalThrottleController,
+            burstShotDetector = burstShotDetector
         )
     }
 
@@ -226,7 +245,8 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             duplicateDao = database.duplicateDao(),
             scanSessionDao = database.scanSessionDao(),
             recycleBinDao = database.recycleBinDao(),
-            io = ioDispatcher
+            io = ioDispatcher,
+            onStorageChanged = { com.example.widget.WidgetUpdater.updateAll(context) }
         )
     }
 
@@ -279,6 +299,56 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             screenshotOcrDao = database.screenshotOcrDao(),
             ioDispatcher = ioDispatcher,
             diagnostics = diagnosticsLogger
+        )
+    }
+
+    override val smartRulesRepository: SmartRulesRepository by lazy {
+        SmartRulesRepository(
+            smartRuleDao = database.smartRuleDao(),
+            scannedFileDao = database.scannedFileDao(),
+            quickFolderScanner = quickFolderScanner,
+            socialMediaScanner = socialMediaScanner,
+            settingsRepository = settingsRepository,
+            trashUseCase = trashUseCase,
+            vaultRepository = vaultRepository,
+            cleanupHistoryRepository = cleanupHistoryRepository,
+            statsRepository = statsRepository,
+            ioDispatcher = ioDispatcher
+        )
+    }
+
+    override val storageReportExporter: StorageReportExporter by lazy {
+        StorageReportExporter(
+            statsRepository = statsRepository,
+            cleanupHistoryDao = database.cleanupHistoryDao(),
+            settingsRepository = settingsRepository
+        )
+    }
+
+    override val thermalThrottleController: ThermalThrottleController by lazy {
+        ThermalThrottleController(context)
+    }
+
+    override val burstShotDetector: BurstShotDetector by lazy {
+        BurstShotDetector()
+    }
+
+    override val folderZipArchiver: FolderZipArchiver by lazy {
+        FolderZipArchiver(
+            trashUseCase = trashUseCase,
+            cleanupHistoryRepository = cleanupHistoryRepository,
+            diagnostics = diagnosticsLogger,
+            ioDispatcher = ioDispatcher
+        )
+    }
+
+    override val secureShredder: SecureShredder by lazy {
+        SecureShredder(
+            scannedFileDao = database.scannedFileDao(),
+            duplicateDao = database.duplicateDao(),
+            cleanupHistoryRepository = cleanupHistoryRepository,
+            diagnostics = diagnosticsLogger,
+            ioDispatcher = ioDispatcher
         )
     }
 }

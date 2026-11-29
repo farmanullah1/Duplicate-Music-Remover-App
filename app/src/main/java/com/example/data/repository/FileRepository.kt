@@ -314,6 +314,8 @@ fun ScannedFileEntity.toMediaFile(): MediaFile {
         height = height,
         fullHash = fullHash,
         pHash = pHash,
-        uri = uri
+        uri = uri,
+        videoFrameHash = videoFrameHash,
+        burstGroupKey = burstGroupKey
     )
 }

@@ -22,6 +22,7 @@ class TrashPurgeWorker(
                     DiagnosticsSubsystem.WORKER,
                     "Auto-purged $purged expired Recycle Bin items"
                 )
+                runCatching { com.example.widget.WidgetUpdater.updateAll(applicationContext) }
             }
             Result.success()
         } catch (e: Exception) {

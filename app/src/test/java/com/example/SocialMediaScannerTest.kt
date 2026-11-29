@@ -13,7 +13,8 @@ class SocialMediaScannerTest {
 
     @Test
     fun testSocialCategoryDescriptions() {
-        assertEquals("Voice Notes & Audio", SocialCategory.VOICE_NOTES.title)
+        assertEquals("Voice Notes & Memos", SocialCategory.VOICE_NOTES.title)
+        assertEquals("Forwarded Memes & Statuses", SocialCategory.FORWARDED_MEMES.title)
         assertEquals("Sent Media Duplicates", SocialCategory.SENT_DUPLICATES.title)
         assertEquals("Status & Story Cache", SocialCategory.STATUS_CACHE.title)
         assertEquals("Stickers & Animations", SocialCategory.STICKERS_GIFS.title)
@@ -23,6 +24,7 @@ class SocialMediaScannerTest {
     fun testSocialAppDisplayNames() {
         assertEquals("WhatsApp", SocialApp.WHATSAPP.displayName)
         assertEquals("Telegram", SocialApp.TELEGRAM.displayName)
+        assertEquals("Recordings", SocialApp.DEVICE_RECORDINGS.displayName)
     }
 
     @Test

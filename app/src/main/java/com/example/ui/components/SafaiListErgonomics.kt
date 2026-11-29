@@ -300,19 +300,21 @@ fun Modifier.safaiKeyboardShortcuts(
     onFind: (() -> Unit)? = null,
     onSelectAll: (() -> Unit)? = null,
     onDeleteSelection: (() -> Unit)? = null,
-    onEscape: (() -> Unit)? = null
+    onEscape: (() -> Unit)? = null,
+    isTextInputActive: () -> Boolean = { false }
 ): Modifier = onPreviewKeyEvent { event ->
     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    val textInputFocused = isTextInputActive()
     when {
         event.isCtrlPressed && event.key == Key.F && onFind != null -> {
             onFind()
             true
         }
-        event.isCtrlPressed && event.key == Key.A && onSelectAll != null -> {
+        !textInputFocused && event.isCtrlPressed && event.key == Key.A && onSelectAll != null -> {
             onSelectAll()
             true
         }
-        (event.key == Key.Delete || event.key == Key.Backspace) && onDeleteSelection != null -> {
+        !textInputFocused && (event.key == Key.Delete || event.key == Key.Backspace) && onDeleteSelection != null -> {
             onDeleteSelection()
             true
         }

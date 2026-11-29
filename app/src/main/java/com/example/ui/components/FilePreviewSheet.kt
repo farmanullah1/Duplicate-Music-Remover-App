@@ -1,6 +1,10 @@
 package com.example.ui.components
 
+import android.net.Uri
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -10,17 +14,30 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.example.core.Formatters
+import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.Danger
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
@@ -34,6 +51,7 @@ fun FilePreviewSheet(
     onRename: ((String) -> Unit)? = null,
     onLockInVault: (() -> Unit)? = null,
     onMoveToTrash: (() -> Unit)? = null,
+    onSecureShred: (() -> Unit)? = null,
     ocrTextSnippet: String? = null,
     ocrTags: List<String> = emptyList(),
     corruptReason: String? = null,
@@ -66,6 +84,12 @@ fun FilePreviewSheet(
                     onDismiss()
                 }
             } else null,
+            onSecureShred = if (onSecureShred != null) {
+                {
+                    onSecureShred()
+                    onDismiss()
+                }
+            } else null,
             ocrTextSnippet = ocrTextSnippet,
             ocrTags = ocrTags,
             corruptReason = corruptReason,
@@ -88,6 +112,7 @@ fun FilePreviewContent(
     onRename: ((String) -> Unit)? = null,
     onLockInVault: (() -> Unit)? = null,
     onMoveToTrash: (() -> Unit)? = null,
+    onSecureShred: (() -> Unit)? = null,
     ocrTextSnippet: String? = null,
     ocrTags: List<String> = emptyList(),
     corruptReason: String? = null,
@@ -96,6 +121,7 @@ fun FilePreviewContent(
     var editingName by remember(file.path) { mutableStateOf(false) }
     var draftName by remember(file.path, file.name) { mutableStateOf(file.name) }
     var nameError by remember(file.path) { mutableStateOf<String?>(null) }
+    var showShredConfirm by remember(file.path) { mutableStateOf(false) }
 
     Column(
         modifier = modifier,
@@ -156,6 +182,14 @@ fun FilePreviewContent(
                     )
                 }
             }
+        }
+
+        if (isPlayableAudio(file) || isPlayableVideo(file)) {
+            InlineMediaPreviewPlayer(
+                file = file,
+                isVideo = isPlayableVideo(file),
+                onFallbackOpen = onOpen
+            )
         }
 
         Surface(
@@ -368,6 +402,253 @@ fun FilePreviewContent(
                 }
             }
         }
+
+        if (onSecureShred != null) {
+            OutlinedButton(
+                onClick = { showShredConfirm = true },
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("preview_shred_btn")
+            ) {
+                Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Secure Shred Forever (2-Pass Wipe)", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    if (showShredConfirm && onSecureShred != null) {
+        AlertDialog(
+            onDismissRequest = { showShredConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("Shred File Permanently?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "\"${file.name}\" (${Formatters.formatBytes(file.sizeBytes)}) will be overwritten with cryptographic random bytes + zeros and permanently deleted.\n\nThis bypasses the Recycle Bin and cannot be undone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showShredConfirm = false
+                        onSecureShred()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_shred_btn")
+                ) {
+                    Text("Shred Forever")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showShredConfirm = false },
+                    modifier = Modifier.testTag("cancel_shred_btn")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
+
+private fun isPlayableAudio(file: MediaFile): Boolean {
+    val ext = file.extension.lowercase()
+    val mime = file.mime.orEmpty().lowercase()
+    return file.category == MediaCategory.AUDIO ||
+        mime.startsWith("audio/") ||
+        ext in setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "amr", "3ga", "wma")
+}
+
+private fun isPlayableVideo(file: MediaFile): Boolean {
+    val ext = file.extension.lowercase()
+    val mime = file.mime.orEmpty().lowercase()
+    return file.category == MediaCategory.VIDEO ||
+        mime.startsWith("video/") ||
+        ext in setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v")
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun InlineMediaPreviewPlayer(
+    file: MediaFile,
+    isVideo: Boolean,
+    onFallbackOpen: () -> Unit
+) {
+    val context = LocalContext.current
+    val hasSource = remember(file.path, file.uri) {
+        !file.uri.isNullOrBlank() || File(file.path).let { it.exists() && it.length() > 0L }
+    }
+    var isPlaying by remember(file.path) { mutableStateOf(false) }
+    var positionMs by remember(file.path) { mutableLongStateOf(0L) }
+    var durationMs by remember(file.path) { mutableLongStateOf((file.durationMs ?: 0L).coerceAtLeast(0L)) }
+
+    val exoPlayer = remember(file.path, hasSource) {
+        if (!hasSource) null
+        else runCatching {
+            val uri = file.uri?.let { Uri.parse(it) } ?: Uri.fromFile(File(file.path))
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(uri))
+                prepare()
+                playWhenReady = false
+            }
+        }.getOrNull()
+    }
+
+    DisposableEffect(exoPlayer, file.path) {
+        val player = exoPlayer
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && player != null) {
+                    val d = player.duration
+                    if (d > 0L) durationMs = d
+                } else if (playbackState == Player.STATE_ENDED) {
+                    isPlaying = false
+                    positionMs = 0L
+                    player?.seekTo(0L)
+                    player?.pause()
+                }
+            }
+        }
+        player?.addListener(listener)
+        onDispose {
+            player?.removeListener(listener)
+            runCatching {
+                player?.pause()
+                player?.release()
+            }
+        }
+    }
+
+    LaunchedEffect(exoPlayer, isPlaying) {
+        val player = exoPlayer ?: return@LaunchedEffect
+        while (isActive && isPlaying) {
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            if (player.duration > 0L) durationMs = player.duration
+            kotlinx.coroutines.delay(200)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("preview_media_player_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            if (isVideo && exoPlayer != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(156.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black)
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                useController = false
+                                this.player = exoPlayer
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            }
+                        },
+                        update = { view ->
+                            if (view.player != exoPlayer) view.player = exoPlayer
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                FilledIconButton(
+                    onClick = {
+                        val player = exoPlayer
+                        if (player == null) {
+                            onFallbackOpen()
+                        } else if (player.isPlaying) {
+                            player.pause()
+                        } else {
+                            player.play()
+                        }
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("preview_media_play_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause preview" else "Play preview"
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    val sliderValue = if (durationMs > 0L) {
+                        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = { frac ->
+                            val target = (frac * durationMs).toLong()
+                            positionMs = target
+                            exoPlayer?.seekTo(target)
+                        },
+                        enabled = exoPlayer != null && durationMs > 0L,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("preview_media_slider")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = Formatters.formatDuration(positionMs),
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (durationMs > 0L) Formatters.formatDuration(durationMs) else if (isVideo) "Video Preview" else "Audio Preview",
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 

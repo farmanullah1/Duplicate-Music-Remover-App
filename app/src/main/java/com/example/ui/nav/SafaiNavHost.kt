@@ -29,6 +29,7 @@ import com.example.ui.inspector.ApkInspectorScreen
 import com.example.ui.junk.JunkScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.recyclebin.RecycleBinScreen
+import com.example.ui.rules.SmartCleanRulesScreen
 import com.example.ui.screens.AiMusicStudioScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.social.SocialCleanerScreen
@@ -318,6 +319,17 @@ fun SafaiNavHost(
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) }
+            )
+        }
+
+        composable(Route.SmartRules.path) {
+            SmartCleanRulesScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                },
                 onShowSnackbar = { showSnackbar(it) }
             )
         }

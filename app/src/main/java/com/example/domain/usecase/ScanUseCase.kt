@@ -9,11 +9,13 @@ import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.StorageAccess
 import com.example.data.db.*
+import com.example.data.quality.BurstShotDetector
 import com.example.data.quality.CorruptMediaDetector
 import com.example.data.repository.HomeStats
 import com.example.data.repository.toMediaFile
 import com.example.data.scan.*
 import com.example.data.settings.AppSettings
+import com.example.data.settings.SettingsRepository
 import com.example.domain.model.MatchType
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
@@ -41,13 +43,19 @@ class ScanUseCase(
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
     private val diagnosticsLogger: DiagnosticsLogger? = null,
-    private val scanSnapshotDao: ScanSnapshotDao? = null
+    private val scanSnapshotDao: ScanSnapshotDao? = null,
+    private val folderSyncStampDao: FolderSyncStampDao? = null,
+    private val scanCheckpointDao: ScanCheckpointDao? = null,
+    private val settingsRepository: SettingsRepository? = null,
+    private val thermalThrottleController: ThermalThrottleController = ThermalThrottleController(context),
+    private val burstShotDetector: BurstShotDetector = BurstShotDetector()
 ) {
 
     suspend operator fun invoke(
         settings: AppSettings,
         mode: StorageAccess.Mode,
         rootOverride: String? = null,
+        forceFullRescan: Boolean = false,
         onProgress: (ScanProgress) -> Unit
     ): ScanSummary = withContext(defaultDispatcher) {
         val startTime = System.currentTimeMillis()
@@ -57,7 +65,11 @@ class ScanUseCase(
             val now = System.currentTimeMillis()
             if (now - lastEmitTime >= 250 || progress.phase == ScanPhase.DONE) {
                 lastEmitTime = now
-                onProgress(progress)
+                val throttle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+                onProgress(
+                    if (progress.phase == ScanPhase.DONE) progress
+                    else progress.copy(throttleLabel = progress.throttleLabel ?: throttle.label)
+                )
             }
         }
 
@@ -74,46 +86,129 @@ class ScanUseCase(
             )
         }
 
-        // 1. ENUMERATE
-        emitThrottled(ScanProgress(phase = ScanPhase.ENUMERATING, currentPath = "Enumerating storage..."))
-        val candidateFiles: List<MediaFile> = if (mode == StorageAccess.Mode.FULL) {
-            val stubs = fileScanner.enumerate(settings, rootOverride) { count, dir ->
-                emitThrottled(
-                    ScanProgress(
-                        phase = ScanPhase.ENUMERATING,
-                        processed = count,
-                        currentPath = dir
+        val previousCheckpoint = withContext(ioDispatcher) {
+            scanCheckpointDao?.getActive()
+        }
+        val resumedFromCheckpoint = !forceFullRescan &&
+            rootOverride == null &&
+            previousCheckpoint != null &&
+            !previousCheckpoint.isCompleted
+
+        suspend fun saveCheckpoint(phase: ScanPhase, total: Int, processed: Int, lastPath: String) {
+            if (scanCheckpointDao == null || rootOverride != null) return
+            runCatching {
+                scanCheckpointDao.upsert(
+                    ScanCheckpointEntity(
+                        id = 1,
+                        scanId = scanId,
+                        accessMode = mode.name,
+                        phase = phase.name,
+                        totalCandidates = total,
+                        processedCount = processed,
+                        lastProcessedPath = lastPath,
+                        updatedAtMs = System.currentTimeMillis(),
+                        isCompleted = false
                     )
                 )
             }
+        }
 
-            stubs.mapNotNull { stub ->
-                coroutineContext.ensureActive()
-                val ext = stub.path.substringAfterLast('.', "")
-                val cat = FileTypes.categoryOf(ext)
-                val enabled = when (cat) {
-                    MediaCategory.AUDIO -> settings.scanAudio
-                    MediaCategory.IMAGE -> settings.scanImages
-                    MediaCategory.VIDEO -> settings.scanVideos
-                    MediaCategory.DOCUMENT -> settings.scanDocuments
-                    MediaCategory.ARCHIVE, MediaCategory.APK -> settings.scanArchivesApks
-                    MediaCategory.OTHER -> settings.scanArchivesApks
-                }
-                if (!enabled) return@mapNotNull null
-                if (stub.size < settings.minFileSizeKb * 1024L) return@mapNotNull null
-
-                MediaFile(
-                    path = stub.path,
-                    name = File(stub.path).name,
-                    sizeBytes = stub.size,
-                    modifiedMs = stub.modified,
-                    category = cat,
-                    mime = null,
-                    extension = ext
-                )
+        // Pre-load Room cache early so delta-sync can skip unchanged folders & unchanged MediaStore entries
+        val cache = withContext(ioDispatcher) {
+            scannedFileDao.all().associateBy { it.path }
+        }
+        val cachedStamps = if (settings.deltaSyncEnabled && !forceFullRescan && rootOverride == null && mode == StorageAccess.Mode.FULL) {
+            withContext(ioDispatcher) {
+                folderSyncStampDao?.all()?.associateBy { it.folderPath }.orEmpty()
             }
         } else {
-            mediaStoreScanner.query(settings) { count, dir ->
+            emptyMap()
+        }
+        val cachedFilesByFolder = if (cachedStamps.isNotEmpty()) {
+            cache.values.groupBy { File(it.path).parent.orEmpty() }
+        } else {
+            emptyMap()
+        }
+
+        // 1. ENUMERATE
+        emitThrottled(ScanProgress(phase = ScanPhase.ENUMERATING, currentPath = "Enumerating storage..."))
+        saveCheckpoint(ScanPhase.ENUMERATING, 0, 0, "Enumerating storage...")
+        var skippedUnchangedFolders = 0
+        var newFolderStamps: List<FolderSyncStampEntity> = emptyList()
+        var newMediaStoreWatermark = settings.mediaStoreDeltaWatermarkSec
+
+        fun stubToCandidate(stub: FileStub): MediaFile? {
+            val ext = stub.path.substringAfterLast('.', "")
+            val cat = FileTypes.categoryOf(ext)
+            val enabled = when (cat) {
+                MediaCategory.AUDIO -> settings.scanAudio
+                MediaCategory.IMAGE -> settings.scanImages
+                MediaCategory.VIDEO -> settings.scanVideos
+                MediaCategory.DOCUMENT -> settings.scanDocuments
+                MediaCategory.ARCHIVE, MediaCategory.APK -> settings.scanArchivesApks
+                MediaCategory.OTHER -> settings.scanArchivesApks
+            }
+            if (!enabled) return null
+            if (stub.size < settings.minFileSizeKb * 1024L) return null
+            return MediaFile(
+                path = stub.path,
+                name = File(stub.path).name,
+                sizeBytes = stub.size,
+                modifiedMs = stub.modified,
+                category = cat,
+                mime = null,
+                extension = ext
+            )
+        }
+
+        val candidateFiles: List<MediaFile> = if (mode == StorageAccess.Mode.FULL) {
+            val deltaResult = if (settings.deltaSyncEnabled && !forceFullRescan && rootOverride == null && cachedStamps.isNotEmpty()) {
+                fileScanner.enumerateDelta(
+                    settings = settings,
+                    cachedStamps = cachedStamps,
+                    cachedFilesByFolder = cachedFilesByFolder,
+                    scanId = scanId,
+                    rootOverride = null
+                ) { count, dir ->
+                    emitThrottled(
+                        ScanProgress(
+                            phase = ScanPhase.ENUMERATING,
+                            processed = count,
+                            currentPath = dir
+                        )
+                    )
+                }
+            } else {
+                fileScanner.enumerateDelta(
+                    settings = settings,
+                    cachedStamps = emptyMap(),
+                    cachedFilesByFolder = emptyMap(),
+                    scanId = scanId,
+                    rootOverride = rootOverride
+                ) { count, dir ->
+                    emitThrottled(
+                        ScanProgress(
+                            phase = ScanPhase.ENUMERATING,
+                            processed = count,
+                            currentPath = dir
+                        )
+                    )
+                }
+            }
+            skippedUnchangedFolders = deltaResult.skippedUnchangedFolders
+            newFolderStamps = deltaResult.stamps
+
+            deltaResult.stubs.mapNotNull { stub ->
+                coroutineContext.ensureActive()
+                stubToCandidate(stub)
+            }
+        } else {
+            val watermark = if (settings.deltaSyncEnabled && !forceFullRescan && cache.isNotEmpty()) {
+                settings.mediaStoreDeltaWatermarkSec
+            } else {
+                0L
+            }
+            val msDelta = mediaStoreScanner.queryDelta(settings, watermark) { count, dir ->
                 emitThrottled(
                     ScanProgress(
                         phase = ScanPhase.ENUMERATING,
@@ -121,25 +216,35 @@ class ScanUseCase(
                         currentPath = dir
                     )
                 )
+            }
+            newMediaStoreWatermark = msDelta.maxModifiedSec
+            if (watermark > 0L) {
+                val merged = LinkedHashMap<String, MediaFile>(cache.size + msDelta.files.size)
+                for (c in cache.values) {
+                    val f = File(c.path)
+                    if (f.exists() && f.length() == c.sizeBytes) {
+                        merged[c.path] = c.toMediaFile()
+                    }
+                }
+                for (fresh in msDelta.files) {
+                    merged[fresh.path] = fresh
+                }
+                merged.values.toList()
+            } else {
+                msDelta.files
             }
         }
 
         coroutineContext.ensureActive()
         val totalFiles = candidateFiles.size
 
-        // 2. LOAD CACHE
-        val cache = withContext(ioDispatcher) {
-            scannedFileDao.all().associateBy { it.path }
-        }
-
-        // 3. READ_INFO (Adaptive concurrency honoring battery saver & low-power setting)
+        // 3. READ_INFO (Adaptive concurrency honoring thermal status, battery saver & low-power setting)
         emitThrottled(ScanProgress(phase = ScanPhase.READING_INFO, total = totalFiles))
-        val isBatterySaver = settings.lowPowerMode || runCatching {
-            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
-        }.getOrDefault(false)
+        saveCheckpoint(ScanPhase.READING_INFO, totalFiles, 0, "")
+        val initialThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
         var unreadableCount = 0
         var corruptCount = 0
-        val metadataDispatcher = ioDispatcher.limitedParallelism(if (isBatterySaver) 2 else 3)
+        val metadataDispatcher = ioDispatcher.limitedParallelism(initialThrottle.maxConcurrency.coerceIn(1, 3))
         val entitiesByPath = HashMap<String, ScannedFileEntity>(candidateFiles.size)
         val entitiesToSave = ArrayList<ScannedFileEntity>(candidateFiles.size)
         val hydratedFiles = ArrayList<MediaFile>(candidateFiles.size)
@@ -170,14 +275,14 @@ class ScanUseCase(
                 withContext(metadataDispatcher) {
                     when (file.category) {
                         MediaCategory.AUDIO -> {
-                            audioMeta = metadataReader.audio(file.path)
+                            audioMeta = metadataReader.audio(file.path, file.sizeBytes, file.modifiedMs)
                             if (audioMeta == null) {
                                 unreadableCount++
                                 unreadablePaths.add(file.path)
                             }
                         }
                         MediaCategory.VIDEO -> {
-                            videoMeta = metadataReader.video(file.path)
+                            videoMeta = metadataReader.video(file.path, file.sizeBytes, file.modifiedMs)
                             if (videoMeta == null) {
                                 unreadableCount++
                                 unreadablePaths.add(file.path)
@@ -231,6 +336,9 @@ class ScanUseCase(
                 withContext(ioDispatcher) {
                     scannedFileDao.upsertAll(batchCopy)
                 }
+                saveCheckpoint(ScanPhase.READING_INFO, totalFiles, processedCount, file.path)
+            } else if (processedCount % 200 == 0) {
+                saveCheckpoint(ScanPhase.READING_INFO, totalFiles, processedCount, file.path)
             }
 
             emitThrottled(
@@ -258,10 +366,11 @@ class ScanUseCase(
             }
         }
 
-        // 4. HASHING (Parallel 3-stage pipeline: size -> quick -> full, pHash & audio fingerprint)
+        // 4. HASHING (Parallel 3-stage pipeline: size -> quick -> full, pHash, video keyframes & burst keys)
         emitThrottled(ScanProgress(phase = ScanPhase.HASHING, total = totalFiles))
-        val parallelism = if (isBatterySaver) 2 else 4
-        val hashSemaphore = Semaphore(parallelism)
+        saveCheckpoint(ScanPhase.HASHING, totalFiles, processedCount, "")
+        val hashThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+        val hashSemaphore = Semaphore(hashThrottle.maxConcurrency)
         val filesByPath = hydratedFiles.associateBy { it.path }.toMutableMap()
 
         fun openStream(f: MediaFile): InputStream {
@@ -279,7 +388,7 @@ class ScanUseCase(
         val totalToHash = candidateForQuick.size
         val hashedCounter = AtomicInteger(0)
 
-        // Stage 2: Parallel quick hash
+        // Stage 2: Parallel quick hash (uses O(1)-seek FileChannel when file path is directly readable)
         val quickResults = ConcurrentHashMap<String, String>()
         coroutineScope {
             candidateForQuick.map { f ->
@@ -290,10 +399,16 @@ class ScanUseCase(
                     } else {
                         hashSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
+                            val liveThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+                            if (liveThrottle.batchDelayMs > 0L) delay(liveThrottle.batchDelayMs)
                             runCatching {
-                                hasher.quick({ openStream(f) }, f.sizeBytes)
+                                if (f.uri == null && !f.path.startsWith("content://")) {
+                                    hasher.quickFile(File(f.path))
+                                } else {
+                                    hasher.quick({ openStream(f) }, f.sizeBytes)
+                                }
                             }.onSuccess { qHash ->
-                                if (qHash != null) quickResults[f.path] = qHash
+                                quickResults[f.path] = qHash
                             }.onFailure { err ->
                                 diagnosticsLogger?.logWarning(
                                     DiagnosticsSubsystem.SCAN,
@@ -327,7 +442,7 @@ class ScanUseCase(
             }
         }
 
-        // Stage 3: Parallel Full SHA-256 for identical (size, quick)
+        // Stage 3: Parallel Full SHA-256 for identical (size, quick) using chunked mmap for >= 16MB files
         val byQuick = candidateForQuick.groupBy {
             it.sizeBytes to entitiesByPath[it.path]?.quickHash
         }.filter { it.key.second != null && it.value.size >= 2 }
@@ -343,10 +458,16 @@ class ScanUseCase(
                     } else {
                         hashSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
+                            val liveThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+                            if (liveThrottle.batchDelayMs > 0L) delay(liveThrottle.batchDelayMs)
                             runCatching {
-                                hasher.full { openStream(f) }
+                                if (f.uri == null && !f.path.startsWith("content://")) {
+                                    hasher.fullFile(File(f.path))
+                                } else {
+                                    hasher.full { openStream(f) }
+                                }
                             }.onSuccess { fHash ->
-                                if (fHash != null) fullResults[f.path] = fHash
+                                fullResults[f.path] = fHash
                             }.onFailure { err ->
                                 diagnosticsLogger?.logWarning(
                                     DiagnosticsSubsystem.SCAN,
@@ -453,6 +574,77 @@ class ScanUseCase(
             }
         }
 
+        // 3-keyframe perceptual hash for duration-clustered videos (catches re-encoded/compressed clips)
+        if (settings.scanVideos && settings.videoSimilarityEnabled && !settings.lowPowerMode) {
+            val sortedVideos = hydratedFiles
+                .filter { it.category == MediaCategory.VIDEO && (it.durationMs ?: 0L) >= 1_000L }
+                .sortedBy { it.durationMs ?: 0L }
+            if (sortedVideos.size >= 2) {
+                val clusteredVideos = ArrayList<MediaFile>()
+                for (idx in sortedVideos.indices) {
+                    val dur = sortedVideos[idx].durationMs ?: continue
+                    val prevClose = idx > 0 && abs(dur - (sortedVideos[idx - 1].durationMs ?: 0L)) <= 2_500L
+                    val nextClose = idx + 1 < sortedVideos.size && abs(dur - (sortedVideos[idx + 1].durationMs ?: 0L)) <= 2_500L
+                    if (prevClose || nextClose) {
+                        clusteredVideos.add(sortedVideos[idx])
+                    }
+                }
+                if (clusteredVideos.size >= 2) {
+                    val vHashes = ConcurrentHashMap<String, String>()
+                    coroutineScope {
+                        clusteredVideos.map { video ->
+                            async(ioDispatcher) {
+                                val cachedVHash = entitiesByPath[video.path]?.videoFrameHash
+                                if (!cachedVHash.isNullOrBlank()) {
+                                    vHashes[video.path] = cachedVHash
+                                } else {
+                                    hashSemaphore.withPermit {
+                                        currentCoroutineContext().ensureActive()
+                                        runCatching {
+                                            VideoSimilarityMatcher.computeSignature(video.path, video.durationMs)
+                                        }.onSuccess { sig ->
+                                            if (!sig.isNullOrBlank()) vHashes[video.path] = sig
+                                        }
+                                    }
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                    for (i in entitiesToSave.indices) {
+                        val path = entitiesToSave[i].path
+                        val vh = vHashes[path]
+                        if (vh != null && entitiesToSave[i].videoFrameHash == null) {
+                            val updated = entitiesToSave[i].copy(videoFrameHash = vh)
+                            entitiesToSave[i] = updated
+                            entitiesByPath[path] = updated
+                            filesByPath[path]?.let { filesByPath[path] = it.copy(videoFrameHash = vh) }
+                            dirtyPaths.add(path)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Camera burst grouping keys (<= 4s window)
+        if (settings.scanImages) {
+            val burstKeys = burstShotDetector.assignBurstKeys(
+                hydratedFiles.filter { it.category == MediaCategory.IMAGE }
+            )
+            if (burstKeys.isNotEmpty()) {
+                for (i in entitiesToSave.indices) {
+                    val path = entitiesToSave[i].path
+                    val key = burstKeys[path]
+                    if (key != null && entitiesToSave[i].burstGroupKey != key) {
+                        val updated = entitiesToSave[i].copy(burstGroupKey = key)
+                        entitiesToSave[i] = updated
+                        entitiesByPath[path] = updated
+                        filesByPath[path]?.let { filesByPath[path] = it.copy(burstGroupKey = key) }
+                        dirtyPaths.add(path)
+                    }
+                }
+            }
+        }
+
         // Dirty-only incremental upsert to Room (avoids rewriting unchanged cached rows)
         val dirtyEntities = entitiesToSave.filter { it.path in dirtyPaths }
         if (dirtyEntities.isNotEmpty()) {
@@ -465,6 +657,7 @@ class ScanUseCase(
 
         // 5. COMPARING
         emitThrottled(ScanProgress(phase = ScanPhase.COMPARING, total = totalFiles))
+        saveCheckpoint(ScanPhase.COMPARING, totalFiles, processedCount, "")
         val exclusions = withContext(ioDispatcher) {
             exclusionDao.all().map { it.hashA to it.hashB }.toSet()
         }
@@ -714,6 +907,17 @@ class ScanUseCase(
             }
         }
 
+        // D3. Re-encoded / visually similar videos (3-keyframe perceptual hash matching)
+        if (settings.scanVideos && settings.videoSimilarityEnabled && !settings.lowPowerMode) {
+            val videos = allMedia.filter { it.category == MediaCategory.VIDEO && !it.videoFrameHash.isNullOrBlank() }
+            val videoMatches = VideoSimilarityMatcher.findSimilarVideoMatches(videos)
+            for (m in videoMatches) {
+                val aIdx = indexByPath[videos[m.indexA].path] ?: continue
+                val bIdx = indexByPath[videos[m.indexB].path] ?: continue
+                edges.add(Edge(aIdx, bIdx, MatchType.SIMILAR_VIDEO, m.similarityScore))
+            }
+        }
+
         // Union-find grouping
         val uf = UnionFind(allMedia.size)
         for (edge in edges) {
@@ -782,10 +986,22 @@ class ScanUseCase(
 
         // 6. SAVING
         emitThrottled(ScanProgress(phase = ScanPhase.SAVING, groupsFound = groupPairs.size))
+        saveCheckpoint(ScanPhase.SAVING, totalFiles, processedCount, "")
         withContext(ioDispatcher) {
             duplicateDao.replaceAll(groupPairs)
             if (rootOverride == null) {
                 scannedFileDao.deleteNotSeen(scanId)
+                if (newFolderStamps.isNotEmpty() && folderSyncStampDao != null) {
+                    folderSyncStampDao.clearAll()
+                    newFolderStamps.chunked(300).forEach { chunk ->
+                        folderSyncStampDao.upsertAll(chunk)
+                    }
+                }
+                if (mode == StorageAccess.Mode.MEDIA_ONLY && newMediaStoreWatermark > 0L) {
+                    settingsRepository?.update {
+                        it.copy(mediaStoreDeltaWatermarkSec = newMediaStoreWatermark)
+                    }
+                }
             }
             if (unreadablePaths.isNotEmpty() || corruptPaths.isNotEmpty()) {
                 runCatching {
@@ -856,6 +1072,13 @@ class ScanUseCase(
                     scanSnapshotDao.pruneOld(8)
                 }
             }
+            if (rootOverride == null) {
+                scanCheckpointDao?.markCompleted(finishedNow)
+            }
+        }
+
+        runCatching {
+            com.example.widget.WidgetUpdater.updateAll(context)
         }
 
         emitThrottled(
@@ -873,7 +1096,9 @@ class ScanUseCase(
             groupsFound = groupPairs.size,
             reclaimableBytes = totalReclaimable,
             unreadableFiles = unreadableCount,
-            corruptFilesCount = corruptCount
+            corruptFilesCount = corruptCount,
+            skippedUnchangedFolders = skippedUnchangedFolders,
+            resumedFromCheckpoint = resumedFromCheckpoint
         )
     }
 }

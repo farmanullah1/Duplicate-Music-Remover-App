@@ -78,6 +78,7 @@ class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
         if (level >= TRIM_MEMORY_UI_HIDDEN) {
             runCatching { Coil.imageLoader(this).memoryCache?.clear() }
             if (::container.isInitialized) {
+                container.metadataReader.clearCaches()
                 bootstrapScope.launch(Dispatchers.IO) {
                     container.vaultRepository.purgeTempPreviews()
                 }
@@ -85,6 +86,7 @@ class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun onLowMemory() {
         super.onLowMemory()
         onTrimMemory(TRIM_MEMORY_COMPLETE)
@@ -97,13 +99,13 @@ class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
             }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.18)
+                    .maxSizePercent(0.15)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .maxSizeBytes(48L * 1024L * 1024L)
                     .build()
             }
             .allowRgb565(true)
@@ -114,39 +116,51 @@ class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
 
     private fun scheduleBackgroundWorkers() {
         val workManager = WorkManager.getInstance(this)
+        val batteryNotLow = androidx.work.Constraints.Builder()
+            .setRequiresBatteryNotLow(true)
+            .build()
 
-        val trashRequest = PeriodicWorkRequestBuilder<TrashPurgeWorker>(1, TimeUnit.DAYS).build()
-        workManager.enqueueUniquePeriodicWork("trash_purge", ExistingPeriodicWorkPolicy.KEEP, trashRequest)
+        val trashRequest = PeriodicWorkRequestBuilder<TrashPurgeWorker>(1, TimeUnit.DAYS)
+            .setConstraints(batteryNotLow)
+            .build()
+        workManager.enqueueUniquePeriodicWork("trash_purge", ExistingPeriodicWorkPolicy.UPDATE, trashRequest)
 
-        val widgetRequest = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(30, TimeUnit.MINUTES).build()
-        workManager.enqueueUniquePeriodicWork("widget_refresh", ExistingPeriodicWorkPolicy.KEEP, widgetRequest)
+        val widgetRequest = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(30, TimeUnit.MINUTES)
+            .setConstraints(batteryNotLow)
+            .build()
+        workManager.enqueueUniquePeriodicWork("widget_refresh", ExistingPeriodicWorkPolicy.UPDATE, widgetRequest)
 
-        val reminderRequest = PeriodicWorkRequestBuilder<CleanupReminderWorker>(1, TimeUnit.DAYS).build()
-        workManager.enqueueUniquePeriodicWork("cleanup_reminder", ExistingPeriodicWorkPolicy.KEEP, reminderRequest)
+        val reminderRequest = PeriodicWorkRequestBuilder<CleanupReminderWorker>(1, TimeUnit.DAYS)
+            .setConstraints(batteryNotLow)
+            .build()
+        workManager.enqueueUniquePeriodicWork("cleanup_reminder", ExistingPeriodicWorkPolicy.UPDATE, reminderRequest)
 
-        val alertRequest = PeriodicWorkRequestBuilder<com.example.service.StorageAlertWorker>(12, TimeUnit.HOURS).build()
-        workManager.enqueueUniquePeriodicWork("storage_alert", ExistingPeriodicWorkPolicy.KEEP, alertRequest)
+        val alertRequest = PeriodicWorkRequestBuilder<com.example.service.StorageAlertWorker>(12, TimeUnit.HOURS)
+            .setConstraints(batteryNotLow)
+            .build()
+        workManager.enqueueUniquePeriodicWork("storage_alert", ExistingPeriodicWorkPolicy.UPDATE, alertRequest)
 
         val autoScanConstraints = androidx.work.Constraints.Builder()
             .setRequiresCharging(true)
             .setRequiresDeviceIdle(true)
+            .setRequiresBatteryNotLow(true)
             .build()
         val autoScanRequest = PeriodicWorkRequestBuilder<com.example.service.AutoScanWorker>(7, TimeUnit.DAYS)
             .setConstraints(autoScanConstraints)
             .build()
-        workManager.enqueueUniquePeriodicWork("auto_scan", ExistingPeriodicWorkPolicy.KEEP, autoScanRequest)
+        workManager.enqueueUniquePeriodicWork("auto_scan", ExistingPeriodicWorkPolicy.UPDATE, autoScanRequest)
 
         val autoCleanRequest = PeriodicWorkRequestBuilder<com.example.service.AutoCleanWorker>(7, TimeUnit.DAYS)
             .setConstraints(autoScanConstraints)
             .build()
-        workManager.enqueueUniquePeriodicWork("auto_clean", ExistingPeriodicWorkPolicy.KEEP, autoCleanRequest)
+        workManager.enqueueUniquePeriodicWork("auto_clean", ExistingPeriodicWorkPolicy.UPDATE, autoCleanRequest)
     }
 
     companion object {
         const val PREFS_CRASH = "safai_crash_prefs"
         const val PREFS_BOOTSTRAP = "safai_bootstrap_prefs"
         const val KEY_WORKERS_VERSION = "workers_version"
-        const val WORKERS_BOOTSTRAP_VERSION = 7
+        const val WORKERS_BOOTSTRAP_VERSION = 8
         const val KEY_LAST_RUN_CRASHED = "last_run_crashed"
         const val KEY_LAST_CRASH_MSG = "last_crash_msg"
         const val KEY_LAST_CRASH_TIME = "last_crash_time"

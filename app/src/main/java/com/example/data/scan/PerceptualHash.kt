@@ -13,8 +13,16 @@ object PerceptualHash {
         while (b.outWidth / (sample * 2) >= 64 && b.outHeight / (sample * 2) >= 64) sample *= 2
         val o = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
         val bmp = BitmapFactory.decodeFile(path, o) ?: return null
-        val small = Bitmap.createScaledBitmap(bmp, 9, 8, true)
-        if (small !== bmp) bmp.recycle()
+        return try {
+            dHashFromBitmap(bmp)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    /** Computes a 64-bit difference hash from an already-decoded [Bitmap] without mutating/recycling [bitmap]. */
+    fun dHashFromBitmap(bitmap: Bitmap): Long {
+        val small = Bitmap.createScaledBitmap(bitmap, 9, 8, true)
         var hash = 0L
         var bit = 0
         for (y in 0 until 8) {
@@ -25,7 +33,7 @@ object PerceptualHash {
                 bit++
             }
         }
-        small.recycle()
+        if (small !== bitmap) small.recycle()
         return hash
     }
 

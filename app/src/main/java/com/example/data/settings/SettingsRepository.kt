@@ -51,6 +51,7 @@ val DEFAULT_HOME_TOOL_ORDER: List<String> = listOf(
     "duplicates",
     "photo_audit",
     "junk",
+    "smart_rules",
     "apk_inspector",
     "social_cleaner",
     "compressor",
@@ -147,7 +148,15 @@ data class AppSettings(
     val dismissedTips: Set<String> = emptySet(),
     val unlockedMilestones: Set<String> = emptySet(),
     val homeToolOrder: List<String> = DEFAULT_HOME_TOOL_ORDER,
-    val hiddenHomeTools: Set<String> = emptySet()
+    val hiddenHomeTools: Set<String> = emptySet(),
+    val lowSpaceAlertThresholdPercent: Int = 10,
+    val lowSpaceAlertDismissedUntilMs: Long = 0L,
+    val deltaSyncEnabled: Boolean = true,
+    val mediaStoreDeltaWatermarkSec: Long = 0L,
+    val safetyTourCompleted: Boolean = false,
+    val bloatAnomalyAlertsEnabled: Boolean = true,
+    val bloatSpikeThresholdMb: Int = 500,
+    val videoSimilarityEnabled: Boolean = true
 )
 
 private val Context.dataStore by preferencesDataStore(name = "safai_settings")
@@ -227,6 +236,14 @@ class SettingsRepository(
         val UNLOCKED_MILESTONES = stringSetPreferencesKey("unlocked_milestones")
         val HOME_TOOL_ORDER = stringPreferencesKey("home_tool_order")
         val HIDDEN_HOME_TOOLS = stringSetPreferencesKey("hidden_home_tools")
+        val LOW_SPACE_ALERT_THRESHOLD_PERCENT = intPreferencesKey("low_space_alert_threshold_percent")
+        val LOW_SPACE_ALERT_DISMISSED_UNTIL_MS = longPreferencesKey("low_space_alert_dismissed_until_ms")
+        val DELTA_SYNC_ENABLED = booleanPreferencesKey("delta_sync_enabled")
+        val MEDIASTORE_DELTA_WATERMARK_SEC = longPreferencesKey("mediastore_delta_watermark_sec")
+        val SAFETY_TOUR_COMPLETED = booleanPreferencesKey("safety_tour_completed")
+        val BLOAT_ANOMALY_ALERTS_ENABLED = booleanPreferencesKey("bloat_anomaly_alerts_enabled")
+        val BLOAT_SPIKE_THRESHOLD_MB = intPreferencesKey("bloat_spike_threshold_mb")
+        val VIDEO_SIMILARITY_ENABLED = booleanPreferencesKey("video_similarity_enabled")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -305,7 +322,15 @@ class SettingsRepository(
             homeToolOrder = normalizeToolOrder(
                 prefs[Keys.HOME_TOOL_ORDER]?.split(',')?.filter { it.isNotBlank() }.orEmpty()
             ),
-            hiddenHomeTools = prefs[Keys.HIDDEN_HOME_TOOLS] ?: emptySet()
+            hiddenHomeTools = prefs[Keys.HIDDEN_HOME_TOOLS] ?: emptySet(),
+            lowSpaceAlertThresholdPercent = (prefs[Keys.LOW_SPACE_ALERT_THRESHOLD_PERCENT] ?: 10).coerceIn(3, 35),
+            lowSpaceAlertDismissedUntilMs = prefs[Keys.LOW_SPACE_ALERT_DISMISSED_UNTIL_MS] ?: 0L,
+            deltaSyncEnabled = prefs[Keys.DELTA_SYNC_ENABLED] ?: true,
+            mediaStoreDeltaWatermarkSec = prefs[Keys.MEDIASTORE_DELTA_WATERMARK_SEC] ?: 0L,
+            safetyTourCompleted = prefs[Keys.SAFETY_TOUR_COMPLETED] ?: false,
+            bloatAnomalyAlertsEnabled = prefs[Keys.BLOAT_ANOMALY_ALERTS_ENABLED] ?: true,
+            bloatSpikeThresholdMb = (prefs[Keys.BLOAT_SPIKE_THRESHOLD_MB] ?: 500).coerceIn(100, 5000),
+            videoSimilarityEnabled = prefs[Keys.VIDEO_SIMILARITY_ENABLED] ?: true
         )
     }.distinctUntilChanged()
 
@@ -384,6 +409,14 @@ class SettingsRepository(
             prefs[Keys.UNLOCKED_MILESTONES] = next.unlockedMilestones
             prefs[Keys.HOME_TOOL_ORDER] = normalizeToolOrder(next.homeToolOrder).joinToString(",")
             prefs[Keys.HIDDEN_HOME_TOOLS] = next.hiddenHomeTools
+            prefs[Keys.LOW_SPACE_ALERT_THRESHOLD_PERCENT] = next.lowSpaceAlertThresholdPercent.coerceIn(3, 35)
+            prefs[Keys.LOW_SPACE_ALERT_DISMISSED_UNTIL_MS] = next.lowSpaceAlertDismissedUntilMs
+            prefs[Keys.DELTA_SYNC_ENABLED] = next.deltaSyncEnabled
+            prefs[Keys.MEDIASTORE_DELTA_WATERMARK_SEC] = next.mediaStoreDeltaWatermarkSec
+            prefs[Keys.SAFETY_TOUR_COMPLETED] = next.safetyTourCompleted
+            prefs[Keys.BLOAT_ANOMALY_ALERTS_ENABLED] = next.bloatAnomalyAlertsEnabled
+            prefs[Keys.BLOAT_SPIKE_THRESHOLD_MB] = next.bloatSpikeThresholdMb.coerceIn(100, 5000)
+            prefs[Keys.VIDEO_SIMILARITY_ENABLED] = next.videoSimilarityEnabled
         }
         val widgetRelevantChanged = current.themeMode != next.themeMode ||
             current.lightSurfaceStyle != next.lightSurfaceStyle ||
@@ -502,6 +535,12 @@ class SettingsRepository(
             put("unlockedMilestones", org.json.JSONArray(s.unlockedMilestones.toList()))
             put("homeToolOrder", org.json.JSONArray(normalizeToolOrder(s.homeToolOrder)))
             put("hiddenHomeTools", org.json.JSONArray(s.hiddenHomeTools.toList()))
+            put("lowSpaceAlertThresholdPercent", s.lowSpaceAlertThresholdPercent)
+            put("deltaSyncEnabled", s.deltaSyncEnabled)
+            put("safetyTourCompleted", s.safetyTourCompleted)
+            put("bloatAnomalyAlertsEnabled", s.bloatAnomalyAlertsEnabled)
+            put("bloatSpikeThresholdMb", s.bloatSpikeThresholdMb)
+            put("videoSimilarityEnabled", s.videoSimilarityEnabled)
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -579,7 +618,13 @@ class SettingsRepository(
                     homeToolOrder = normalizeToolOrder(
                         o.optJSONArray("homeToolOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
                     ),
-                    hiddenHomeTools = set("hiddenHomeTools", d.hiddenHomeTools)
+                    hiddenHomeTools = set("hiddenHomeTools", d.hiddenHomeTools),
+                    lowSpaceAlertThresholdPercent = o.optInt("lowSpaceAlertThresholdPercent", d.lowSpaceAlertThresholdPercent).coerceIn(3, 35),
+                    deltaSyncEnabled = o.optBoolean("deltaSyncEnabled", d.deltaSyncEnabled),
+                    safetyTourCompleted = o.optBoolean("safetyTourCompleted", d.safetyTourCompleted),
+                    bloatAnomalyAlertsEnabled = o.optBoolean("bloatAnomalyAlertsEnabled", d.bloatAnomalyAlertsEnabled),
+                    bloatSpikeThresholdMb = o.optInt("bloatSpikeThresholdMb", d.bloatSpikeThresholdMb).coerceIn(100, 5000),
+                    videoSimilarityEnabled = o.optBoolean("videoSimilarityEnabled", d.videoSimilarityEnabled)
                 )
             }.getOrDefault(d)
         }

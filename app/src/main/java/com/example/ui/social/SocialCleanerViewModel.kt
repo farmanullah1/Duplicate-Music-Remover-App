@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 enum class SocialAppFilter(val label: String, val app: SocialApp?) {
     ALL("All Apps", null),
     WHATSAPP("WhatsApp", SocialApp.WHATSAPP),
-    TELEGRAM("Telegram", SocialApp.TELEGRAM)
+    TELEGRAM("Telegram", SocialApp.TELEGRAM),
+    DEVICE_RECORDINGS("Recordings", SocialApp.DEVICE_RECORDINGS)
 }
 
 data class SocialCleanerUiState(
@@ -126,6 +127,13 @@ class SocialCleanerViewModel(
                     val bytes = item.sizeBytes
                     val mediaCategory = when (cat) {
                         SocialCategory.VOICE_NOTES -> MediaCategory.AUDIO
+                        SocialCategory.FORWARDED_MEMES -> {
+                            if (item.file.extension.lowercase() in setOf("mp4", "mkv", "mov", "3gp", "webm")) {
+                                MediaCategory.VIDEO
+                            } else {
+                                MediaCategory.IMAGE
+                            }
+                        }
                         SocialCategory.SENT_DUPLICATES -> MediaCategory.IMAGE
                         SocialCategory.STATUS_CACHE -> MediaCategory.VIDEO
                         SocialCategory.STICKERS_GIFS -> MediaCategory.OTHER
@@ -177,6 +185,13 @@ class SocialCleanerViewModel(
                 if (item.file.exists()) {
                     val mediaCategory = when (item.category) {
                         SocialCategory.VOICE_NOTES -> MediaCategory.AUDIO
+                        SocialCategory.FORWARDED_MEMES -> {
+                            if (item.file.extension.lowercase() in setOf("mp4", "mkv", "mov", "3gp", "webm")) {
+                                MediaCategory.VIDEO
+                            } else {
+                                MediaCategory.IMAGE
+                            }
+                        }
                         SocialCategory.SENT_DUPLICATES -> MediaCategory.IMAGE
                         SocialCategory.STATUS_CACHE -> MediaCategory.VIDEO
                         SocialCategory.STICKERS_GIFS -> MediaCategory.OTHER
@@ -221,6 +236,30 @@ class SocialCleanerViewModel(
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not restore social files", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", e.localizedMessage ?: "Failed")
                 onDone(0)
+            }
+        }
+    }
+
+    fun moveSingleToVault(
+        item: SocialMediaItem,
+        vaultRepository: com.example.data.vault.VaultRepository,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                when (val res = vaultRepository.importFromPath(item.file.absolutePath, deleteOriginal = true)) {
+                    is com.example.data.vault.VaultImportResult.Success -> {
+                        statsRepository?.refresh()
+                        val updatedResult = scanner.scan()
+                        _uiState.update { it.copy(result = updatedResult) }
+                        onDone(true, "Moved ${item.file.name} to Private Vault")
+                    }
+                    is com.example.data.vault.VaultImportResult.Failure -> {
+                        onDone(false, res.reason)
+                    }
+                }
+            } catch (e: Exception) {
+                onDone(false, e.localizedMessage ?: "Vault move failed")
             }
         }
     }

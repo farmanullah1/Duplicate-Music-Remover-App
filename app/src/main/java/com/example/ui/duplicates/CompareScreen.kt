@@ -154,6 +154,7 @@ fun CompareScreen(
                                     text = when (group.matchType) {
                                         MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
                                         MatchType.SIMILAR_IMAGE -> "Similar photo ${(group.score * 100).toInt()}%"
+                                        MatchType.SIMILAR_VIDEO -> "Similar video ${(group.score * 100).toInt()}%"
                                         MatchType.SIMILAR_DOCUMENT -> "Similar doc ${(group.score * 100).toInt()}%"
                                         MatchType.SAME_AUDIO_TAGS -> "Same song tags"
                                         MatchType.NAME_VARIATION -> "Name variation"
@@ -780,7 +781,7 @@ private fun ImageComparePreview(
     onOpenFile: (MediaFile) -> Unit
 ) {
     SafaiCard {
-        Text("Photos Side-by-Side (Pinch to zoom)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text("Photos Side-by-Side (Pinch or double-tap to zoom)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(Spacing.sm))
 
         var scale by remember { mutableFloatStateOf(1f) }
@@ -788,7 +789,7 @@ private fun ImageComparePreview(
 
         val transformState = rememberTransformableState { zoomChange, offsetChange, _ ->
             scale = (scale * zoomChange).coerceIn(1f, 5f)
-            offset += offsetChange
+            offset = if (scale > 1f) offset + offsetChange else Offset.Zero
         }
 
         Row(
@@ -805,7 +806,14 @@ private fun ImageComparePreview(
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.Black)
-                        .clickable { onOpenFile(file) }
+                        .clickable {
+                            if (scale > 1.2f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                onOpenFile(file)
+                            }
+                        }
                 ) {
                     AsyncImage(
                         model = file.uri ?: file.path,
@@ -831,6 +839,20 @@ private fun VideoComparePreview(
     files: List<MediaFile>,
     onOpenFile: (MediaFile) -> Unit
 ) {
+    val context = LocalContext.current
+    var playingPath by remember { mutableStateOf<String?>(null) }
+    val player = remember(context) {
+        runCatching { androidx.media3.exoplayer.ExoPlayer.Builder(context).build() }.getOrNull()
+    }
+    DisposableEffect(player) {
+        onDispose {
+            runCatching {
+                player?.pause()
+                player?.release()
+            }
+        }
+    }
+
     SafaiCard {
         Text("Video Comparison", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(Spacing.sm))
@@ -840,6 +862,7 @@ private fun VideoComparePreview(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             files.forEach { file ->
+                val isPlayingThis = playingPath == file.path
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -865,12 +888,38 @@ private fun VideoComparePreview(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(Spacing.xs))
-                    Button(
-                        onClick = { onOpenFile(file) },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text("Open Video", style = MaterialTheme.typography.labelSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                val p = player
+                                if (p == null) {
+                                    onOpenFile(file)
+                                } else if (isPlayingThis) {
+                                    p.pause()
+                                    playingPath = null
+                                } else {
+                                    val uri = file.uri?.let { Uri.parse(it) } ?: Uri.fromFile(File(file.path))
+                                    p.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
+                                    p.prepare()
+                                    p.play()
+                                    playingPath = file.path
+                                }
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlayingThis) "Pause" else "Play"
+                            )
+                        }
+                        Button(
+                            onClick = { onOpenFile(file) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Open", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
