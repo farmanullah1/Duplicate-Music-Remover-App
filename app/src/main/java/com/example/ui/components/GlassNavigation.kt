@@ -1,0 +1,423 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.core.Formatters
+import com.example.ui.nav.TopLevelDestination
+import com.example.ui.nav.matchesRoute
+import com.example.ui.theme.*
+
+val LocalOpenGlobalSearch = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalOpenSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+@Composable
+fun GlassTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onNavigateBack: (() -> Unit)? = null,
+    showQuickActionsButton: Boolean = true,
+    showSearchButton: Boolean = true,
+    showSettingsButton: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val openQuickActions = LocalOpenQuickActions.current
+    val openGlobalSearch = LocalOpenGlobalSearch.current
+    val openSettings = LocalOpenSettings.current
+    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = true)
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        // Dedicated chrome backdrop layer for API 31+ RenderEffect blur without blurring foreground text
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(style.containerColor)
+                .glassBackdropBlur(enabled = style.useBlur, radius = style.blurRadius)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.statusBars
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                if (onNavigateBack != null) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("top_bar_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = if (onNavigateBack == null) {
+                            MaterialTheme.typography.headlineMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MonoMetricStyle.copy(fontSize = 12.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    actions()
+                    if (showSearchButton && openGlobalSearch != null) {
+                        IconButton(
+                            onClick = openGlobalSearch,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_bar_search_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Global Search",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    if (showSettingsButton && openSettings != null) {
+                        IconButton(
+                            onClick = openSettings,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_bar_settings_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    if (showQuickActionsButton && openQuickActions != null) {
+                        IconButton(
+                            onClick = openQuickActions,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_bar_quick_actions")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GridView,
+                                contentDescription = "Quick Actions Hub",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(
+                thickness = style.borderWidth,
+                color = style.borderColor
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassNavigationBar(
+    destinations: List<TopLevelDestination>,
+    currentRoute: String?,
+    onNavigateToDestination: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = true)
+    val reduceMotion = LocalReduceMotion.current
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(style.containerColor)
+                .glassBackdropBlur(enabled = style.useBlur, radius = style.blurRadius)
+        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(
+                thickness = style.borderWidth,
+                color = style.borderColor
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .heightIn(min = 68.dp)
+                    .padding(horizontal = Spacing.xs, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                destinations.forEach { dest ->
+                    val isSelected = matchesRoute(currentRoute, dest.route)
+                    val labelText = stringResource(dest.labelRes)
+                    val pillColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(if (reduceMotion) 0 else Motion.Short),
+                        label = "glass_nav_pill_${dest.route}"
+                    )
+                    val tintColor = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(pillColor)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onNavigateToDestination(dest.route)
+                            }
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                            .semantics {
+                                role = Role.Tab
+                                selected = isSelected
+                            }
+                            .testTag("nav_tab_${dest.route}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = dest.icon,
+                            contentDescription = labelText,
+                            tint = tintColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = labelText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = tintColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GlassNavigationRail(
+    destinations: List<TopLevelDestination>,
+    currentRoute: String?,
+    onNavigateToDestination: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = true)
+
+    NavigationRail(
+        modifier = modifier
+            .width(Sizes.railWidth)
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)),
+        containerColor = style.containerColor
+    ) {
+        Spacer(Modifier.height(Spacing.lg))
+        Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(Sizes.iconLg)
+        )
+        Spacer(Modifier.height(Spacing.xl))
+        destinations.forEach { dest ->
+            val labelText = stringResource(dest.labelRes)
+            val isSelected = matchesRoute(currentRoute, dest.route)
+            NavigationRailItem(
+                icon = { Icon(dest.icon, contentDescription = labelText) },
+                label = { Text(labelText, fontSize = 11.sp, maxLines = 1) },
+                selected = isSelected,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onNavigateToDestination(dest.route)
+                },
+                modifier = Modifier.testTag("nav_tab_${dest.route}")
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassNavigationDrawerSheet(
+    destinations: List<TopLevelDestination>,
+    currentRoute: String?,
+    onNavigateToDestination: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = true)
+
+    PermanentDrawerSheet(
+        modifier = modifier.width(Sizes.drawerWidth),
+        drawerContainerColor = style.containerColor
+    ) {
+        Spacer(Modifier.height(Spacing.xl))
+        Row(
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(Sizes.iconLg)
+            )
+            Text(
+                text = "Safai",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(Modifier.height(Spacing.xl))
+        destinations.forEach { dest ->
+            val labelText = stringResource(dest.labelRes)
+            NavigationDrawerItem(
+                icon = { Icon(dest.icon, contentDescription = null) },
+                label = { Text(labelText) },
+                selected = matchesRoute(currentRoute, dest.route),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onNavigateToDestination(dest.route)
+                },
+                modifier = Modifier
+                    .padding(horizontal = Spacing.sm, vertical = 2.dp)
+                    .testTag("nav_tab_${dest.route}")
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassSelectionBar(
+    count: Int,
+    size: Long,
+    onClear: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Clean"
+) {
+    GlassSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+        level = GlassSurfaceLevel.Chrome,
+        allowBlur = true,
+        shape = RoundedCornerShape(22.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "$count files · ${Formatters.formatBytes(size)}",
+                    style = MonoMetricStyle.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                TextButton(
+                    onClick = onClear,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Text(
+                        text = "Clear selection",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            GlassButton(
+                text = "$label ${Formatters.formatBytes(size)}",
+                onClick = onDelete,
+                tone = GlassButtonTone.Danger,
+                modifier = Modifier.heightIn(min = 48.dp)
+            )
+        }
+    }
+}

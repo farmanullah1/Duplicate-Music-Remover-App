@@ -1,0 +1,246 @@
+package com.example.ui.rules
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.core.Formatters
+import com.example.data.db.SmartRuleEntity
+import com.example.data.rules.RuleActionType
+import com.example.data.rules.RuleSourceType
+import com.example.data.rules.SmartRuleMatchResult
+import com.example.ui.components.safaiFilterChipBorder
+import com.example.ui.components.safaiFilterChipColors
+import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.Spacing
+
+@Composable
+fun SmartRuleBuilderContent(
+    initialRule: SmartRuleEntity?,
+    previewResult: SmartRuleMatchResult?,
+    onPreviewRequested: (SmartRuleEntity) -> Unit,
+    onSave: (SmartRuleEntity) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var name by remember(initialRule?.id) {
+        mutableStateOf(initialRule?.name ?: "")
+    }
+    var sourceType by remember(initialRule?.id) {
+        mutableStateOf(
+            runCatching { RuleSourceType.valueOf(initialRule?.sourceType ?: "") }
+                .getOrDefault(RuleSourceType.DOWNLOADS)
+        )
+    }
+    var minAgeDays by remember(initialRule?.id) {
+        mutableIntStateOf(initialRule?.minAgeDays ?: 30)
+    }
+    var minSizeMb by remember(initialRule?.id) {
+        mutableIntStateOf(initialRule?.minSizeMb ?: 0)
+    }
+    var keyword by remember(initialRule?.id) {
+        mutableStateOf(initialRule?.nameContains ?: "")
+    }
+    var actionType by remember(initialRule?.id) {
+        mutableStateOf(
+            runCatching { RuleActionType.valueOf(initialRule?.actionType ?: "") }
+                .getOrDefault(RuleActionType.RECYCLE_BIN)
+        )
+    }
+
+    val draftRule = SmartRuleEntity(
+        id = initialRule?.id ?: 0L,
+        name = name.ifBlank { "${sourceType.label} > ${minAgeDays}d" },
+        sourceType = sourceType.name,
+        minAgeDays = minAgeDays,
+        minSizeMb = minSizeMb,
+        nameContains = keyword.trim(),
+        actionType = actionType.name,
+        enabled = initialRule?.enabled ?: true,
+        includeInAutoClean = initialRule?.includeInAutoClean ?: false,
+        createdAtMs = initialRule?.createdAtMs ?: System.currentTimeMillis()
+    )
+
+    LaunchedEffect(sourceType, minAgeDays, minSizeMb, keyword) {
+        onPreviewRequested(draftRule)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.lg)
+            .padding(bottom = Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        Text(
+            text = if (initialRule == null) "New Smart Clean Rule" else "Edit Smart Rule",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Rule Name") },
+            placeholder = { Text("${sourceType.label} > ${minAgeDays}d") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().testTag("rule_name_input")
+        )
+
+        Text("Target Source", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            RuleSourceType.entries.forEach { src ->
+                val selected = src == sourceType
+                FilterChip(
+                    selected = selected,
+                    onClick = { sourceType = src },
+                    label = { Text(src.label) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(selected),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("rule_source_${src.name}")
+                )
+            }
+        }
+
+        Text("Minimum Age", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            listOf(0 to "Any", 7 to "7d+", 14 to "14d+", 30 to "30d+", 60 to "60d+", 90 to "90d+").forEach { (days, label) ->
+                val selected = minAgeDays == days
+                FilterChip(
+                    selected = selected,
+                    onClick = { minAgeDays = days },
+                    label = { Text(label) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(selected),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+        }
+
+        Text("Minimum File Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            listOf(0 to "Any", 5 to "5 MB+", 25 to "25 MB+", 100 to "100 MB+").forEach { (mb, label) ->
+                val selected = minSizeMb == mb
+                FilterChip(
+                    selected = selected,
+                    onClick = { minSizeMb = mb },
+                    label = { Text(label) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(selected),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = keyword,
+            onValueChange = { keyword = it },
+            label = { Text("Filename or path contains (optional)") },
+            placeholder = { Text("e.g. backup, invoice, temp") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().testTag("rule_keyword_input")
+        )
+
+        Text("Cleanup Action", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            RuleActionType.entries.forEach { act ->
+                val selected = act == actionType
+                FilterChip(
+                    selected = selected,
+                    onClick = { actionType = act },
+                    label = { Text(act.label) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(selected),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth().testTag("rule_preview_badge")
+        ) {
+            Row(
+                modifier = Modifier.padding(Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                val count = previewResult?.matchedFiles?.size ?: 0
+                val bytes = previewResult?.totalBytes ?: 0L
+                Text(
+                    text = "Dry-run preview: Matches $count file(s) · ${Formatters.formatBytes(bytes)}",
+                    style = MonoMetricStyle.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+                Text("Cancel")
+            }
+            Button(
+                onClick = { onSave(draftRule) },
+                modifier = Modifier.weight(1f).height(48.dp).testTag("rule_save_btn")
+            ) {
+                Text("Save Rule")
+            }
+        }
+    }
+}

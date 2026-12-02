@@ -32,6 +32,7 @@ import com.example.data.vault.VaultCryptoManager
 import com.example.data.vault.VaultRepository
 import com.example.domain.usecase.ComputeStorageDiffUseCase
 import com.example.domain.usecase.RecommendKeeperUseCase
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.ScanUseCase
 import com.example.domain.usecase.SmartCleanUseCase
 import com.example.domain.usecase.TrashUseCase
@@ -71,6 +72,7 @@ interface AppContainer {
     val recommendKeeperUseCase: RecommendKeeperUseCase
     val scanUseCase: ScanUseCase
     val trashUseCase: TrashUseCase
+    val safeCleanupUseCase: SafeCleanupUseCase
     val smartCleanUseCase: SmartCleanUseCase
     val geminiAdvisorService: com.example.data.ai.GeminiAdvisorService
     val exifPrivacyStripper: ExifPrivacyStripper
@@ -99,11 +101,14 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             "safai_db"
         )
             .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
                 AppDatabase.MIGRATION_6_7,
-                AppDatabase.MIGRATION_7_8
+                AppDatabase.MIGRATION_7_8,
+                AppDatabase.MIGRATION_8_9
             )
             .build()
     }
@@ -250,6 +255,23 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
         )
     }
 
+    override val safeCleanupUseCase: SafeCleanupUseCase by lazy {
+        SafeCleanupUseCase(
+            context = context,
+            recycleBinManager = recycleBinManager,
+            fileOps = fileOps,
+            scannedFileDao = database.scannedFileDao(),
+            duplicateDao = database.duplicateDao(),
+            scanSessionDao = database.scanSessionDao(),
+            settingsRepository = settingsRepository,
+            cleanupHistoryRepository = cleanupHistoryRepository,
+            statsRepository = statsRepository,
+            diagnostics = diagnosticsLogger,
+            io = ioDispatcher,
+            onStorageChanged = { com.example.widget.WidgetUpdater.updateAll(context) }
+        )
+    }
+
     override val smartCleanUseCase: SmartCleanUseCase by lazy {
         SmartCleanUseCase(
             duplicateDao = database.duplicateDao(),
@@ -261,12 +283,16 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             quickFolderScanner = quickFolderScanner,
             socialMediaScanner = socialMediaScanner,
             diagnostics = diagnosticsLogger,
-            cleanupHistoryRepository = cleanupHistoryRepository
+            cleanupHistoryRepository = cleanupHistoryRepository,
+            safeCleanupUseCase = safeCleanupUseCase
         )
     }
 
     override val geminiAdvisorService: com.example.data.ai.GeminiAdvisorService by lazy {
-        com.example.data.ai.GeminiAdvisorService(diagnosticsLogger)
+        com.example.data.ai.GeminiAdvisorService(
+            diagnostics = diagnosticsLogger,
+            settingsRepository = settingsRepository
+        )
     }
 
     override val exifPrivacyStripper: ExifPrivacyStripper by lazy {
@@ -313,7 +339,8 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             vaultRepository = vaultRepository,
             cleanupHistoryRepository = cleanupHistoryRepository,
             statsRepository = statsRepository,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            safeCleanupUseCase = safeCleanupUseCase
         )
     }
 

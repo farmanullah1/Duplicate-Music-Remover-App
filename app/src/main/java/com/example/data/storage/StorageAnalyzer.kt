@@ -12,7 +12,8 @@ data class StorageIndex(
     val dirBytes: Map<String, Long>,
     val dirFileCount: Map<String, Int>,
     val childDirs: Map<String, List<String>>,
-    val filesIn: Map<String, List<FileStub>>
+    val filesIn: Map<String, List<FileStub>>,
+    val folderAccessEntries: List<com.example.core.FolderAccessEntry> = emptyList()
 )
 
 data class StorageNode(
@@ -68,7 +69,14 @@ class StorageAnalyzer(
 ) {
     suspend fun build(onTick: (Int, String) -> Unit): StorageIndex = withContext(Dispatchers.IO) {
         val settings = AppSettings().copy(skipHiddenFolders = false, excludedFolders = emptySet())
-        val stubs = scanner.enumerate(settings = settings, onTick = onTick)
+        val delta = scanner.enumerateDelta(
+            settings = settings,
+            cachedStamps = emptyMap(),
+            cachedFilesByFolder = emptyMap(),
+            scanId = 0L,
+            onTick = onTick
+        )
+        val stubs = delta.stubs
         val roots = scanner.roots().map { it.absolutePath }
         val rootSet = roots.toSet()
 
@@ -97,6 +105,6 @@ class StorageAnalyzer(
             }
         }
 
-        StorageIndex(roots, bytes, count, children, filesIn)
+        StorageIndex(roots, bytes, count, children, filesIn, delta.folderAccessEntries)
     }
 }

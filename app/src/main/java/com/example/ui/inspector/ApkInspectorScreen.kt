@@ -64,7 +64,8 @@ fun ApkInspectorScreen(
                 statsRepository = c.statsRepository,
                 diagnostics = c.diagnosticsLogger,
                 vaultRepository = c.vaultRepository,
-                cleanupHistoryRepository = c.cleanupHistoryRepository
+                cleanupHistoryRepository = c.cleanupHistoryRepository,
+                safeCleanupUseCase = c.safeCleanupUseCase
             )
         })
     }

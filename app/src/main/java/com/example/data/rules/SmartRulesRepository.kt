@@ -16,6 +16,9 @@ import com.example.data.vault.VaultImportResult
 import com.example.data.vault.VaultRepository
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +66,8 @@ class SmartRulesRepository(
     private val vaultRepository: VaultRepository,
     private val cleanupHistoryRepository: CleanupHistoryRepository,
     private val statsRepository: StatsRepository,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) {
     val rulesFlow: Flow<List<SmartRuleEntity>> = smartRuleDao.allFlow()
 
@@ -192,8 +196,28 @@ class SmartRulesRepository(
         }
 
         val action = runCatching { RuleActionType.valueOf(rule.actionType) }.getOrDefault(RuleActionType.RECYCLE_BIN)
+        val safePipeline = safeCleanupUseCase
         when (action) {
             RuleActionType.RECYCLE_BIN -> {
+                if (safePipeline != null) {
+                    val summary = safePipeline.execute(
+                        action = CleanupAction.MOVE_TO_TRASH,
+                        toolSource = "SMART_RULE",
+                        summaryTitle = "${rule.name} (${preview.matchedFiles.size} item${if (preview.matchedFiles.size == 1) "" else "s"})",
+                        candidates = preview.matchedFiles.map { CleanupCandidate(file = it) }
+                    )
+                    if (rule.id > 0L) {
+                        smartRuleDao.updateMatchStats(rule.id, summary.failedMessages.size, 0L)
+                    }
+                    return@withContext RuleExecuteOutcome(
+                        matchedCount = preview.matchedFiles.size,
+                        movedOrDeletedCount = summary.succeededCount,
+                        bytesProcessed = summary.movedToTrashBytes,
+                        failedCount = summary.failedMessages.size,
+                        message = "Moved ${summary.succeededCount} file(s) to Recycle Bin"
+                    )
+                }
+
                 val res = trashUseCase.trashFromGroups(mapOf(0L to preview.matchedFiles))
                 val count = res.succeeded.size
                 if (count > 0) {
@@ -203,9 +227,10 @@ class SmartRulesRepository(
                         itemCount = count,
                         bytesFreed = res.bytes,
                         trashIds = res.succeeded.map { it.id },
-                        sampleNames = res.succeeded.map { it.name }.take(4)
+                        sampleNames = res.succeeded.map { it.name }.take(4),
+                        movedToTrashBytes = res.bytes,
+                        actionType = CleanupAction.MOVE_TO_TRASH.name
                     )
-                    if (res.bytes > 0L) settingsRepository.recordFreedTowardGoal(res.bytes)
                     statsRepository.refresh()
                 }
                 if (rule.id > 0L) {
@@ -240,7 +265,9 @@ class SmartRulesRepository(
                         summaryTitle = "${rule.name} -> Vault ($moved item${if (moved == 1) "" else "s"})",
                         itemCount = moved,
                         bytesFreed = bytes,
-                        sampleNames = names
+                        sampleNames = names,
+                        movedToTrashBytes = 0L,
+                        actionType = CleanupAction.MOVE_TO_VAULT.name
                     )
                     statsRepository.refresh()
                 }
@@ -256,6 +283,25 @@ class SmartRulesRepository(
                 )
             }
             RuleActionType.DELETE_PERMANENT -> {
+                if (safePipeline != null) {
+                    val summary = safePipeline.execute(
+                        action = CleanupAction.DELETE_PERMANENT,
+                        toolSource = "SMART_RULE",
+                        summaryTitle = "${rule.name} (Permanent, ${preview.matchedFiles.size})",
+                        candidates = preview.matchedFiles.map { CleanupCandidate(file = it) }
+                    )
+                    if (rule.id > 0L) {
+                        smartRuleDao.updateMatchStats(rule.id, summary.failedMessages.size, 0L)
+                    }
+                    return@withContext RuleExecuteOutcome(
+                        matchedCount = preview.matchedFiles.size,
+                        movedOrDeletedCount = summary.succeededCount,
+                        bytesProcessed = summary.permanentlyDeletedBytes,
+                        failedCount = summary.failedMessages.size,
+                        message = "Permanently deleted ${summary.succeededCount} file(s)"
+                    )
+                }
+
                 val res = trashUseCase.deletePermanently(preview.matchedFiles)
                 val deleted = (preview.matchedFiles.size - res.failed.size).coerceAtLeast(0)
                 if (deleted > 0) {
@@ -264,7 +310,9 @@ class SmartRulesRepository(
                         summaryTitle = "${rule.name} (Permanent, $deleted item${if (deleted == 1) "" else "s"})",
                         itemCount = deleted,
                         bytesFreed = res.bytes,
-                        sampleNames = preview.matchedFiles.take(4).map { it.name }
+                        sampleNames = preview.matchedFiles.take(4).map { it.name },
+                        movedToTrashBytes = 0L,
+                        actionType = CleanupAction.DELETE_PERMANENT.name
                     )
                     if (res.bytes > 0L) settingsRepository.recordFreedTowardGoal(res.bytes)
                     statsRepository.refresh()

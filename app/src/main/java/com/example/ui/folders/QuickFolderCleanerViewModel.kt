@@ -21,6 +21,9 @@ import com.example.data.repository.StatsRepository
 import com.example.data.settings.SettingsRepository
 import com.example.data.trash.RecycleBinManager
 import com.example.data.trash.TrashOutcome
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
 import com.example.ui.duplicates.DuplicatesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,7 +79,8 @@ class QuickFolderCleanerViewModel(
     private val settingsRepository: SettingsRepository? = null,
     private val diagnostics: DiagnosticsLogger? = null,
     private val folderZipArchiver: FolderZipArchiver? = null,
-    private val secureShredder: SecureShredder? = null
+    private val secureShredder: SecureShredder? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuickFolderUiState())
@@ -211,32 +215,45 @@ class QuickFolderCleanerViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isCleaning = true) }
             val trashedIds = mutableListOf<Long>()
-            var freedBytes = 0L
+            var movedBytes = 0L
             var failedCount = 0
 
             try {
-                for (item in items) {
-                    val outcome = recycleBinManager.moveToTrash(item.file)
-                    when (outcome) {
-                        is TrashOutcome.Ok -> {
-                            trashedIds.add(outcome.entity.id)
-                            freedBytes += item.file.sizeBytes
-                            scannedFileDao?.delete(item.file.path)
-                            duplicateDao?.removeMemberByPath(item.file.path)
-                        }
-                        is TrashOutcome.Fail -> {
-                            failedCount++
-                            diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, outcome.reason, item.file.path)
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    val summary = safePipeline.execute(
+                        action = CleanupAction.MOVE_TO_TRASH,
+                        toolSource = "QUICK_FOLDERS",
+                        summaryTitle = "Quick Folders (${items.size} file${if (items.size == 1) "" else "s"})",
+                        candidates = items.map { CleanupCandidate(file = it.file) }
+                    )
+                    trashedIds.addAll(summary.trashIds)
+                    movedBytes = summary.movedToTrashBytes
+                    failedCount = summary.failedMessages.size + summary.skippedProtectedCount + summary.skippedStaleCount
+                } else {
+                    for (item in items) {
+                        val outcome = recycleBinManager.moveToTrash(item.file)
+                        when (outcome) {
+                            is TrashOutcome.Ok -> {
+                                trashedIds.add(outcome.entity.id)
+                                movedBytes += item.file.sizeBytes
+                                scannedFileDao?.delete(item.file.path)
+                                duplicateDao?.removeMemberByPath(item.file.path)
+                            }
+                            is TrashOutcome.Fail -> {
+                                failedCount++
+                                diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, outcome.reason, item.file.path)
+                            }
                         }
                     }
-                }
-                if (freedBytes > 0L) {
-                    val latest = scanSessionDao?.latestSnapshot()
-                    if (latest != null) {
-                        scanSessionDao?.update(latest.copy(freedBytes = latest.freedBytes + freedBytes))
+                    if (movedBytes > 0L) {
+                        val latest = scanSessionDao?.latestSnapshot()
+                        if (latest != null) {
+                            scanSessionDao?.update(latest.copy(movedToTrashBytes = latest.movedToTrashBytes + movedBytes))
+                        }
                     }
+                    statsRepository?.refresh()
                 }
-                statsRepository?.refresh()
                 val res = scanner.scan()
                 val protected = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
                 val allowedItems = filterProtected(res.items, protected)
@@ -257,12 +274,12 @@ class QuickFolderCleanerViewModel(
                         canRetry = true
                     )
                 }
-                onDone(QuickFolderTrashSummary(trashedIds, trashedIds.size, freedBytes, failedCount))
+                onDone(QuickFolderTrashSummary(trashedIds, trashedIds.size, movedBytes, failedCount))
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning folder items", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed")
                 _uiState.update { it.copy(isCleaning = false) }
-                onDone(QuickFolderTrashSummary(trashedIds, trashedIds.size, freedBytes, items.size - trashedIds.size))
+                onDone(QuickFolderTrashSummary(trashedIds, trashedIds.size, movedBytes, items.size - trashedIds.size))
             }
         }
     }

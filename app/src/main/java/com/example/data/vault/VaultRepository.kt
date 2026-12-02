@@ -128,10 +128,10 @@ class VaultRepository(
     }
 
     suspend fun decryptToTempFile(item: VaultItemEntity): File? = withContext(io) {
-        val encFile = File(vaultDir, item.vaultFileName)
+        val encFile = canonicalChildInside(vaultDir, item.vaultFileName) ?: return@withContext null
         if (!encFile.exists()) return@withContext null
-        val ext = item.displayName.substringAfterLast('.', "bin")
-        val tmp = File(previewCacheDir, "preview_${item.id}.$ext")
+        val ext = sanitizeExtension(item.displayName.substringAfterLast('.', "bin"))
+        val tmp = canonicalChildInside(previewCacheDir, "preview_${item.id}.$ext") ?: return@withContext null
         return@withContext runCatching {
             encFile.inputStream().use { input ->
                 tmp.outputStream().use { out ->
@@ -236,13 +236,18 @@ class VaultRepository(
                     require(count in 0..5000) { "Invalid archive entry count" }
                     val copyBuf = ByteArray(32 * 1024)
                     repeat(count) {
-                        val displayName = dis.readUTF()
-                        val category = dis.readUTF()
-                        val mime = dis.readUTF().ifBlank { null }
-                        val origPath = dis.readUTF()
+                        val rawDisplayName = dis.readUTF()
+                        val rawCategory = dis.readUTF()
+                        val mime = dis.readUTF().ifBlank { null }?.take(120)
+                        val rawOrigPath = dis.readUTF()
                         val addedAt = dis.readLong()
                         val plainLen = dis.readLong()
-                        require(plainLen >= 0L) { "Corrupt entry length in archive" }
+                        require(plainLen in 0L..MAX_ARCHIVE_ENTRY_BYTES) { "Corrupt or oversized entry length in archive" }
+
+                        val displayName = sanitizeDisplayName(rawDisplayName, fallback = "vault_restored_item")
+                        val origPath = sanitizeOriginalPath(rawOrigPath, displayName)
+                        val safeCategory = runCatching { MediaCategory.valueOf(rawCategory.trim()) }
+                            .getOrDefault(MediaCategory.OTHER).name
 
                         val isAlreadyInVault = (displayName to origPath) in existingKeys
                         val tmpPlain = File(previewCacheDir, "imp_${UUID.randomUUID()}")
@@ -273,7 +278,7 @@ class VaultRepository(
                                         originalPath = origPath,
                                         vaultFileName = vaultFileName,
                                         sizeBytes = sizeBytes,
-                                        category = category.ifBlank { MediaCategory.OTHER.name },
+                                        category = safeCategory,
                                         mime = mime,
                                         addedAt = addedAt
                                     )
@@ -295,28 +300,38 @@ class VaultRepository(
     }
 
     private fun resolveRestoreDestination(item: VaultItemEntity): File {
+        val safeName = sanitizeDisplayName(item.displayName, fallback = "vault_restored_${item.id}")
         val orig = item.originalPath
-        if (!orig.startsWith("content://")) {
+        val containsTraversal = orig.contains('\u0000') || hasTraversalSegment(orig)
+        val insideAppPrivate = runCatching {
+            val origCan = File(orig).canonicalPath
+            val filesCan = context.filesDir.canonicalPath
+            val cacheCan = context.cacheDir.canonicalPath
+            origCan.startsWith(filesCan) || origCan.startsWith(cacheCan)
+        }.getOrDefault(false)
+
+        if (!containsTraversal && !insideAppPrivate && !orig.startsWith("content://") && !orig.startsWith("imported://")) {
             val origFile = File(orig)
             val parent = origFile.parentFile
             if (parent != null && (parent.exists() || parent.mkdirs()) && parent.canWrite()) {
-                return uniqueFile(parent, item.displayName)
+                return uniqueFile(parent, safeName)
             }
         }
         val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val restoredFolder = File(downloads, "SafaiRestored").apply { mkdirs() }
-        return uniqueFile(restoredFolder, item.displayName)
+        return uniqueFile(restoredFolder, safeName)
     }
 
-    private fun uniqueFile(dir: File, name: String): File {
-        var candidate = File(dir, name)
+    private fun uniqueFile(dir: File, rawName: String): File {
+        val name = sanitizeDisplayName(rawName, fallback = "vault_restored")
+        var candidate = canonicalChildInside(dir, name) ?: File(dir, "vault_restored_${System.currentTimeMillis()}")
         if (!candidate.exists()) return candidate
         val base = name.substringBeforeLast('.', name)
-        val ext = name.substringAfterLast('.', "")
+        val ext = sanitizeExtension(name.substringAfterLast('.', ""), fallback = "")
         var idx = 1
         while (candidate.exists()) {
             val nextName = if (ext.isNotEmpty()) "${base}_($idx).$ext" else "${base}_($idx)"
-            candidate = File(dir, nextName)
+            candidate = canonicalChildInside(dir, nextName) ?: File(dir, "vault_restored_${idx}_${System.currentTimeMillis()}")
             idx++
         }
         return candidate
@@ -355,5 +370,59 @@ class VaultRepository(
         "mp3" -> "audio/mpeg"
         "pdf" -> "application/pdf"
         else -> null
+    }
+
+    companion object {
+        private const val MAX_ARCHIVE_ENTRY_BYTES = 512L * 1024L * 1024L
+
+        fun sanitizeDisplayName(rawName: String, fallback: String = "vault_item"): String {
+            val normalized = rawName
+                .replace('\u0000', '_')
+                .replace('\\', '/')
+                .substringAfterLast('/')
+                .trim()
+                .trimStart('.')
+            val cleaned = buildString {
+                for (ch in normalized) {
+                    if (ch.code >= 32 && ch != '/' && ch != '\\' && ch != ':') {
+                        append(ch)
+                    } else {
+                        append('_')
+                    }
+                }
+            }.replace("..", "_").trim()
+            return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") fallback else cleaned.take(120)
+        }
+
+        fun sanitizeExtension(rawExt: String, fallback: String = "bin"): String {
+            val cleaned = rawExt.lowercase().filter { it.isLetterOrDigit() }.take(8)
+            return cleaned.ifEmpty { fallback }
+        }
+
+        fun hasTraversalSegment(path: String): Boolean {
+            return path.replace('\\', '/').split('/').any { it == ".." }
+        }
+
+        fun sanitizeOriginalPath(rawOrigPath: String, safeDisplayName: String): String {
+            val trimmed = rawOrigPath.replace('\u0000', '_').trim()
+            if (trimmed.isBlank() || hasTraversalSegment(trimmed)) {
+                return "imported://$safeDisplayName"
+            }
+            return trimmed
+        }
+
+        fun canonicalChildInside(baseDir: File, childFileName: String): File? {
+            if (childFileName.isBlank() || hasTraversalSegment(childFileName) ||
+                childFileName.contains('/') || childFileName.contains('\\') || childFileName.contains('\u0000')
+            ) {
+                return null
+            }
+            return runCatching {
+                val baseCanonical = baseDir.canonicalFile
+                val candidate = File(baseCanonical, childFileName).canonicalFile
+                val prefix = baseCanonical.path + File.separator
+                if (candidate.path.startsWith(prefix)) candidate else null
+            }.getOrNull()
+        }
     }
 }

@@ -66,7 +66,8 @@ class SmartCleanUseCase(
     private val quickFolderScanner: QuickFolderScanner? = null,
     private val socialMediaScanner: SocialMediaScanner? = null,
     private val diagnostics: DiagnosticsLogger? = null,
-    private val cleanupHistoryRepository: CleanupHistoryRepository? = null
+    private val cleanupHistoryRepository: CleanupHistoryRepository? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) {
     suspend fun plan(): SmartPlan {
         val settings = settingsRepository.flow.first()
@@ -319,7 +320,20 @@ class SmartCleanUseCase(
             requests[0L] = nonGroupFiles
         }
 
-        val trashedResult = if (requests.isNotEmpty()) {
+        val trashedResult = if (safeCleanupUseCase != null && requests.isNotEmpty()) {
+            val candidates = requests.flatMap { (groupId, files) ->
+                files.map { f -> CleanupCandidate(file = f, groupId = groupId) }
+            }
+            val sum = safeCleanupUseCase.execute(
+                action = CleanupAction.MOVE_TO_TRASH,
+                toolSource = "SMART_CLEAN",
+                summaryTitle = "Smart Clean Trash Stage",
+                candidates = candidates,
+                recordHistory = false,
+                updateWeeklyGoal = false
+            )
+            BatchResult(sum.trashedEntities, sum.failedMessages, sum.movedToTrashBytes)
+        } else if (requests.isNotEmpty()) {
             trashUseCase.trashFromGroups(requests)
         } else {
             BatchResult(emptyList(), emptyList(), 0L)
@@ -330,48 +344,103 @@ class SmartCleanUseCase(
         var junkFreed = 0L
         var junkRemovedCount = 0
         val junkRemovedNames = mutableListOf<String>()
-        for (junkCat in plan.junk) {
-            for (item in junkCat.items) {
-                if (item.path !in selectedPaths) continue
-                runCatching {
-                    val f = File(item.path)
-                    if (f.exists()) {
-                        val size = f.length().coerceAtLeast(item.sizeBytes)
-                        val removed = if (item.isDir) f.deleteRecursively() else f.delete()
-                        if (removed) {
-                            junkFreed += size
-                            junkRemovedCount++
-                            if (junkRemovedNames.size < 4) junkRemovedNames.add(f.name)
-                        } else {
-                            junkFailed.add("${f.name}: Could not remove junk item")
-                        }
+        val protectedFolders = settingsRepository.flow.first().protectedFolders
+
+        if (safeCleanupUseCase != null) {
+            val junkCandidates = plan.junk.flatMap { cat ->
+                cat.items
+                    .filter { it.path in selectedPaths }
+                    .map { item ->
+                        val f = File(item.path)
+                        CleanupCandidate(
+                            file = MediaFile(
+                                path = item.path,
+                                name = f.name.ifBlank { item.kind.name },
+                                sizeBytes = if (item.isDir && f.isDirectory) {
+                                    f.walkTopDown().filter { it.isFile }.sumOf { it.length() }.coerceAtLeast(item.sizeBytes)
+                                } else {
+                                    item.sizeBytes
+                                },
+                                modifiedMs = item.modifiedMs,
+                                category = MediaCategory.OTHER,
+                                mime = null,
+                                extension = f.extension.lowercase()
+                            ),
+                            groupId = 0L,
+                            isDirectory = item.isDir,
+                            skipModifiedCheck = true
+                        )
                     }
-                }.onFailure { err ->
-                    val name = File(item.path).name
-                    junkFailed.add("$name: ${err.localizedMessage ?: "Cleanup failed"}")
-                    diagnostics?.logWarning(
-                        DiagnosticsSubsystem.SCAN,
-                        "Smart Clean skipped junk $name",
-                        err.localizedMessage
-                    )
+            }
+            if (junkCandidates.isNotEmpty()) {
+                val junkSum = safeCleanupUseCase.execute(
+                    action = CleanupAction.DELETE_PERMANENT,
+                    toolSource = "SMART_CLEAN",
+                    summaryTitle = "Smart Clean Junk Purge",
+                    candidates = junkCandidates,
+                    recordHistory = false,
+                    updateWeeklyGoal = true
+                )
+                junkFreed = junkSum.permanentlyDeletedBytes
+                junkRemovedCount = junkSum.succeededCount
+                junkRemovedNames.addAll(junkSum.sampleNames)
+                junkFailed.addAll(junkSum.failedMessages)
+            }
+        } else {
+            for (junkCat in plan.junk) {
+                for (item in junkCat.items) {
+                    if (item.path !in selectedPaths) continue
+                    if (ProtectedPathMatcher.isProtected(item.path, protectedFolders)) {
+                        junkFailed.add("${File(item.path).name}: Protected folder")
+                        continue
+                    }
+                    runCatching {
+                        val f = File(item.path)
+                        if (f.exists()) {
+                            val size = f.length().coerceAtLeast(item.sizeBytes)
+                            val removed = if (item.isDir) f.deleteRecursively() else f.delete()
+                            if (removed) {
+                                junkFreed += size
+                                junkRemovedCount++
+                                if (junkRemovedNames.size < 4) junkRemovedNames.add(f.name)
+                            } else {
+                                junkFailed.add("${f.name}: Could not remove junk item")
+                            }
+                        }
+                    }.onFailure { err ->
+                        val name = File(item.path).name
+                        junkFailed.add("$name: ${err.localizedMessage ?: "Cleanup failed"}")
+                        diagnostics?.logWarning(
+                            DiagnosticsSubsystem.SCAN,
+                            "Smart Clean skipped junk $name",
+                            err.localizedMessage
+                        )
+                    }
                 }
+            }
+            if (junkFreed > 0L) {
+                settingsRepository.recordFreedTowardGoal(junkFreed)
             }
         }
 
-        val totalFreed = trashedResult.bytes + junkFreed
-        if (totalFreed > 0L) {
-            settingsRepository.recordFreedTowardGoal(totalFreed)
-        }
+        val totalCleanedBytes = trashedResult.bytes + junkFreed
         val totalItemsCleaned = trashedResult.succeeded.size + junkRemovedCount
         if (totalItemsCleaned > 0) {
+            val actionType = when {
+                trashedResult.succeeded.isNotEmpty() && junkRemovedCount > 0 -> "SMART_CLEAN"
+                trashedResult.succeeded.isNotEmpty() -> "MOVE_TO_TRASH"
+                else -> "DELETE_PERMANENT"
+            }
             runCatching {
                 cleanupHistoryRepository?.recordRun(
                     toolSource = "SMART_CLEAN",
                     summaryTitle = "Smart Clean ($totalItemsCleaned item${if (totalItemsCleaned == 1) "" else "s"})",
                     itemCount = totalItemsCleaned,
-                    bytesFreed = totalFreed,
+                    bytesFreed = totalCleanedBytes,
                     trashIds = trashedResult.succeeded.map { it.id },
-                    sampleNames = (trashedResult.succeeded.map { it.name } + junkRemovedNames).take(4)
+                    sampleNames = (trashedResult.succeeded.map { it.name } + junkRemovedNames).take(4),
+                    movedToTrashBytes = trashedResult.bytes,
+                    actionType = actionType
                 )
             }
         }
@@ -379,7 +448,7 @@ class SmartCleanUseCase(
         return BatchResult(
             succeeded = trashedResult.succeeded,
             failed = trashedResult.failed + junkFailed,
-            bytes = totalFreed
+            bytes = totalCleanedBytes
         )
     }
 }

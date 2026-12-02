@@ -50,6 +50,8 @@ val LocalHighContrast = staticCompositionLocalOf { false }
 val LocalFontScalePreset = staticCompositionLocalOf { FontScalePreset.STANDARD }
 val LocalLightSurfaceStyle = staticCompositionLocalOf { LightSurfaceStyle.CRISP_WHITE }
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
+val LocalIsPowerSaveMode = staticCompositionLocalOf { false }
+val LocalReduceTransparency = staticCompositionLocalOf { false }
 
 fun resolveIsDarkTheme(
     mode: ThemeMode,
@@ -143,6 +145,7 @@ fun SafaiTheme(
     }
 
     val reduce = settings.reduceMotion || rememberAnimatorScaleZero()
+    val reduceTransparency = highContrast || isPowerSave
     val animatedScheme = animateColorScheme(rawScheme, reduce)
 
     val view = LocalView.current
@@ -173,6 +176,8 @@ fun SafaiTheme(
         LocalFontScalePreset provides settings.fontScalePreset,
         LocalLightSurfaceStyle provides lightStyle,
         LocalHapticsEnabled provides settings.haptics,
+        LocalIsPowerSaveMode provides isPowerSave,
+        LocalReduceTransparency provides reduceTransparency,
         LocalDensity provides scaledDensity
     ) {
         MaterialTheme(

@@ -20,6 +20,11 @@ class CleanupHistoryRepository(
 ) {
     val historyFlow: Flow<List<CleanupHistoryEntity>> = dao.recentFlow()
     val netFreedFlow: Flow<Long> = dao.netFreedFlow()
+    val netDiskReclaimedFlow: Flow<Long> = dao.netDiskReclaimedFlow()
+
+    suspend fun existsByOperationKey(operationKey: String): Boolean = withContext(ioDispatcher) {
+        operationKey.isNotBlank() && dao.byOperationKey(operationKey) != null
+    }
 
     suspend fun recordRun(
         toolSource: String,
@@ -27,9 +32,16 @@ class CleanupHistoryRepository(
         itemCount: Int,
         bytesFreed: Long,
         trashIds: List<Long> = emptyList(),
-        sampleNames: List<String> = emptyList()
+        sampleNames: List<String> = emptyList(),
+        movedToTrashBytes: Long = 0L,
+        actionType: String = if (trashIds.isNotEmpty()) "MOVE_TO_TRASH" else "DELETE_PERMANENT",
+        operationKey: String? = null
     ): Long = withContext(ioDispatcher) {
-        if (itemCount <= 0 && bytesFreed <= 0L) return@withContext -1L
+        if (itemCount <= 0 && bytesFreed <= 0L && movedToTrashBytes <= 0L) return@withContext -1L
+        val normalizedKey = operationKey?.takeIf { it.isNotBlank() }
+        if (normalizedKey != null && dao.byOperationKey(normalizedKey) != null) {
+            return@withContext -1L
+        }
         dao.insert(
             CleanupHistoryEntity(
                 timestampMs = System.currentTimeMillis(),
@@ -39,7 +51,10 @@ class CleanupHistoryRepository(
                 bytesFreed = bytesFreed,
                 trashIdsCsv = trashIds.joinToString(","),
                 sampleNames = sampleNames.take(4).joinToString(", "),
-                rolledBack = false
+                rolledBack = false,
+                movedToTrashBytes = movedToTrashBytes,
+                actionType = actionType,
+                operationKey = normalizedKey
             )
         )
     }

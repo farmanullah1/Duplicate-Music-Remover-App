@@ -13,6 +13,9 @@ import com.example.domain.model.DuplicateGroupUi
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.usecase.BatchResult
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -48,7 +51,8 @@ class DuplicatesViewModel(
     private val fileRepository: FileRepository,
     private val trashUseCase: TrashUseCase,
     private val settingsRepository: SettingsRepository? = null,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) : ViewModel() {
 
     private val _selectedCategory = MutableStateFlow<MediaCategory?>(null)
@@ -656,7 +660,18 @@ class DuplicatesViewModel(
                 }
 
                 if (filesToRemove.isNotEmpty()) {
-                    val res = trashUseCase.trashFromGroups(mapOf(group.id to filesToRemove))
+                    val safePipeline = safeCleanupUseCase
+                    val res = if (safePipeline != null) {
+                        val summary = safePipeline.execute(
+                            action = CleanupAction.MOVE_TO_TRASH,
+                            toolSource = "DUPLICATES",
+                            summaryTitle = "Duplicate Set #${group.id} (${filesToRemove.size} file${if (filesToRemove.size == 1) "" else "s"})",
+                            candidates = filesToRemove.map { CleanupCandidate(file = it, groupId = group.id) }
+                        )
+                        BatchResult(summary.trashedEntities, summary.failedMessages, summary.movedToTrashBytes)
+                    } else {
+                        trashUseCase.trashFromGroups(mapOf(group.id to filesToRemove))
+                    }
                     if (res.failed.isNotEmpty()) {
                         diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, "Clean group had failures", res.failed.first())
                     }
@@ -695,7 +710,29 @@ class DuplicatesViewModel(
 
                 _reviewSheetOpen.value = false
 
-                val result = if (permanent) {
+                val safePipeline = safeCleanupUseCase
+                val result = if (safePipeline != null) {
+                    val candidates = requests.flatMap { (gid, files) ->
+                        files.map { CleanupCandidate(file = it, groupId = gid) }
+                    }
+                    val action = if (permanent) CleanupAction.DELETE_PERMANENT else CleanupAction.MOVE_TO_TRASH
+                    val title = if (permanent) {
+                        "Duplicates (Permanent, ${candidates.size} file${if (candidates.size == 1) "" else "s"})"
+                    } else {
+                        "Duplicates (${candidates.size} file${if (candidates.size == 1) "" else "s"})"
+                    }
+                    val summary = safePipeline.execute(
+                        action = action,
+                        toolSource = "DUPLICATES",
+                        summaryTitle = title,
+                        candidates = candidates
+                    )
+                    BatchResult(
+                        succeeded = summary.trashedEntities,
+                        failed = summary.failedMessages,
+                        bytes = if (permanent) summary.permanentlyDeletedBytes else summary.movedToTrashBytes
+                    )
+                } else if (permanent) {
                     val flatFiles = requests.values.flatten()
                     trashUseCase.deletePermanently(flatFiles)
                 } else {

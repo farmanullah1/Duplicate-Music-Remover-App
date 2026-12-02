@@ -97,7 +97,8 @@ data class ScanSessionEntity(
     val junkBytes: Long = 0,
     val freedBytes: Long = 0,
     val healthScore: Int? = null,
-    val freeBytesSnapshot: Long? = null
+    val freeBytesSnapshot: Long? = null,
+    val movedToTrashBytes: Long = 0
 )
 
 @Entity(tableName = "image_quality")
@@ -137,7 +138,11 @@ data class ScanFolderSnapshotEntity(
 
 @Entity(
     tableName = "cleanup_history",
-    indices = [Index("timestampMs"), Index("toolSource")]
+    indices = [
+        Index("timestampMs"),
+        Index("toolSource"),
+        Index(value = ["operationKey"], unique = true)
+    ]
 )
 data class CleanupHistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -148,7 +153,10 @@ data class CleanupHistoryEntity(
     val bytesFreed: Long,
     val trashIdsCsv: String = "",
     val sampleNames: String = "",
-    val rolledBack: Boolean = false
+    val rolledBack: Boolean = false,
+    val movedToTrashBytes: Long = 0L,
+    val actionType: String = "MOVE_TO_TRASH",
+    val operationKey: String? = null
 )
 
 @Entity(

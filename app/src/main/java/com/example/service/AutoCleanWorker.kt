@@ -16,6 +16,10 @@ import com.example.core.Formatters
 import com.example.core.ProtectedPathMatcher
 import com.example.core.StorageAccess
 import com.example.domain.model.JunkKind
+import com.example.domain.model.MediaCategory
+import com.example.domain.model.MediaFile
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
 import com.example.widget.WidgetUpdater
 import kotlinx.coroutines.flow.first
 import java.io.File
@@ -37,13 +41,24 @@ class AutoCleanWorker(
             }
 
             var freedBytes = 0L
+            var stagedBytes = 0L
             var removedCount = 0
             var failedCount = 0
             val protected = settings.protectedFolders
+            val safeCleanup = app.container.safeCleanupUseCase
 
             if (settings.autoCleanWeekly) {
-                val purgedCount = app.container.recycleBinManager.autoPurge(settings.trashRetentionDays)
-                removedCount += purgedCount
+                val cutoffMs = System.currentTimeMillis() - (settings.trashRetentionDays.toLong() * 86_400_000L)
+                val staleIds = app.container.database.recycleBinDao().stale(cutoffMs).map { it.id }
+                if (staleIds.isNotEmpty()) {
+                    val purgeSummary = safeCleanup.purgeRecycleBin(
+                        ids = staleIds,
+                        toolSource = "AUTO_PURGE",
+                        summaryTitle = "Weekly Auto-Purge (${staleIds.size} expired item${if (staleIds.size == 1) "" else "s"})"
+                    )
+                    freedBytes += purgeSummary.permanentlyDeletedBytes
+                    removedCount += purgeSummary.succeededCount
+                }
 
                 if (StorageAccess.mode(applicationContext) == StorageAccess.Mode.FULL) {
                     val enabledKinds = buildSet {
@@ -59,51 +74,84 @@ class AutoCleanWorker(
                         val apkMinAgeMs = TimeUnit.DAYS.toMillis(settings.autoCleanOldApksDays.coerceAtLeast(1).toLong())
                         val now = System.currentTimeMillis()
                         val categories = app.container.junkScanner.scan(settings) { }
+                        val permCandidates = mutableListOf<CleanupCandidate>()
+                        val trashCandidates = mutableListOf<CleanupCandidate>()
+
                         for (cat in categories) {
-                            if (cat.kind in enabledKinds) {
-                                for (item in cat.items) {
-                                    if (ProtectedPathMatcher.isProtected(item.path, protected)) continue
-                                    if (cat.kind == JunkKind.APK_INSTALLER && (now - item.modifiedMs) < apkMinAgeMs) {
-                                        continue
-                                    }
-                                    runCatching {
-                                        val f = File(item.path)
-                                        if (f.exists()) {
-                                            val size = item.sizeBytes
-                                            val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
-                                            if (deleted) {
-                                                freedBytes += size
-                                                removedCount++
-                                            } else {
-                                                failedCount++
-                                            }
-                                        }
-                                    }.onFailure { err ->
-                                        failedCount++
-                                        diagnostics.logWarning(
-                                            DiagnosticsSubsystem.WORKER,
-                                            "Auto-clean skipped ${File(item.path).name}",
-                                            err.localizedMessage
-                                        )
-                                    }
+                            if (cat.kind !in enabledKinds) continue
+                            val mediaCategory = when (cat.kind) {
+                                JunkKind.APK_INSTALLER -> MediaCategory.APK
+                                JunkKind.THUMBNAILS -> MediaCategory.IMAGE
+                                JunkKind.TEMP_LOG -> MediaCategory.DOCUMENT
+                                else -> MediaCategory.OTHER
+                            }
+                            for (item in cat.items) {
+                                if (ProtectedPathMatcher.isProtected(item.path, protected)) continue
+                                if (cat.kind == JunkKind.APK_INSTALLER && (now - item.modifiedMs) < apkMinAgeMs) {
+                                    continue
+                                }
+                                val f = File(item.path)
+                                val cand = CleanupCandidate(
+                                    file = MediaFile(
+                                        path = item.path,
+                                        name = f.name.ifBlank { cat.kind.name },
+                                        sizeBytes = item.sizeBytes,
+                                        modifiedMs = item.modifiedMs,
+                                        category = mediaCategory,
+                                        mime = null,
+                                        extension = item.path.substringAfterLast('.', "").lowercase()
+                                    ),
+                                    isDirectory = item.isDir,
+                                    skipModifiedCheck = true
+                                )
+                                if (cat.kind == JunkKind.APK_INSTALLER) {
+                                    trashCandidates.add(cand)
+                                } else {
+                                    permCandidates.add(cand)
                                 }
                             }
                         }
+
+                        if (permCandidates.isNotEmpty()) {
+                            val permRes = safeCleanup.execute(
+                                action = CleanupAction.DELETE_PERMANENT,
+                                toolSource = "AUTO_CLEAN",
+                                summaryTitle = "Weekly Auto-Clean (${permCandidates.size} ephemeral items)",
+                                candidates = permCandidates
+                            )
+                            freedBytes += permRes.permanentlyDeletedBytes
+                            removedCount += permRes.succeededCount
+                            failedCount += permRes.failedMessages.size
+                        }
+
+                        if (trashCandidates.isNotEmpty()) {
+                            val trashRes = safeCleanup.execute(
+                                action = CleanupAction.MOVE_TO_TRASH,
+                                toolSource = "AUTO_CLEAN",
+                                summaryTitle = "Weekly Auto-Clean (${trashCandidates.size} old APKs to Trash)",
+                                candidates = trashCandidates
+                            )
+                            stagedBytes += trashRes.movedToTrashBytes
+                            removedCount += trashRes.succeededCount
+                            failedCount += trashRes.failedMessages.size
+                        }
                     }
 
-                    // Stale quick folders rule when autoCleanOldApks / stale age rule applies
                     val quickDays = settings.autoCleanQuickFoldersDays
                     if (quickDays in 7..365) {
                         runCatching {
                             val quickItems = app.container.quickFolderScanner.scan().items
-                            for (q in quickItems) {
-                                if (q.ageDays >= quickDays && !ProtectedPathMatcher.isProtected(q.file.path, protected)) {
-                                    val f = File(q.file.path)
-                                    if (f.exists() && f.isFile && f.delete()) {
-                                        freedBytes += q.file.sizeBytes
-                                        removedCount++
-                                    }
-                                }
+                                .filter { it.ageDays >= quickDays && !ProtectedPathMatcher.isProtected(it.file.path, protected) }
+                            if (quickItems.isNotEmpty()) {
+                                val quickRes = safeCleanup.execute(
+                                    action = CleanupAction.MOVE_TO_TRASH,
+                                    toolSource = "AUTO_CLEAN",
+                                    summaryTitle = "Weekly Auto-Clean · Stale Folders (${quickItems.size})",
+                                    candidates = quickItems.map { CleanupCandidate(file = it.file) }
+                                )
+                                stagedBytes += quickRes.movedToTrashBytes
+                                removedCount += quickRes.succeededCount
+                                failedCount += quickRes.failedMessages.size
                             }
                         }.onFailure { err ->
                             diagnostics.logWarning(
@@ -113,12 +161,17 @@ class AutoCleanWorker(
                             )
                         }
                     }
+
                     // Evaluate user-defined Smart Clean rules opted into weekly auto-clean
                     runCatching {
                         val customRules = app.container.smartRulesRepository.enabledAutoCleanRules()
                         for (rule in customRules) {
                             val outcome = app.container.smartRulesRepository.executeRule(rule)
-                            freedBytes += outcome.bytesProcessed
+                            if (rule.actionType == com.example.data.rules.RuleActionType.DELETE_PERMANENT.name) {
+                                freedBytes += outcome.bytesProcessed
+                            } else {
+                                stagedBytes += outcome.bytesProcessed
+                            }
                             removedCount += outcome.movedOrDeletedCount
                             failedCount += outcome.failedCount
                         }
@@ -131,37 +184,28 @@ class AutoCleanWorker(
                     }
                 }
 
-                if (freedBytes > 0L) {
-                    val sessionDao = app.container.database.scanSessionDao()
-                    val latest = sessionDao.latestSnapshot()
-                    if (latest != null) {
-                        sessionDao.update(latest.copy(freedBytes = latest.freedBytes + freedBytes))
-                    }
-                    settingsRepo.recordFreedTowardGoal(freedBytes)
-                }
-
                 settingsRepo.update {
                     it.copy(
                         lastAutoCleanAtMs = System.currentTimeMillis(),
-                        lastAutoCleanBytes = freedBytes
+                        lastAutoCleanBytes = freedBytes + stagedBytes
                     )
                 }
 
                 diagnostics.logInfo(
                     DiagnosticsSubsystem.WORKER,
-                    "Weekly auto-clean completed: $removedCount removed (${Formatters.formatBytes(freedBytes)})",
+                    "Weekly auto-clean completed: $removedCount items (${Formatters.formatBytes(freedBytes)} freed, ${Formatters.formatBytes(stagedBytes)} staged to Trash)",
                     if (failedCount > 0) "$failedCount items skipped due to access restrictions" else null
                 )
                 WidgetUpdater.updateAll(applicationContext)
             }
 
             val updatedSettings = settingsRepo.flow.first()
-            val shouldNotify = (updatedSettings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L)) ||
+            val shouldNotify = (updatedSettings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L || stagedBytes > 0L)) ||
                 updatedSettings.weeklyDigestEnabled
             if (shouldNotify) {
                 val stats = app.container.statsRepository.snapshot()
                 val intent = Intent(applicationContext, MainActivity::class.java).apply {
-                    putExtra("route", if (stats.reclaimableBytes > 0L) "duplicates" else "junk")
+                    putExtra(MainActivity.EXTRA_ROUTE, if (stats.reclaimableBytes > 0L) "duplicates" else "junk")
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
                 val pi = PendingIntent.getActivity(
@@ -171,7 +215,7 @@ class AutoCleanWorker(
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 val nm = applicationContext.getSystemService(NotificationManager::class.java)
-                val title = if (updatedSettings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L)) {
+                val title = if (updatedSettings.autoCleanWeekly && (removedCount > 0 || freedBytes > 0L || stagedBytes > 0L)) {
                     "Safai Weekly Auto-Clean & Digest"
                 } else {
                     "Safai Weekly Storage Digest"
@@ -181,8 +225,12 @@ class AutoCleanWorker(
                         .coerceIn(0L, 100L).toInt()
                 } else 0
                 val summaryText = buildString {
-                    if (freedBytes > 0L) {
+                    if (freedBytes > 0L && stagedBytes > 0L) {
+                        append("Freed ${Formatters.formatBytes(freedBytes)} · Moved ${Formatters.formatBytes(stagedBytes)} to Trash")
+                    } else if (freedBytes > 0L) {
                         append("Cleaned $removedCount items (${Formatters.formatBytes(freedBytes)} freed)")
+                    } else if (stagedBytes > 0L) {
+                        append("Moved $removedCount items (${Formatters.formatBytes(stagedBytes)}) to Recycle Bin")
                     } else if (removedCount > 0) {
                         append("Purged $removedCount expired Recycle Bin items")
                     } else {

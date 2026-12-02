@@ -32,6 +32,9 @@ import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.model.SavingsMilestone
 import com.example.domain.model.SavingsMilestones
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,7 +96,8 @@ class PhotoAuditViewModel(
     private val screenshotOcrIndexer: ScreenshotOcrIndexer? = null,
     private val screenshotOcrDao: ScreenshotOcrDao? = null,
     private val cleanupHistoryRepository: CleanupHistoryRepository? = null,
-    private val burstShotDetector: BurstShotDetector? = BurstShotDetector()
+    private val burstShotDetector: BurstShotDetector? = BurstShotDetector(),
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -293,15 +297,35 @@ class PhotoAuditViewModel(
         viewModelScope.launch {
             _isBurstBusy.value = true
             try {
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    val summary = safePipeline.execute(
+                        action = CleanupAction.MOVE_TO_TRASH,
+                        toolSource = "BURST_CLEAN",
+                        summaryTitle = "Burst Picker: kept ${cluster.bestShot.file.name}, trashed ${toTrash.size}",
+                        candidates = toTrash.map { CleanupCandidate(file = it) }
+                    )
+                    if (summary.failedMessages.isNotEmpty() && summary.succeededCount == 0) {
+                        diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, summary.failedMessages.first())
+                        _errorState.value = UiError(DiagnosticsSubsystem.TRASH, "Burst Clean Failed", summary.failedMessages.first(), canRetry = false)
+                        onDone(0, 0L, emptyList(), summary.failedMessages.first())
+                        return@launch
+                    }
+                    statsRepository.refresh()
+                    _burstClusters.value = _burstClusters.value.filterNot { it.burstGroupKey == cluster.burstGroupKey }
+                    val trashedPaths = summary.trashedEntities.map { it.originalPath }.toSet()
+                    allCandidates = allCandidates.filterNot { it.file.path in trashedPaths }
+                    applyFilter(_filter.value)
+                    onDone(summary.succeededCount, summary.movedToTrashBytes, summary.trashIds, null)
+                    return@launch
+                }
+
                 val res = trashUseCase.trashFromGroups(mapOf(0L to toTrash))
                 if (res.failed.isNotEmpty() && res.succeeded.isEmpty()) {
                     diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, res.failed.first())
                     _errorState.value = UiError(DiagnosticsSubsystem.TRASH, "Burst Clean Failed", res.failed.first(), canRetry = false)
                     onDone(0, 0L, emptyList(), res.failed.first())
                     return@launch
-                }
-                if (res.bytes > 0L) {
-                    settingsRepository.recordFreedTowardGoal(res.bytes)
                 }
                 val ids = res.succeeded.map { it.id }
                 if (res.succeeded.isNotEmpty()) {
@@ -312,7 +336,9 @@ class PhotoAuditViewModel(
                             itemCount = res.succeeded.size,
                             bytesFreed = res.bytes,
                             trashIds = ids,
-                            sampleNames = res.succeeded.take(4).map { it.name }
+                            sampleNames = res.succeeded.take(4).map { it.name },
+                            movedToTrashBytes = res.bytes,
+                            actionType = CleanupAction.MOVE_TO_TRASH.name
                         )
                     }
                 }
@@ -594,28 +620,54 @@ class PhotoAuditViewModel(
         if (staged.isEmpty()) return
         viewModelScope.launch {
             try {
-                val res = trashUseCase.trashFromGroups(mapOf(0L to staged.map { it.file }))
-                if (res.failed.isNotEmpty() && res.succeeded.isEmpty()) {
-                    diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, res.failed.first())
-                    _errorState.value = UiError(DiagnosticsSubsystem.TRASH, "Move Failed", res.failed.first(), canRetry = false)
-                    onError(res.failed.first())
-                    return@launch
-                }
-                if (res.bytes > 0L) {
-                    settingsRepository.recordFreedTowardGoal(res.bytes)
-                }
-                if (res.succeeded.isNotEmpty()) {
-                    runCatching {
-                        cleanupHistoryRepository?.recordRun(
-                            toolSource = "PHOTO_AUDIT",
-                            summaryTitle = "Photo Audit (${res.succeeded.size} photo${if (res.succeeded.size == 1) "" else "s"})",
-                            itemCount = res.succeeded.size,
-                            bytesFreed = res.bytes,
-                            trashIds = res.succeeded.map { it.id },
-                            sampleNames = res.succeeded.take(4).map { it.name }
-                        )
+                val safePipeline = safeCleanupUseCase
+                val movedCount: Int
+                val movedBytes: Long
+                val movedIds: List<Long>
+
+                if (safePipeline != null) {
+                    val summary = safePipeline.execute(
+                        action = CleanupAction.MOVE_TO_TRASH,
+                        toolSource = "PHOTO_AUDIT",
+                        summaryTitle = "Photo Audit (${staged.size} photo${if (staged.size == 1) "" else "s"})",
+                        candidates = staged.map { CleanupCandidate(file = it.file) }
+                    )
+                    if (summary.failedMessages.isNotEmpty() && summary.succeededCount == 0) {
+                        diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, summary.failedMessages.first())
+                        _errorState.value = UiError(DiagnosticsSubsystem.TRASH, "Move Failed", summary.failedMessages.first(), canRetry = false)
+                        onError(summary.failedMessages.first())
+                        return@launch
                     }
+                    movedCount = summary.succeededCount
+                    movedBytes = summary.movedToTrashBytes
+                    movedIds = summary.trashIds
+                } else {
+                    val res = trashUseCase.trashFromGroups(mapOf(0L to staged.map { it.file }))
+                    if (res.failed.isNotEmpty() && res.succeeded.isEmpty()) {
+                        diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, res.failed.first())
+                        _errorState.value = UiError(DiagnosticsSubsystem.TRASH, "Move Failed", res.failed.first(), canRetry = false)
+                        onError(res.failed.first())
+                        return@launch
+                    }
+                    if (res.succeeded.isNotEmpty()) {
+                        runCatching {
+                            cleanupHistoryRepository?.recordRun(
+                                toolSource = "PHOTO_AUDIT",
+                                summaryTitle = "Photo Audit (${res.succeeded.size} photo${if (res.succeeded.size == 1) "" else "s"})",
+                                itemCount = res.succeeded.size,
+                                bytesFreed = res.bytes,
+                                trashIds = res.succeeded.map { it.id },
+                                sampleNames = res.succeeded.take(4).map { it.name },
+                                movedToTrashBytes = res.bytes,
+                                actionType = CleanupAction.MOVE_TO_TRASH.name
+                            )
+                        }
+                    }
+                    movedCount = res.succeeded.size
+                    movedBytes = res.bytes
+                    movedIds = res.succeeded.map { it.id }
                 }
+
                 _stagedTrash.value = emptyList()
                 _history.value = _history.value.filterNot { it.decision == SwipeDecision.TRASH }
                 _hasAnyHistory.value = _history.value.isNotEmpty()
@@ -630,12 +682,12 @@ class PhotoAuditViewModel(
                     }
                 }
                 _finishSummary.value = AuditFinishSummary(
-                    freedBytes = res.bytes,
-                    trashedCount = res.succeeded.size,
+                    freedBytes = movedBytes,
+                    trashedCount = movedCount,
                     totalFreedBytes = snap.totalFreedBytes,
                     unlockedMilestone = newly.lastOrNull()
                 )
-                onTrashed(res.succeeded.size, res.bytes, res.succeeded.map { it.id })
+                onTrashed(movedCount, movedBytes, movedIds)
                 loadCandidates()
             } catch (e: Exception) {
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed moving audited photos", e)

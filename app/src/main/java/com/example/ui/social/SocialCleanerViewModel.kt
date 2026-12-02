@@ -16,6 +16,9 @@ import com.example.data.trash.RecycleBinManager
 import com.example.data.trash.TrashOutcome
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +47,8 @@ class SocialCleanerViewModel(
     private val recycleBinManager: RecycleBinManager,
     private val statsRepository: StatsRepository? = null,
     private val trashUseCase: TrashUseCase? = null,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SocialCleanerUiState())
@@ -112,6 +116,31 @@ class SocialCleanerViewModel(
         cleanCategoryWithIds(cat) { freed, _ -> onDone(freed) }
     }
 
+    private fun toMediaFile(item: SocialMediaItem, category: SocialCategory = item.category): MediaFile {
+        val mediaCategory = when (category) {
+            SocialCategory.VOICE_NOTES -> MediaCategory.AUDIO
+            SocialCategory.FORWARDED_MEMES -> {
+                if (item.file.extension.lowercase() in setOf("mp4", "mkv", "mov", "3gp", "webm")) {
+                    MediaCategory.VIDEO
+                } else {
+                    MediaCategory.IMAGE
+                }
+            }
+            SocialCategory.SENT_DUPLICATES -> MediaCategory.IMAGE
+            SocialCategory.STATUS_CACHE -> MediaCategory.VIDEO
+            SocialCategory.STICKERS_GIFS -> MediaCategory.OTHER
+        }
+        return MediaFile(
+            path = item.file.absolutePath,
+            name = item.file.name,
+            sizeBytes = item.sizeBytes,
+            modifiedMs = item.modifiedMs,
+            category = mediaCategory,
+            mime = null,
+            extension = item.file.extension
+        )
+    }
+
     fun cleanCategoryWithIds(cat: SocialCategory, onDone: (Long, List<Long>) -> Unit) {
         val summary = filteredSummaryFor(cat)
         if (summary.items.isEmpty()) return
@@ -119,36 +148,35 @@ class SocialCleanerViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isPurging = true) }
             try {
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    val candidates = summary.items.map { CleanupCandidate(file = toMediaFile(it, cat)) }
+                    val res = safePipeline.execute(
+                        action = CleanupAction.MOVE_TO_TRASH,
+                        toolSource = "SOCIAL_CLEANER",
+                        summaryTitle = "Social Cleaner · ${cat.title} (${candidates.size})",
+                        candidates = candidates
+                    )
+                    statsRepository?.refresh()
+                    val updatedResult = scanner.scan()
+                    _uiState.update {
+                        it.copy(
+                            isPurging = false,
+                            result = updatedResult,
+                            selectedCategory = null
+                        )
+                    }
+                    onDone(res.movedToTrashBytes, res.trashIds)
+                    return@launch
+                }
+
                 var totalFreed = 0L
                 val trashedIds = mutableListOf<Long>()
 
                 for (item in summary.items) {
                     if (!item.file.exists()) continue
                     val bytes = item.sizeBytes
-                    val mediaCategory = when (cat) {
-                        SocialCategory.VOICE_NOTES -> MediaCategory.AUDIO
-                        SocialCategory.FORWARDED_MEMES -> {
-                            if (item.file.extension.lowercase() in setOf("mp4", "mkv", "mov", "3gp", "webm")) {
-                                MediaCategory.VIDEO
-                            } else {
-                                MediaCategory.IMAGE
-                            }
-                        }
-                        SocialCategory.SENT_DUPLICATES -> MediaCategory.IMAGE
-                        SocialCategory.STATUS_CACHE -> MediaCategory.VIDEO
-                        SocialCategory.STICKERS_GIFS -> MediaCategory.OTHER
-                    }
-
-                    val mediaFile = MediaFile(
-                        path = item.file.absolutePath,
-                        name = item.file.name,
-                        sizeBytes = bytes,
-                        modifiedMs = item.modifiedMs,
-                        category = mediaCategory,
-                        mime = null,
-                        extension = item.file.extension
-                    )
-
+                    val mediaFile = toMediaFile(item, cat)
                     val outcome = recycleBinManager.moveToTrash(mediaFile)
                     if (outcome is TrashOutcome.Ok) {
                         totalFreed += bytes
@@ -183,30 +211,20 @@ class SocialCleanerViewModel(
         viewModelScope.launch {
             try {
                 if (item.file.exists()) {
-                    val mediaCategory = when (item.category) {
-                        SocialCategory.VOICE_NOTES -> MediaCategory.AUDIO
-                        SocialCategory.FORWARDED_MEMES -> {
-                            if (item.file.extension.lowercase() in setOf("mp4", "mkv", "mov", "3gp", "webm")) {
-                                MediaCategory.VIDEO
-                            } else {
-                                MediaCategory.IMAGE
-                            }
-                        }
-                        SocialCategory.SENT_DUPLICATES -> MediaCategory.IMAGE
-                        SocialCategory.STATUS_CACHE -> MediaCategory.VIDEO
-                        SocialCategory.STICKERS_GIFS -> MediaCategory.OTHER
+                    val mediaFile = toMediaFile(item)
+                    val safePipeline = safeCleanupUseCase
+                    val ids = if (safePipeline != null) {
+                        val res = safePipeline.execute(
+                            action = CleanupAction.MOVE_TO_TRASH,
+                            toolSource = "SOCIAL_CLEANER",
+                            summaryTitle = "Social Cleaner · ${item.file.name}",
+                            candidates = listOf(CleanupCandidate(file = mediaFile))
+                        )
+                        res.trashIds
+                    } else {
+                        val outcome = recycleBinManager.moveToTrash(mediaFile)
+                        if (outcome is TrashOutcome.Ok) listOf(outcome.entity.id) else emptyList()
                     }
-                    val mediaFile = MediaFile(
-                        path = item.file.absolutePath,
-                        name = item.file.name,
-                        sizeBytes = item.sizeBytes,
-                        modifiedMs = item.modifiedMs,
-                        category = mediaCategory,
-                        mime = null,
-                        extension = item.file.extension
-                    )
-                    val outcome = recycleBinManager.moveToTrash(mediaFile)
-                    val ids = if (outcome is TrashOutcome.Ok) listOf(outcome.entity.id) else emptyList()
                     statsRepository?.refresh()
                     val updatedResult = scanner.scan()
                     _uiState.update { it.copy(result = updatedResult) }

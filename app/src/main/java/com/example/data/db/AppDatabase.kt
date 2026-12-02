@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ScanCheckpointEntity::class,
         SmartRuleEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,6 +41,31 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun smartRuleDao(): SmartRuleDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `image_quality` (
+                        `path` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `modifiedMs` INTEGER NOT NULL,
+                        `sharpness` REAL NOT NULL,
+                        `brightness` REAL NOT NULL,
+                        PRIMARY KEY(`path`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scanned_files_category` ON `scanned_files` (`category`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scanned_files_sizeBytes` ON `scanned_files` (`sizeBytes`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_scanned_files_fullHash` ON `scanned_files` (`fullHash`)")
+            }
+        }
+
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -175,6 +200,16 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `scanned_files` ADD COLUMN `videoFrameHash` TEXT")
                 db.execSQL("ALTER TABLE `scanned_files` ADD COLUMN `burstGroupKey` TEXT")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `scan_sessions` ADD COLUMN `movedToTrashBytes` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `cleanup_history` ADD COLUMN `movedToTrashBytes` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `cleanup_history` ADD COLUMN `actionType` TEXT NOT NULL DEFAULT 'MOVE_TO_TRASH'")
+                db.execSQL("ALTER TABLE `cleanup_history` ADD COLUMN `operationKey` TEXT")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_cleanup_history_operationKey` ON `cleanup_history` (`operationKey`)")
             }
         }
     }

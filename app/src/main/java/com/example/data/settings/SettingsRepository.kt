@@ -156,7 +156,11 @@ data class AppSettings(
     val safetyTourCompleted: Boolean = false,
     val bloatAnomalyAlertsEnabled: Boolean = true,
     val bloatSpikeThresholdMb: Int = 500,
-    val videoSimilarityEnabled: Boolean = true
+    val videoSimilarityEnabled: Boolean = true,
+
+    // Cloud AI Explicit Opt-In
+    val cloudAiEnabled: Boolean = false,
+    val cloudAiConsentGrantedAtMs: Long = 0L
 )
 
 private val Context.dataStore by preferencesDataStore(name = "safai_settings")
@@ -244,6 +248,8 @@ class SettingsRepository(
         val BLOAT_ANOMALY_ALERTS_ENABLED = booleanPreferencesKey("bloat_anomaly_alerts_enabled")
         val BLOAT_SPIKE_THRESHOLD_MB = intPreferencesKey("bloat_spike_threshold_mb")
         val VIDEO_SIMILARITY_ENABLED = booleanPreferencesKey("video_similarity_enabled")
+        val CLOUD_AI_ENABLED = booleanPreferencesKey("cloud_ai_enabled")
+        val CLOUD_AI_CONSENT_GRANTED_AT_MS = longPreferencesKey("cloud_ai_consent_granted_at_ms")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -330,7 +336,9 @@ class SettingsRepository(
             safetyTourCompleted = prefs[Keys.SAFETY_TOUR_COMPLETED] ?: false,
             bloatAnomalyAlertsEnabled = prefs[Keys.BLOAT_ANOMALY_ALERTS_ENABLED] ?: true,
             bloatSpikeThresholdMb = (prefs[Keys.BLOAT_SPIKE_THRESHOLD_MB] ?: 500).coerceIn(100, 5000),
-            videoSimilarityEnabled = prefs[Keys.VIDEO_SIMILARITY_ENABLED] ?: true
+            videoSimilarityEnabled = prefs[Keys.VIDEO_SIMILARITY_ENABLED] ?: true,
+            cloudAiEnabled = prefs[Keys.CLOUD_AI_ENABLED] ?: false,
+            cloudAiConsentGrantedAtMs = prefs[Keys.CLOUD_AI_CONSENT_GRANTED_AT_MS] ?: 0L
         )
     }.distinctUntilChanged()
 
@@ -417,6 +425,8 @@ class SettingsRepository(
             prefs[Keys.BLOAT_ANOMALY_ALERTS_ENABLED] = next.bloatAnomalyAlertsEnabled
             prefs[Keys.BLOAT_SPIKE_THRESHOLD_MB] = next.bloatSpikeThresholdMb.coerceIn(100, 5000)
             prefs[Keys.VIDEO_SIMILARITY_ENABLED] = next.videoSimilarityEnabled
+            prefs[Keys.CLOUD_AI_ENABLED] = next.cloudAiEnabled
+            prefs[Keys.CLOUD_AI_CONSENT_GRANTED_AT_MS] = next.cloudAiConsentGrantedAtMs
         }
         val widgetRelevantChanged = current.themeMode != next.themeMode ||
             current.lightSurfaceStyle != next.lightSurfaceStyle ||
@@ -541,6 +551,8 @@ class SettingsRepository(
             put("bloatAnomalyAlertsEnabled", s.bloatAnomalyAlertsEnabled)
             put("bloatSpikeThresholdMb", s.bloatSpikeThresholdMb)
             put("videoSimilarityEnabled", s.videoSimilarityEnabled)
+            put("cloudAiEnabled", s.cloudAiEnabled)
+            put("cloudAiConsentGrantedAtMs", s.cloudAiConsentGrantedAtMs)
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -624,7 +636,9 @@ class SettingsRepository(
                     safetyTourCompleted = o.optBoolean("safetyTourCompleted", d.safetyTourCompleted),
                     bloatAnomalyAlertsEnabled = o.optBoolean("bloatAnomalyAlertsEnabled", d.bloatAnomalyAlertsEnabled),
                     bloatSpikeThresholdMb = o.optInt("bloatSpikeThresholdMb", d.bloatSpikeThresholdMb).coerceIn(100, 5000),
-                    videoSimilarityEnabled = o.optBoolean("videoSimilarityEnabled", d.videoSimilarityEnabled)
+                    videoSimilarityEnabled = o.optBoolean("videoSimilarityEnabled", d.videoSimilarityEnabled),
+                    cloudAiEnabled = o.optBoolean("cloudAiEnabled", d.cloudAiEnabled),
+                    cloudAiConsentGrantedAtMs = o.optLong("cloudAiConsentGrantedAtMs", d.cloudAiConsentGrantedAtMs)
                 )
             }.getOrDefault(d)
         }

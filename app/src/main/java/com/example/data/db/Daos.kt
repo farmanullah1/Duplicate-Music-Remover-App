@@ -198,6 +198,9 @@ interface ScanSessionDao {
 
     @Query("SELECT COALESCE(SUM(freedBytes),0) FROM scan_sessions")
     fun totalFreed(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(movedToTrashBytes),0) FROM scan_sessions")
+    fun totalMovedToTrash(): Flow<Long>
 }
 
 @Dao
@@ -250,7 +253,7 @@ interface ScanSnapshotDao {
 
 @Dao
 interface CleanupHistoryDao {
-    @Insert
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
     suspend fun insert(entry: CleanupHistoryEntity): Long
 
     @Query("SELECT * FROM cleanup_history ORDER BY timestampMs DESC LIMIT 100")
@@ -262,11 +265,20 @@ interface CleanupHistoryDao {
     @Query("SELECT * FROM cleanup_history WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): CleanupHistoryEntity?
 
+    @Query("SELECT * FROM cleanup_history WHERE operationKey = :operationKey LIMIT 1")
+    suspend fun byOperationKey(operationKey: String): CleanupHistoryEntity?
+
     @Query("UPDATE cleanup_history SET rolledBack = 1 WHERE id = :id")
     suspend fun markRolledBack(id: Long)
 
     @Query("SELECT COALESCE(SUM(bytesFreed), 0) FROM cleanup_history WHERE rolledBack = 0")
     fun netFreedFlow(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(MAX(bytesFreed - movedToTrashBytes, 0)), 0) FROM cleanup_history WHERE rolledBack = 0")
+    fun netDiskReclaimedFlow(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(movedToTrashBytes), 0) FROM cleanup_history WHERE rolledBack = 0")
+    fun stagedTrashHistoryFlow(): Flow<Long>
 
     @Query("DELETE FROM cleanup_history")
     suspend fun clearAll()

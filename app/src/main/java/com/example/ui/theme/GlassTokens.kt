@@ -1,0 +1,196 @@
+package com.example.ui.theme
+
+import android.os.Build
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.data.settings.LightSurfaceStyle
+
+enum class GlassSurfaceLevel {
+    /** Top bars, bottom navigation bars, navigation rails, drawers. */
+    Chrome,
+    /** Standard frosted dashboard & tool cards. */
+    Card,
+    /** Segmented pills, chips, badges, search pills. */
+    Pill,
+    /** Modal bottom sheets & dialogs. */
+    Sheet,
+    /** Recessed inset containers inside cards. */
+    Recessed
+}
+
+data class GlassStyleSpec(
+    val containerColor: Color,
+    val borderColor: Color,
+    val specularTopColor: Color,
+    val specularBottomColor: Color,
+    val borderWidth: Dp,
+    val blurRadius: Dp,
+    val useBlur: Boolean,
+    val shadowElevation: Dp,
+    val cornerRadius: Dp
+)
+
+object GlassTokens {
+    val ChromeBlurRadius: Dp = 22.dp
+    val OverlayBlurRadius: Dp = 26.dp
+    val ChromeCornerRadius: Dp = 26.dp
+    val CardCornerRadius: Dp = 22.dp
+    val PillCornerRadius: Dp = 999.dp
+    val SheetCornerRadius: Dp = 28.dp
+    val RecessedCornerRadius: Dp = 16.dp
+
+    @Composable
+    @ReadOnlyComposable
+    fun resolveStyle(
+        level: GlassSurfaceLevel,
+        allowBlur: Boolean = false,
+        tintOverride: Color? = null
+    ): GlassStyleSpec {
+        val isDark = LocalIsDarkTheme.current
+        val lightStyle = LocalLightSurfaceStyle.current
+        val highContrast = LocalHighContrast.current
+        val reduceMotion = LocalReduceMotion.current
+        val reduceTransparency = LocalReduceTransparency.current
+        val isPowerSave = LocalIsPowerSaveMode.current
+        val scheme = MaterialTheme.colorScheme
+
+        val opaqueFallback = highContrast || reduceTransparency
+        val blurEnabled = allowBlur &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !opaqueFallback &&
+            !reduceMotion &&
+            !isPowerSave
+
+        val baseSurface = tintOverride ?: when (level) {
+            GlassSurfaceLevel.Chrome -> scheme.surfaceContainerLow
+            GlassSurfaceLevel.Card -> scheme.surfaceContainer
+            GlassSurfaceLevel.Pill -> scheme.surfaceContainerHigh
+            GlassSurfaceLevel.Sheet -> scheme.surfaceContainerLow
+            GlassSurfaceLevel.Recessed -> scheme.surfaceContainerHighest
+        }
+
+        val alpha = when {
+            opaqueFallback -> 0.98f
+            level == GlassSurfaceLevel.Chrome -> if (isDark) 0.84f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.86f
+            level == GlassSurfaceLevel.Sheet -> if (isDark) 0.92f else 0.94f
+            level == GlassSurfaceLevel.Card -> if (isDark) 0.78f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.86f
+            level == GlassSurfaceLevel.Pill -> if (isDark) 0.82f else 0.88f
+            else -> if (isDark) 0.70f else 0.80f
+        }
+
+        val borderWidth = if (highContrast) 1.5.dp else 1.dp
+        val borderColor = if (highContrast) {
+            scheme.outline
+        } else {
+            scheme.outlineVariant.copy(alpha = if (isDark) 0.75f else 0.72f)
+        }
+
+        val specularTop = when {
+            highContrast -> scheme.outline
+            isDark -> Color.White.copy(alpha = if (level == GlassSurfaceLevel.Chrome || level == GlassSurfaceLevel.Sheet) 0.22f else 0.14f)
+            else -> Color.White.copy(alpha = 0.85f)
+        }
+
+        val specularBottom = when {
+            highContrast -> scheme.outline.copy(alpha = 0.7f)
+            isDark -> Color.White.copy(alpha = 0.04f)
+            else -> scheme.outlineVariant.copy(alpha = 0.35f)
+        }
+
+        val cornerRadius = when (level) {
+            GlassSurfaceLevel.Chrome -> ChromeCornerRadius
+            GlassSurfaceLevel.Card -> CardCornerRadius
+            GlassSurfaceLevel.Pill -> PillCornerRadius
+            GlassSurfaceLevel.Sheet -> SheetCornerRadius
+            GlassSurfaceLevel.Recessed -> RecessedCornerRadius
+        }
+
+        val blurRadius = when (level) {
+            GlassSurfaceLevel.Sheet -> OverlayBlurRadius
+            GlassSurfaceLevel.Chrome -> ChromeBlurRadius
+            else -> 0.dp
+        }
+
+        val elevation = when {
+            highContrast -> 0.dp
+            level == GlassSurfaceLevel.Chrome -> 8.dp
+            level == GlassSurfaceLevel.Sheet -> 12.dp
+            level == GlassSurfaceLevel.Card -> 2.dp
+            else -> 0.dp
+        }
+
+        return GlassStyleSpec(
+            containerColor = baseSurface.copy(alpha = alpha),
+            borderColor = borderColor,
+            specularTopColor = specularTop,
+            specularBottomColor = specularBottom,
+            borderWidth = borderWidth,
+            blurRadius = blurRadius,
+            useBlur = blurEnabled,
+            shadowElevation = elevation,
+            cornerRadius = cornerRadius
+        )
+    }
+}
+
+/**
+ * Applies Android 12+ hardware RenderEffect blur to a dedicated backdrop layer ONLY.
+ * Never attach this modifier to containers holding foreground text or scrolling list items.
+ */
+fun Modifier.glassBackdropBlur(enabled: Boolean, radius: Dp): Modifier = composed {
+    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || radius <= 0.dp) {
+        return@composed this
+    }
+    val radiusPx = with(LocalDensity.current) { radius.toPx() }.coerceAtLeast(1f)
+    graphicsLayer {
+        renderEffect = android.graphics.RenderEffect.createBlurEffect(
+            radiusPx,
+            radiusPx,
+            android.graphics.Shader.TileMode.CLAMP
+        ).asComposeRenderEffect()
+        clip = true
+    }
+}
+
+/**
+ * Draws an Apple Glass subtle vertical specular rim highlight inside the container bounds.
+ */
+fun Modifier.glassSpecularRim(
+    cornerRadius: Dp,
+    topColor: Color,
+    bottomColor: Color,
+    strokeWidth: Dp = 1.dp
+): Modifier = drawWithContent {
+    drawContent()
+    val strokePx = strokeWidth.toPx()
+    val halfStroke = strokePx / 2f
+    val radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(topColor, Color.Transparent, bottomColor),
+            startY = 0f,
+            endY = size.height
+        ),
+        topLeft = Offset(halfStroke, halfStroke),
+        size = androidx.compose.ui.geometry.Size(
+            (size.width - strokePx).coerceAtLeast(0f),
+            (size.height - strokePx).coerceAtLeast(0f)
+        ),
+        cornerRadius = CornerRadius(radiusPx, radiusPx),
+        style = Stroke(width = strokePx)
+    )
+}

@@ -260,7 +260,20 @@ class MediaCompressor(
 
             // 5. Safely back up original to Recycle Bin if requested
             if (backupToRecycleBin) {
-                recycleBinManager.moveToTrash(file)
+                when (val backupOutcome = recycleBinManager.moveToTrash(file)) {
+                    is com.example.data.trash.TrashOutcome.Fail -> {
+                        tempFile.delete()
+                        return@withContext CompressionResult(
+                            originalPath = file.path,
+                            originalSizeBytes = originalSize,
+                            newSizeBytes = originalSize,
+                            freedBytes = 0L,
+                            success = false,
+                            errorMessage = "Recycle Bin backup failed: ${backupOutcome.reason}"
+                        )
+                    }
+                    is com.example.data.trash.TrashOutcome.Ok -> Unit
+                }
             }
 
             // 6. Replace original with compressed file
@@ -374,7 +387,19 @@ class MediaCompressor(
             }
 
             if (backupToRecycleBin) {
-                recycleBinManager.moveToTrash(file)
+                when (val backupOutcome = recycleBinManager.moveToTrash(file)) {
+                    is com.example.data.trash.TrashOutcome.Fail -> {
+                        return@withContext CompressionResult(
+                            originalPath = file.path,
+                            originalSizeBytes = originalSize,
+                            newSizeBytes = originalSize,
+                            freedBytes = 0L,
+                            success = false,
+                            errorMessage = "Recycle Bin backup failed: ${backupOutcome.reason}"
+                        )
+                    }
+                    is com.example.data.trash.TrashOutcome.Ok -> Unit
+                }
             } else if (targetFile != originalFile) {
                 originalFile.delete()
             }

@@ -40,6 +40,7 @@ class StorageAlertWorker(
             if (freeBytes < 1_000_000_000L || freeRatio < thresholdRatio) {
                 val intent = Intent(applicationContext, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_ROUTE, "smart_clean")
                 }
                 val pendingIntent = PendingIntent.getActivity(
                     applicationContext,
@@ -75,7 +76,7 @@ class StorageAlertWorker(
                         prefs.edit().putString("last_bloat_spike", lastNotifiedSignature).apply()
                         val intent = Intent(applicationContext, MainActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            putExtra("launch_route", "storage")
+                            putExtra(MainActivity.EXTRA_ROUTE, "storage")
                         }
                         val pendingIntent = PendingIntent.getActivity(
                             applicationContext,

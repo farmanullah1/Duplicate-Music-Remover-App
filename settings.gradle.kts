@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Duplicate Music Remover"
+rootProject.name = "Safai"
 
 include(":app")

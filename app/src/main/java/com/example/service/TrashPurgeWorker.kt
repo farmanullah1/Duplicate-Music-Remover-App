@@ -16,13 +16,20 @@ class TrashPurgeWorker(
         val app = applicationContext as? SafaiApp ?: return Result.failure()
         return try {
             val settings = app.container.settingsRepository.flow.first()
-            val purged = app.container.recycleBinManager.autoPurge(settings.trashRetentionDays)
-            if (purged > 0) {
-                app.container.diagnosticsLogger.logInfo(
-                    DiagnosticsSubsystem.WORKER,
-                    "Auto-purged $purged expired Recycle Bin items"
+            val cutoffMs = System.currentTimeMillis() - (settings.trashRetentionDays.toLong() * 86_400_000L)
+            val staleIds = app.container.database.recycleBinDao().stale(cutoffMs).map { it.id }
+            if (staleIds.isNotEmpty()) {
+                val summary = app.container.safeCleanupUseCase.purgeRecycleBin(
+                    ids = staleIds,
+                    toolSource = "AUTO_PURGE",
+                    summaryTitle = "Scheduled Auto-Purge (${staleIds.size} expired item${if (staleIds.size == 1) "" else "s"})"
                 )
-                runCatching { com.example.widget.WidgetUpdater.updateAll(applicationContext) }
+                if (summary.succeededCount > 0) {
+                    app.container.diagnosticsLogger.logInfo(
+                        DiagnosticsSubsystem.WORKER,
+                        "Auto-purged ${summary.succeededCount} expired Recycle Bin items (${com.example.core.Formatters.formatBytes(summary.permanentlyDeletedBytes)})"
+                    )
+                }
             }
             Result.success()
         } catch (e: Exception) {

@@ -19,12 +19,33 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+enum class RestoreConflictPolicy {
+    KEEP_BOTH_RENAME,
+    SKIP,
+    OVERWRITE,
+    FAIL_ON_CONFLICT
+}
+
 sealed interface TrashOutcome {
     data class Ok(val entity: RecycleBinEntity) : TrashOutcome
     data class Fail(val path: String, val reason: String) : TrashOutcome
 }
 
-data class RestoreResult(val restored: Int, val failed: Int)
+data class RestoreResult(
+    val restored: Int,
+    val failed: Int,
+    val skippedConflicts: Int = 0,
+    val renamedConflicts: Int = 0,
+    val conflictPaths: List<String> = emptyList()
+)
+
+data class PurgeResult(
+    val purgedCount: Int,
+    val purgedBytes: Long,
+    val failedCount: Int,
+    val purgedIds: List<Long>,
+    val purgedNames: List<String>
+)
 
 class RecycleBinManager(
     private val ctx: Context,
@@ -91,77 +112,198 @@ class RecycleBinManager(
         }
     }
 
-    suspend fun restore(ids: List<Long>): RestoreResult = withContext(io) {
+    suspend fun restore(
+        ids: List<Long>,
+        conflictPolicy: RestoreConflictPolicy = RestoreConflictPolicy.KEEP_BOTH_RENAME
+    ): RestoreResult = withContext(io) {
+        if (ids.isEmpty()) return@withContext RestoreResult(0, 0)
         val items = dao.byIds(ids)
         var restored = 0
         var failed = 0
+        var skippedConflicts = 0
+        var renamedConflicts = 0
+        val conflictPaths = mutableListOf<String>()
         val rescans = mutableListOf<String>()
 
         for (item in items) {
             val trashFile = File(item.trashPath)
-            if (!trashFile.exists()) {
+            if (!trashFile.exists() || !trashFile.isFile) {
                 failed++
                 continue
             }
 
-            val targetFile = resolveRestoreDestination(item)
-            val parent = targetFile.parentFile
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs()
+            val desiredTarget = File(item.originalPath)
+            val hasConflict = desiredTarget.exists()
+            if (hasConflict) {
+                conflictPaths.add(item.originalPath)
+                when (conflictPolicy) {
+                    RestoreConflictPolicy.SKIP -> {
+                        skippedConflicts++
+                        continue
+                    }
+                    RestoreConflictPolicy.FAIL_ON_CONFLICT -> {
+                        failed++
+                        continue
+                    }
+                    RestoreConflictPolicy.KEEP_BOTH_RENAME -> Unit
+                    RestoreConflictPolicy.OVERWRITE -> Unit
+                }
             }
 
+            val targetFile = when {
+                !hasConflict -> desiredTarget
+                conflictPolicy == RestoreConflictPolicy.OVERWRITE -> desiredTarget
+                else -> {
+                    renamedConflicts++
+                    resolveRestoreDestination(item)
+                }
+            }
+
+            val parent = targetFile.parentFile ?: Environment.getExternalStorageDirectory()
+            if (!parent.exists() && !parent.mkdirs()) {
+                failed++
+                continue
+            }
+
+            val stagingFile = File(parent, ".safai_restore_${UUID.randomUUID()}.tmp")
             try {
                 FileInputStream(trashFile).use { input ->
-                    targetFile.outputStream().use { output ->
+                    stagingFile.outputStream().use { output ->
                         input.copyTo(output, 64 * 1024)
                     }
                 }
 
-                if (targetFile.length() == item.sizeBytes) {
-                    trashFile.delete()
-                    dao.delete(listOf(item.id))
-                    rescans.add(targetFile.absolutePath)
-                    restored++
-                } else {
-                    targetFile.delete()
+                val expectedBytes = trashFile.length()
+                val byteSizeOk = stagingFile.length() == expectedBytes &&
+                    (item.sizeBytes <= 0L || stagingFile.length() == item.sizeBytes)
+                val checksumOk = if (byteSizeOk) filesCrcMatch(trashFile, stagingFile) else false
+
+                if (!byteSizeOk || !checksumOk) {
+                    stagingFile.delete()
                     failed++
+                    continue
                 }
+
+                if (hasConflict && conflictPolicy == RestoreConflictPolicy.OVERWRITE) {
+                    val backupExisting = File(parent, ".safai_overwrite_bak_${UUID.randomUUID()}.tmp")
+                    if (!targetFile.renameTo(backupExisting)) {
+                        stagingFile.delete()
+                        failed++
+                        continue
+                    }
+                    if (!stagingFile.renameTo(targetFile)) {
+                        backupExisting.renameTo(targetFile)
+                        stagingFile.delete()
+                        failed++
+                        continue
+                    }
+                    backupExisting.delete()
+                } else {
+                    if (!stagingFile.renameTo(targetFile)) {
+                        stagingFile.copyTo(targetFile, overwrite = false)
+                        stagingFile.delete()
+                        if (targetFile.length() != expectedBytes) {
+                            targetFile.delete()
+                            failed++
+                            continue
+                        }
+                    }
+                }
+
+                trashFile.delete()
+                dao.delete(listOf(item.id))
+                rescans.add(targetFile.absolutePath)
+                restored++
             } catch (e: Exception) {
+                stagingFile.delete()
                 android.util.Log.w("RecycleBinManager", "Failed to restore trashed file ${item.name}", e)
                 failed++
             }
         }
 
-        fileOps.rescan(rescans)
-        RestoreResult(restored, failed)
+        if (rescans.isNotEmpty()) {
+            fileOps.rescan(rescans)
+        }
+        RestoreResult(
+            restored = restored,
+            failed = failed,
+            skippedConflicts = skippedConflicts,
+            renamedConflicts = renamedConflicts,
+            conflictPaths = conflictPaths
+        )
     }
 
-    suspend fun purge(ids: List<Long>): Int = withContext(io) {
-        val items = dao.byIds(ids)
-        var deleted = 0
+    private fun filesCrcMatch(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        val crcA = java.util.zip.CRC32()
+        val crcB = java.util.zip.CRC32()
+        val buf = ByteArray(64 * 1024)
+        FileInputStream(a).use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                crcA.update(buf, 0, read)
+            }
+        }
+        FileInputStream(b).use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                crcB.update(buf, 0, read)
+            }
+        }
+        return crcA.value == crcB.value
+    }
+
+    suspend fun purgeDetailed(ids: List<Long>? = null): PurgeResult = withContext(io) {
+        val items = if (ids == null) dao.all() else if (ids.isEmpty()) emptyList() else dao.byIds(ids)
+        if (items.isEmpty()) {
+            return@withContext PurgeResult(0, 0L, 0, emptyList(), emptyList())
+        }
+        var purgedCount = 0
+        var purgedBytes = 0L
+        var failedCount = 0
+        val purgedIds = mutableListOf<Long>()
+        val purgedNames = mutableListOf<String>()
+
         for (item in items) {
             try {
                 val f = File(item.trashPath)
-                if (f.exists()) f.delete()
-                deleted++
+                val removed = if (f.exists()) f.delete() else true
+                if (removed) {
+                    purgedCount++
+                    purgedBytes += item.sizeBytes.coerceAtLeast(0L)
+                    purgedIds.add(item.id)
+                    if (purgedNames.size < 4) purgedNames.add(item.name)
+                } else {
+                    failedCount++
+                }
             } catch (e: Exception) {
+                failedCount++
                 android.util.Log.w("RecycleBinManager", "Failed to purge trashed file ${item.trashPath}", e)
             }
         }
-        dao.delete(ids)
-        deleted
+        if (purgedIds.isNotEmpty()) {
+            dao.delete(purgedIds)
+        }
+        PurgeResult(
+            purgedCount = purgedCount,
+            purgedBytes = purgedBytes,
+            failedCount = failedCount,
+            purgedIds = purgedIds,
+            purgedNames = purgedNames
+        )
     }
+
+    suspend fun purge(ids: List<Long>): Int = purgeDetailed(ids).purgedCount
 
     suspend fun purgeOlderThan(days: Int): Int = withContext(io) {
         val cutoff = System.currentTimeMillis() - (days.toLong() * 86_400_000L)
         val stale = dao.stale(cutoff)
-        purge(stale.map { it.id })
+        purgeDetailed(stale.map { it.id }).purgedCount
     }
 
-    suspend fun emptyTrash(): Int = withContext(io) {
-        val all = dao.all()
-        purge(all.map { it.id })
-    }
+    suspend fun emptyTrash(): Int = purgeDetailed(null).purgedCount
 
     suspend fun autoPurge(days: Int): Int = purgeOlderThan(days)
     suspend fun deletePermanently(ids: List<Long>): Int = purge(ids)

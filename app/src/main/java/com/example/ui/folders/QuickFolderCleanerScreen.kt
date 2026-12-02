@@ -117,7 +117,8 @@ fun QuickFolderCleanerScreen(
                 settingsRepository = c.settingsRepository,
                 diagnostics = c.diagnosticsLogger,
                 folderZipArchiver = c.folderZipArchiver,
-                secureShredder = c.secureShredder
+                secureShredder = c.secureShredder,
+                safeCleanupUseCase = c.safeCleanupUseCase
             )
         })
     }

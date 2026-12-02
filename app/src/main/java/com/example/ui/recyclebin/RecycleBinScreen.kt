@@ -55,7 +55,8 @@ fun RecycleBinScreen(
                 recycleBinDao = c.database.recycleBinDao(),
                 recycleBinManager = c.recycleBinManager,
                 settingsRepository = c.settingsRepository,
-                diagnostics = c.diagnosticsLogger
+                diagnostics = c.diagnosticsLogger,
+                safeCleanupUseCase = c.safeCleanupUseCase
             )
         })
     }
@@ -231,7 +232,13 @@ fun RecycleBinScreen(
                                 Button(
                                     onClick = {
                                         viewModel.restore(uiState.selectedIds.toList()) { res ->
-                                            onShowSnackbar("Restored ${res.restored} files (${res.failed} failed)")
+                                            val extra = buildList {
+                                                if (res.renamedConflicts > 0) add("${res.renamedConflicts} renamed")
+                                                if (res.skippedConflicts > 0) add("${res.skippedConflicts} skipped")
+                                                if (res.failed > 0) add("${res.failed} failed")
+                                            }.joinToString(", ")
+                                            val suffix = if (extra.isNotEmpty()) " ($extra)" else ""
+                                            onShowSnackbar("Restored ${res.restored} file(s)$suffix")
                                         }
                                     },
                                     shape = RoundedCornerShape(12.dp)

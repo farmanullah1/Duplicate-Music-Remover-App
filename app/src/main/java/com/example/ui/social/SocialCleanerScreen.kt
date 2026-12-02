@@ -123,7 +123,8 @@ fun SocialCleanerScreen(
                 recycleBinManager = c.recycleBinManager,
                 statsRepository = c.statsRepository,
                 trashUseCase = c.trashUseCase,
-                diagnostics = c.diagnosticsLogger
+                diagnostics = c.diagnosticsLogger,
+                safeCleanupUseCase = c.safeCleanupUseCase
             )
         })
     }

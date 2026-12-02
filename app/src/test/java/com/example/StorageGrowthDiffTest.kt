@@ -145,5 +145,6 @@ class StorageGrowthDiffTest {
         override fun latest(): Flow<ScanSessionEntity?> = flowOf(null)
         override fun history(): Flow<List<ScanSessionEntity>> = flowOf(emptyList())
         override fun totalFreed(): Flow<Long> = flowOf(0L)
+        override fun totalMovedToTrash(): Flow<Long> = flowOf(0L)
     }
 }

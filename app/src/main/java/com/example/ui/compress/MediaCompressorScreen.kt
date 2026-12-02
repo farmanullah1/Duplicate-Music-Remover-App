@@ -120,7 +120,8 @@ fun MediaCompressorScreen(
                 settingsRepository = c.settingsRepository,
                 diagnostics = c.diagnosticsLogger,
                 exifPrivacyStripper = c.exifPrivacyStripper,
-                recycleBinManager = c.recycleBinManager
+                recycleBinManager = c.recycleBinManager,
+                safeCleanupUseCase = c.safeCleanupUseCase
             )
         })
     }

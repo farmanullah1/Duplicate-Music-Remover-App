@@ -1,0 +1,341 @@
+package com.example.ui.vault
+
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FilterListOff
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.core.Formatters
+import com.example.data.db.VaultItemEntity
+import com.example.ui.components.EmptyState
+import com.example.ui.components.IconBadge
+import com.example.ui.components.QuickFilterOption
+import com.example.ui.components.RangeSelectionBar
+import com.example.ui.components.SafaiCard
+import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.components.StickyFolderHeader
+import com.example.ui.components.UnifiedFilterBar
+import com.example.ui.components.rangeDragSelectable
+import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.SafaiHaptics
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.Success
+import com.example.ui.theme.Warning
+import java.io.File
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun VaultGalleryPane(
+    items: List<VaultItemEntity>,
+    filteredItems: List<VaultItemEntity>,
+    filter: VaultCategoryFilter,
+    totalBytes: Long,
+    isBusy: Boolean,
+    isDecoyMode: Boolean,
+    selectedIds: Set<Long>,
+    pendingShareUris: List<Uri>,
+    haptics: SafaiHaptics,
+    onPickVisualMedia: () -> Unit,
+    onPickDocuments: () -> Unit,
+    onExportArchive: () -> Unit,
+    onDismissShareUris: () -> Unit,
+    onImportPendingShareUris: () -> Unit,
+    onSelectFilter: (VaultCategoryFilter) -> Unit,
+    onResetFilter: () -> Unit,
+    onFillSelectedRange: (List<Long>) -> Unit,
+    onSelectAllVisible: () -> Unit,
+    onClearSelection: () -> Unit,
+    onSetItemSelected: (Long, Boolean) -> Unit,
+    onSetIdsSelected: (List<Long>, Boolean) -> Unit,
+    onToggleSelection: (Long) -> Unit,
+    onInspectItem: (VaultItemEntity) -> Unit,
+    onRestoreItem: (VaultItemEntity) -> Unit,
+    onShredItem: (VaultItemEntity) -> Unit,
+    loadThumb: suspend (VaultItemEntity) -> ByteArray?,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        Spacer(Modifier.height(Spacing.xxs))
+        SafaiCard(tonal = true) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "Encrypted Storage",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${items.size} items · ${Formatters.formatBytes(totalBytes)}",
+                        style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                SafetyBadgeChip(text = "Unlocked", icon = Icons.Rounded.LockOpen, tint = Success)
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                Button(
+                    onClick = onPickVisualMedia,
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f).testTag("vault_add_media_btn")
+                ) {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Photos/Videos")
+                }
+                OutlinedButton(
+                    onClick = onPickDocuments,
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f).testTag("vault_add_docs_btn")
+                ) {
+                    Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Files/Docs")
+                }
+            }
+            if (!isDecoyMode) {
+                Spacer(Modifier.height(Spacing.xs))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Warning.copy(alpha = 0.1f),
+                    border = BorderStroke(1.dp, Warning.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth().testTag("vault_unlocked_recovery_note")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Icon(Icons.Rounded.Key, contentDescription = null, tint = Warning, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "On-device Keystore only — excluded from cloud backups. Export .safai-vault before uninstalling.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (items.isNotEmpty()) {
+                            TextButton(
+                                onClick = onExportArchive,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text("Backup", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pendingShareUris.isNotEmpty() && !isDecoyMode) {
+            SafaiCard(
+                tonal = false,
+                modifier = Modifier.testTag("vault_share_import_banner")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    IconBadge(Icons.Rounded.Lock, MaterialTheme.colorScheme.primary, size = 40.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Lock ${pendingShareUris.size} Shared Item(s)?",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Encrypt shared files immediately with Hardware Keystore.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismissShareUris, enabled = !isBusy) { Text("Dismiss") }
+                    Spacer(Modifier.width(Spacing.xs))
+                    Button(
+                        onClick = onImportPendingShareUris,
+                        enabled = !isBusy,
+                        modifier = Modifier.testTag("vault_share_confirm_btn")
+                    ) {
+                        Text("Encrypt & Lock")
+                    }
+                }
+            }
+        }
+
+        if (isBusy) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        if (items.isNotEmpty()) {
+            val options = remember(items) {
+                listOf(
+                    QuickFilterOption(VaultCategoryFilter.ALL, VaultCategoryFilter.ALL.label, items.size),
+                    QuickFilterOption(VaultCategoryFilter.PHOTOS, VaultCategoryFilter.PHOTOS.label, items.count { it.mime?.startsWith("image/") == true }),
+                    QuickFilterOption(VaultCategoryFilter.VIDEOS, VaultCategoryFilter.VIDEOS.label, items.count { it.mime?.startsWith("video/") == true }),
+                    QuickFilterOption(VaultCategoryFilter.DOCS, VaultCategoryFilter.DOCS.label, items.count { it.mime?.startsWith("image/") != true && it.mime?.startsWith("video/") != true })
+                )
+            }
+            UnifiedFilterBar(
+                options = options,
+                selectedId = filter,
+                onSelect = onSelectFilter,
+                showReset = filter != VaultCategoryFilter.ALL,
+                onReset = onResetFilter
+            )
+        }
+
+        if (items.isEmpty()) {
+            EmptyState(
+                icon = Icons.Rounded.Shield,
+                title = "Your Private Vault is Empty",
+                message = "Add sensitive photos, videos, or documents above. Files are encrypted locally with Android Keystore.",
+                illustrationRes = R.drawable.img_vault_shield,
+                modifier = Modifier.weight(1f)
+            )
+        } else if (filteredItems.isEmpty()) {
+            EmptyState(
+                icon = Icons.Rounded.FilterListOff,
+                title = "No Items Match Filter",
+                message = "Switch category or tap Reset to see all encrypted files.",
+                actionLabel = "Reset Filter",
+                onAction = onResetFilter,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            val groupedByFolder = remember(filteredItems) {
+                filteredItems.groupBy { item ->
+                    File(item.originalPath).parentFile?.name?.ifBlank { "Root" } ?: "Vault"
+                }
+            }
+            val flatOrderedIds = remember(groupedByFolder) {
+                groupedByFolder.values.flatten().map { it.id }
+            }
+            val indexToItemKey = remember(groupedByFolder) {
+                buildList<String?> {
+                    groupedByFolder.forEach { (_, folderItems) ->
+                        add(null)
+                        folderItems.forEach { add(it.id.toString()) }
+                    }
+                }
+            }
+            val vaultListState = rememberLazyListState()
+
+            if (selectedIds.isNotEmpty() && !isDecoyMode) {
+                RangeSelectionBar(
+                    selectedCount = selectedIds.size,
+                    onSelectRange = if (selectedIds.size >= 2) {
+                        { onFillSelectedRange(flatOrderedIds) }
+                    } else null,
+                    onSelectAll = onSelectAllVisible,
+                    onClear = onClearSelection
+                )
+            }
+
+            LazyColumn(
+                state = vaultListState,
+                modifier = Modifier
+                    .weight(1f)
+                    .rangeDragSelectable(
+                        listState = vaultListState,
+                        enabled = !isDecoyMode && flatOrderedIds.isNotEmpty(),
+                        keyAtListIndex = { idx -> indexToItemKey.getOrNull(idx) },
+                        isSelected = { key -> key.toLongOrNull()?.let { it in selectedIds } == true },
+                        onSetSelected = { key, sel -> key.toLongOrNull()?.let { onSetItemSelected(it, sel) } },
+                        onTick = { haptics.tap() }
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                contentPadding = PaddingValues(bottom = Spacing.lg)
+            ) {
+                groupedByFolder.forEach { (folderName, folderItems) ->
+                    val folderIds = folderItems.map { it.id }
+                    val folderSelected = folderIds.count { it in selectedIds }
+                    stickyHeader(key = "vault_hdr_$folderName") {
+                        StickyFolderHeader(
+                            folderTitle = folderName,
+                            itemCount = folderItems.size,
+                            totalBytes = folderItems.sumOf { it.sizeBytes },
+                            selectedCount = folderSelected,
+                            onToggleSelectFolder = if (!isDecoyMode) {
+                                {
+                                    val selectAllInFolder = folderSelected < folderIds.size
+                                    onSetIdsSelected(folderIds, selectAllInFolder)
+                                }
+                            } else null
+                        )
+                    }
+                    items(folderItems, key = { it.id }) { item ->
+                        VaultItemRow(
+                            item = item,
+                            isSelected = item.id in selectedIds,
+                            selectionActive = selectedIds.isNotEmpty(),
+                            loadThumb = { loadThumb(item) },
+                            onInspect = {
+                                if (selectedIds.isNotEmpty()) onToggleSelection(item.id)
+                                else onInspectItem(item)
+                            },
+                            onToggleSelect = { onToggleSelection(item.id) },
+                            onRestore = { onRestoreItem(item) },
+                            onShred = { onShredItem(item) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

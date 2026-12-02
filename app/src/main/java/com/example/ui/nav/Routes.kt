@@ -3,6 +3,8 @@ package com.example.ui.nav
 sealed class Route(val path: String) {
     data object Onboarding : Route("onboarding")
     data object Home : Route("home")
+    data object Clean : Route("clean")
+    data object Tools : Route("tools")
     data object Duplicates : Route("duplicates")
     data object Junk : Route("junk")
     data object Storage : Route("storage")

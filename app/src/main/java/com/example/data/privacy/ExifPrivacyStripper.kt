@@ -115,11 +115,13 @@ class ExifPrivacyStripper(
                         mime = null,
                         extension = file.extension.lowercase()
                     )
-                    val outcome = recycleBinManager.moveToTrash(backupMedia)
-                    if (outcome is TrashOutcome.Ok) {
-                        backupIds.add(outcome.entity.id)
-                    } else {
-                        tempBackup.delete()
+                    when (val outcome = recycleBinManager.moveToTrash(backupMedia)) {
+                        is TrashOutcome.Ok -> backupIds.add(outcome.entity.id)
+                        is TrashOutcome.Fail -> {
+                            tempBackup.delete()
+                            failures.add("${file.name}: Backup failed (${outcome.reason})")
+                            continue
+                        }
                     }
                 }
 

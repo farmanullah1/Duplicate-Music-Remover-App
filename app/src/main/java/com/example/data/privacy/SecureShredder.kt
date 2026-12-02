@@ -17,12 +17,16 @@ import kotlin.math.min
 data class SecureShredResult(
     val shreddedCount: Int,
     val shreddedBytes: Long,
-    val failures: List<String>
+    val failures: List<String>,
+    val storageNote: String = SecureShredder.FLASH_STORAGE_DISCLAIMER
 )
 
 /**
- * Performs multi-pass non-recoverable data wiping (cryptographic random overwrite + zero fill + fsync)
+ * Performs multi-pass best-effort data wiping (cryptographic random overwrite + zero fill + fsync)
  * followed by filename randomization and deletion for sensitive personal documents or media.
+ *
+ * Note: On modern flash/UFS/F2FS storage, wear-leveling or OS-managed copies may retain physical
+ * blocks until trimmed; wiping guarantees logical file blocks are overwritten prior to unlinking.
  */
 class SecureShredder(
     private val scannedFileDao: ScannedFileDao? = null,
@@ -128,5 +132,7 @@ class SecureShredder(
 
     companion object {
         private const val BUFFER_SIZE = 65_536
+        const val FLASH_STORAGE_DISCLAIMER: String =
+            "Best-effort wipe: overwrites logical file bytes and unlinks the entry. On flash/F2FS storage, wear-leveling or OS thumbnails may retain physical blocks until trimmed."
     }
 }

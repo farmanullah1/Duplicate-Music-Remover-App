@@ -434,7 +434,7 @@ fun FilePreviewContent(
             title = { Text("Shred File Permanently?", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "\"${file.name}\" (${Formatters.formatBytes(file.sizeBytes)}) will be overwritten with cryptographic random bytes + zeros and permanently deleted.\n\nThis bypasses the Recycle Bin and cannot be undone.",
+                    "\"${file.name}\" (${Formatters.formatBytes(file.sizeBytes)}) will be overwritten with cryptographic random bytes + zeros and unlinked.\n\nThis bypasses the Recycle Bin and cannot be undone.\n\n${com.example.data.privacy.SecureShredder.FLASH_STORAGE_DISCLAIMER}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

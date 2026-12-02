@@ -28,6 +28,11 @@ import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.model.SavingsMilestone
 import com.example.domain.model.SavingsMilestones
+import com.example.core.ProtectedPathMatcher
+import com.example.data.repository.CleanupHistoryRepository
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +52,9 @@ data class CleanResult(
     val details: List<Pair<String, Long>>,
     val filesCount: Int = 0,
     val totalFreedBytes: Long = 0L,
-    val unlockedMilestone: SavingsMilestone? = null
+    val unlockedMilestone: SavingsMilestone? = null,
+    val movedToTrashBytes: Long = 0L,
+    val permanentlyDeletedBytes: Long = 0L
 )
 
 class JunkViewModel(
@@ -60,7 +67,9 @@ class JunkViewModel(
     private val statsRepository: StatsRepository? = null,
     private val fileRepository: FileRepository? = null,
     private val diagnostics: DiagnosticsLogger? = null,
-    private val scannedFileDao: ScannedFileDao? = null
+    private val scannedFileDao: ScannedFileDao? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null,
+    private val cleanupHistoryRepository: CleanupHistoryRepository? = null
 ) : ViewModel() {
 
     val settings = settingsRepository.flow.stateIn(
@@ -203,42 +212,141 @@ class JunkViewModel(
         }
     }
 
+    private val recycleBinKinds = setOf(
+        JunkKind.APK_INSTALLER,
+        JunkKind.MESSAGING_MEDIA,
+        JunkKind.SCREENSHOTS,
+        JunkKind.OLD_DOWNLOADS,
+        JunkKind.ORPHANED_FOLDERS
+    )
+
+    private fun junkKindToMediaCategory(kind: JunkKind): MediaCategory = when (kind) {
+        JunkKind.APK_INSTALLER -> MediaCategory.APK
+        JunkKind.SCREENSHOTS -> MediaCategory.IMAGE
+        JunkKind.OLD_DOWNLOADS -> MediaCategory.DOCUMENT
+        JunkKind.TEMP_LOG -> MediaCategory.DOCUMENT
+        JunkKind.THUMBNAILS -> MediaCategory.IMAGE
+        JunkKind.MESSAGING_MEDIA, JunkKind.ORPHANED_FOLDERS -> MediaCategory.OTHER
+        else -> MediaCategory.OTHER
+    }
+
+    private fun buildCandidatesForCategory(cat: JunkCategoryResult): List<CleanupCandidate> {
+        val mediaCat = junkKindToMediaCategory(cat.kind)
+        return cat.items.map { item ->
+            val f = File(item.path)
+            CleanupCandidate(
+                file = MediaFile(
+                    path = item.path,
+                    name = f.name.ifBlank { cat.kind.name },
+                    sizeBytes = item.sizeBytes,
+                    modifiedMs = item.modifiedMs,
+                    category = mediaCat,
+                    mime = null,
+                    extension = item.path.substringAfterLast('.', "").lowercase()
+                ),
+                isDirectory = item.isDir,
+                skipModifiedCheck = true
+            )
+        }
+    }
+
     fun cleanSelectedJunk(onFinished: (CleanResult) -> Unit) {
         viewModelScope.launch {
             try {
-                val statBefore = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
                 val categories = _junkCategories.value
                 val selected = _selectedKinds.value
 
                 val details = mutableListOf<Pair<String, Long>>()
-                var totalFreed = 0L
+                var movedToTrashBytes = 0L
+                var permanentlyDeletedBytes = 0L
                 var cleanedCount = 0
 
-                val recycleBinKinds = setOf(
-                    JunkKind.APK_INSTALLER,
-                    JunkKind.MESSAGING_MEDIA,
-                    JunkKind.SCREENSHOTS,
-                    JunkKind.OLD_DOWNLOADS,
-                    JunkKind.ORPHANED_FOLDERS
-                )
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    val selectedCats = categories.filter { it.kind in selected }
+                    val trashCats = selectedCats.filter { it.kind in recycleBinKinds }
+                    val permCats = selectedCats.filter { it.kind !in recycleBinKinds }
+
+                    if (trashCats.isNotEmpty()) {
+                        val candidates = trashCats.flatMap { buildCandidatesForCategory(it) }
+                        val res = safePipeline.execute(
+                            action = CleanupAction.MOVE_TO_TRASH,
+                            toolSource = "JUNK_CLEANER",
+                            summaryTitle = "Junk Cleaner · Staged (${trashCats.size} categor${if (trashCats.size == 1) "y" else "ies"})",
+                            candidates = candidates
+                        )
+                        movedToTrashBytes += res.movedToTrashBytes
+                        cleanedCount += res.succeededCount
+                        val outcomeByPath = res.outcomes.associateBy { it.path }
+                        trashCats.forEach { cat ->
+                            val catMoved = cat.items.sumOf { outcomeByPath[it.path]?.bytes ?: 0L }
+                            details.add(cat.kind.name to catMoved)
+                        }
+                    }
+
+                    if (permCats.isNotEmpty()) {
+                        val candidates = permCats.flatMap { buildCandidatesForCategory(it) }
+                        val res = safePipeline.execute(
+                            action = CleanupAction.DELETE_PERMANENT,
+                            toolSource = "JUNK_CLEANER",
+                            summaryTitle = "Junk Cleaner · Ephemeral (${permCats.size} categor${if (permCats.size == 1) "y" else "ies"})",
+                            candidates = candidates
+                        )
+                        permanentlyDeletedBytes += res.permanentlyDeletedBytes
+                        cleanedCount += res.succeededCount
+                        val outcomeByPath = res.outcomes.associateBy { it.path }
+                        permCats.forEach { cat ->
+                            val catDeleted = cat.items.sumOf { outcomeByPath[it.path]?.bytes ?: 0L }
+                            details.add(cat.kind.name to catDeleted)
+                        }
+                    }
+
+                    statsRepository?.refresh()
+                    val session = scanSessionDao.latestSnapshot()
+                    val lifetimeFreed = statsRepository?.snapshot()?.totalFreedBytes
+                        ?: (session?.freedBytes ?: permanentlyDeletedBytes)
+                    val curSettings = settingsRepository.flow.first()
+                    val newly = SavingsMilestones.newlyUnlocked(lifetimeFreed, curSettings.unlockedMilestones)
+                    if (newly.isNotEmpty()) {
+                        settingsRepository.update {
+                            it.copy(unlockedMilestones = it.unlockedMilestones + newly.map { m -> m.id })
+                        }
+                    }
+
+                    val combinedCleaned = movedToTrashBytes + permanentlyDeletedBytes
+                    val result = CleanResult(
+                        freedBytes = combinedCleaned,
+                        details = details,
+                        filesCount = cleanedCount,
+                        totalFreedBytes = lifetimeFreed,
+                        unlockedMilestone = newly.lastOrNull(),
+                        movedToTrashBytes = movedToTrashBytes,
+                        permanentlyDeletedBytes = permanentlyDeletedBytes
+                    )
+                    _cleanResult.value = result
+                    scanJunk()
+                    onFinished(result)
+                    return@launch
+                }
+
+                // Legacy fallback when safeCleanupUseCase is omitted (e.g. unit tests)
+                val statBefore = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+                val curSettings = settingsRepository.flow.first()
+                val protectedFolders = curSettings.protectedFolders
 
                 for (cat in categories) {
                     if (cat.kind in selected) {
-                        var catFreed = 0L
+                        var catBytes = 0L
+                        val allowedItems = cat.items.filterNot {
+                            ProtectedPathMatcher.isProtected(it.path, protectedFolders)
+                        }
                         if (cat.kind in recycleBinKinds) {
-                            // Safe move to recycle bin (expanding directories recursively into MediaFile entries)
-                            val mediaFiles = cat.items.flatMap { item ->
+                            val mediaFiles = allowedItems.flatMap { item ->
                                 val f = File(item.path)
-                                val catType = when (cat.kind) {
-                                    JunkKind.APK_INSTALLER -> MediaCategory.APK
-                                    JunkKind.SCREENSHOTS -> MediaCategory.IMAGE
-                                    JunkKind.OLD_DOWNLOADS -> MediaCategory.DOCUMENT
-                                    JunkKind.MESSAGING_MEDIA, JunkKind.ORPHANED_FOLDERS -> MediaCategory.OTHER
-                                    else -> MediaCategory.OTHER
-                                }
+                                val catType = junkKindToMediaCategory(cat.kind)
                                 if (item.isDir && f.isDirectory) {
                                     f.walkTopDown()
-                                        .filter { it.isFile }
+                                        .filter { it.isFile && !ProtectedPathMatcher.isProtected(it.absolutePath, protectedFolders) }
                                         .map { child ->
                                             MediaFile(
                                                 path = child.absolutePath,
@@ -267,7 +375,7 @@ class JunkViewModel(
                             }
                             val res = trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))
                             if (cat.kind == JunkKind.ORPHANED_FOLDERS) {
-                                cat.items.forEach { dirItem ->
+                                allowedItems.forEach { dirItem ->
                                     val d = File(dirItem.path)
                                     if (d.exists() && d.isDirectory && d.walkTopDown().none { it.isFile }) {
                                         runCatching { d.deleteRecursively() }
@@ -275,17 +383,18 @@ class JunkViewModel(
                                 }
                             }
                             cleanedCount += res.succeeded.size
-                            catFreed = res.bytes
+                            catBytes = res.bytes
+                            movedToTrashBytes += catBytes
                         } else {
-                            // Direct removal for temporary, cache, and empty files/folders
-                            for (item in cat.items) {
+                            for (item in allowedItems) {
                                 try {
                                     val f = File(item.path)
                                     if (f.exists()) {
                                         val s = item.sizeBytes
                                         val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
                                         if (deleted) {
-                                            catFreed += s
+                                            catBytes += s
+                                            permanentlyDeletedBytes += s
                                             cleanedCount++
                                         }
                                     }
@@ -298,21 +407,31 @@ class JunkViewModel(
                                 }
                             }
                         }
-                        totalFreed += catFreed
-                        details.add(cat.kind.name to catFreed)
+                        details.add(cat.kind.name to catBytes)
                     }
                 }
 
                 val statAfter = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-                val measuredFreed = (statAfter - statBefore).coerceAtLeast(totalFreed)
+                val measuredPermFreed = if (permanentlyDeletedBytes > 0L) {
+                    (statAfter - statBefore).coerceAtLeast(permanentlyDeletedBytes)
+                } else {
+                    0L
+                }
 
                 val session = scanSessionDao.latestSnapshot()
-                if (session != null) {
-                    scanSessionDao.update(session.copy(freedBytes = session.freedBytes + measuredFreed))
+                if (session != null && (measuredPermFreed > 0L || movedToTrashBytes > 0L)) {
+                    scanSessionDao.update(
+                        session.copy(
+                            freedBytes = session.freedBytes + measuredPermFreed,
+                            movedToTrashBytes = session.movedToTrashBytes + movedToTrashBytes
+                        )
+                    )
+                }
+                if (measuredPermFreed > 0L) {
+                    settingsRepository.recordFreedTowardGoal(measuredPermFreed)
                 }
                 statsRepository?.refresh()
-                val lifetimeFreed = statsRepository?.snapshot()?.totalFreedBytes ?: (session?.freedBytes ?: measuredFreed)
-                val curSettings = settingsRepository.flow.first()
+                val lifetimeFreed = statsRepository?.snapshot()?.totalFreedBytes ?: (session?.freedBytes ?: measuredPermFreed)
                 val newly = SavingsMilestones.newlyUnlocked(lifetimeFreed, curSettings.unlockedMilestones)
                 if (newly.isNotEmpty()) {
                     settingsRepository.update {
@@ -321,14 +440,16 @@ class JunkViewModel(
                 }
 
                 val result = CleanResult(
-                    freedBytes = measuredFreed,
+                    freedBytes = measuredPermFreed + movedToTrashBytes,
                     details = details,
                     filesCount = cleanedCount,
                     totalFreedBytes = lifetimeFreed,
-                    unlockedMilestone = newly.lastOrNull()
+                    unlockedMilestone = newly.lastOrNull(),
+                    movedToTrashBytes = movedToTrashBytes,
+                    permanentlyDeletedBytes = measuredPermFreed
                 )
                 _cleanResult.value = result
-                scanJunk() // Refresh remaining
+                scanJunk()
                 onFinished(result)
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Junk cleanup failed", t)
@@ -341,29 +462,96 @@ class JunkViewModel(
     fun cleanSingleCategory(kind: JunkKind, onFinished: (Long) -> Unit) {
         viewModelScope.launch {
             try {
-                val cat = _junkCategories.value.firstOrNull { it.kind == kind } ?: return@launch
-                var freed = 0L
-                for (item in cat.items) {
-                    try {
-                        val f = File(item.path)
-                        if (f.exists()) {
-                            val s = item.sizeBytes
-                            val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
-                            if (deleted) freed += s
+                val cat = _junkCategories.value.firstOrNull { it.kind == kind } ?: run {
+                    onFinished(0L)
+                    return@launch
+                }
+                val action = if (kind in recycleBinKinds) {
+                    CleanupAction.MOVE_TO_TRASH
+                } else {
+                    CleanupAction.DELETE_PERMANENT
+                }
+                val processedBytes: Long
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    val candidates = buildCandidatesForCategory(cat)
+                    val summary = safePipeline.execute(
+                        action = action,
+                        toolSource = "JUNK_CLEANER",
+                        summaryTitle = "Junk · ${kind.name.replace('_', ' ')}",
+                        candidates = candidates
+                    )
+                    processedBytes = summary.totalProcessedBytes
+                } else {
+                    val protectedFolders = settingsRepository.flow.first().protectedFolders
+                    val allowedItems = cat.items.filterNot {
+                        ProtectedPathMatcher.isProtected(it.path, protectedFolders)
+                    }
+                    if (kind in recycleBinKinds) {
+                        val mediaFiles = allowedItems.flatMap { item ->
+                            val f = File(item.path)
+                            val catType = junkKindToMediaCategory(kind)
+                            if (item.isDir && f.isDirectory) {
+                                f.walkTopDown().filter { it.isFile }.map { child ->
+                                    MediaFile(
+                                        path = child.absolutePath,
+                                        name = child.name,
+                                        sizeBytes = child.length(),
+                                        modifiedMs = child.lastModified(),
+                                        category = catType,
+                                        mime = null,
+                                        extension = child.extension
+                                    )
+                                }.toList()
+                            } else {
+                                listOf(
+                                    MediaFile(
+                                        path = item.path,
+                                        name = f.name,
+                                        sizeBytes = item.sizeBytes,
+                                        modifiedMs = item.modifiedMs,
+                                        category = catType,
+                                        mime = null,
+                                        extension = item.path.substringAfterLast('.', "")
+                                    )
+                                )
+                            }
                         }
-                    } catch (e: Exception) {
-                        diagnostics?.logWarning(
-                            DiagnosticsSubsystem.TRASH,
-                            "Skipped locked item: ${File(item.path).name}",
-                            e.localizedMessage
-                        )
+                        processedBytes = trashUseCase.trashFromGroups(mapOf(0L to mediaFiles)).bytes
+                    } else {
+                        var deletedBytes = 0L
+                        for (item in allowedItems) {
+                            try {
+                                val f = File(item.path)
+                                if (f.exists()) {
+                                    val s = item.sizeBytes
+                                    val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
+                                    if (deleted) deletedBytes += s
+                                }
+                            } catch (e: Exception) {
+                                diagnostics?.logWarning(
+                                    DiagnosticsSubsystem.TRASH,
+                                    "Skipped locked item: ${File(item.path).name}",
+                                    e.localizedMessage
+                                )
+                            }
+                        }
+                        if (deletedBytes > 0L) {
+                            val session = scanSessionDao.latestSnapshot()
+                            if (session != null) {
+                                scanSessionDao.update(session.copy(freedBytes = session.freedBytes + deletedBytes))
+                            }
+                            settingsRepository.recordFreedTowardGoal(deletedBytes)
+                        }
+                        processedBytes = deletedBytes
                     }
                 }
                 _junkCategories.value = _junkCategories.value.filter { it.kind != kind }
                 val currentSel = _selectedKinds.value.toMutableSet()
                 currentSel.remove(kind)
                 _selectedKinds.value = currentSel
-                onFinished(freed)
+                statsRepository?.refresh()
+                onFinished(processedBytes)
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning ${kind.name}", t)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Category Clean Error", t.localizedMessage ?: "Failed")
@@ -419,6 +607,28 @@ class JunkViewModel(
                         extension = path.substringAfterLast('.', "")
                     )
                 }
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    val summary = safePipeline.execute(
+                        action = CleanupAction.MOVE_TO_TRASH,
+                        toolSource = "LARGE_FILES",
+                        summaryTitle = "Large Files (${mediaFiles.size} file${if (mediaFiles.size == 1) "" else "s"})",
+                        candidates = mediaFiles.map { CleanupCandidate(file = it) }
+                    )
+                    if (summary.failedMessages.isNotEmpty()) {
+                        diagnostics?.logWarning(
+                            DiagnosticsSubsystem.TRASH,
+                            "Some large files could not be moved",
+                            summary.failedMessages.first()
+                        )
+                    }
+                    _selectedLargeFiles.value = emptySet()
+                    statsRepository?.refresh()
+                    loadLargeFiles(settings.value.largeFileThresholdMb)
+                    onFinished(summary.succeededCount, summary.trashIds)
+                    return@launch
+                }
+
                 val res = trashUseCase.trashFromGroups(mapOf(0L to mediaFiles))
                 if (res.failed.isNotEmpty()) {
                     diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, "Some large files could not be moved", res.failed.first())

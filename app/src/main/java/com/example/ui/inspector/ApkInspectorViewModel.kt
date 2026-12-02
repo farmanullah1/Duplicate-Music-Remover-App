@@ -18,6 +18,9 @@ import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.model.SavingsMilestone
 import com.example.domain.model.SavingsMilestones
+import com.example.domain.usecase.CleanupAction
+import com.example.domain.usecase.CleanupCandidate
+import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
 import com.example.ui.duplicates.DuplicatesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +60,8 @@ class ApkInspectorViewModel(
     private val statsRepository: StatsRepository,
     private val diagnostics: DiagnosticsLogger? = null,
     private val vaultRepository: VaultRepository? = null,
-    private val cleanupHistoryRepository: CleanupHistoryRepository? = null
+    private val cleanupHistoryRepository: CleanupHistoryRepository? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -237,13 +241,46 @@ class ApkInspectorViewModel(
                 val allMedia = apkMedia + dlMedia
                 if (allMedia.isEmpty()) return@launch
 
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    val summary = safePipeline.execute(
+                        action = CleanupAction.MOVE_TO_TRASH,
+                        toolSource = "DOWNLOADS_ORGANIZER",
+                        summaryTitle = "Downloads & Archives (${allMedia.size} file${if (allMedia.size == 1) "" else "s"})",
+                        candidates = allMedia.map { CleanupCandidate(file = it) }
+                    )
+                    _selectedPaths.value = emptySet()
+                    statsRepository.refresh()
+
+                    val statsSnap = statsRepository.snapshot()
+                    val curSettings = settingsRepository.flow.first()
+                    val newly = SavingsMilestones.newlyUnlocked(statsSnap.totalFreedBytes, curSettings.unlockedMilestones)
+                    if (newly.isNotEmpty()) {
+                        settingsRepository.update {
+                            it.copy(unlockedMilestones = it.unlockedMilestones + newly.map { m -> m.id })
+                        }
+                    }
+
+                    if (summary.succeededCount > 0) {
+                        _summary.value = InspectorSummary(
+                            freedBytes = summary.movedToTrashBytes,
+                            count = summary.succeededCount,
+                            totalFreedBytes = statsSnap.totalFreedBytes,
+                            unlockedMilestone = newly.lastOrNull()
+                        )
+                        onMessage("Moved ${summary.succeededCount} items to Recycle Bin")
+                    } else if (summary.failedMessages.isNotEmpty()) {
+                        diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, "APK move had failures", summary.failedMessages.first())
+                        onMessage("Could not move: ${summary.failedMessages.first()}")
+                    }
+                    refresh()
+                    return@launch
+                }
+
                 val res = trashUseCase.trashFromGroups(mapOf(0L to allMedia))
                 _selectedPaths.value = emptySet()
                 statsRepository.refresh()
 
-                if (res.bytes > 0L) {
-                    settingsRepository.recordFreedTowardGoal(res.bytes)
-                }
                 if (res.succeeded.isNotEmpty()) {
                     runCatching {
                         cleanupHistoryRepository?.recordRun(
@@ -252,7 +289,9 @@ class ApkInspectorViewModel(
                             itemCount = res.succeeded.size,
                             bytesFreed = res.bytes,
                             trashIds = res.succeeded.map { it.id },
-                            sampleNames = res.succeeded.take(4).map { it.name }
+                            sampleNames = res.succeeded.take(4).map { it.name },
+                            movedToTrashBytes = res.bytes,
+                            actionType = CleanupAction.MOVE_TO_TRASH.name
                         )
                     }
                 }

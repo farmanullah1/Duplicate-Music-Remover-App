@@ -16,6 +16,7 @@ import com.example.data.repository.StatsRepository
 import com.example.data.settings.SettingsRepository
 import com.example.data.trash.RecycleBinManager
 import com.example.domain.model.MediaCategory
+import com.example.domain.usecase.SafeCleanupUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +59,8 @@ class MediaCompressorViewModel(
     private val settingsRepository: SettingsRepository? = null,
     private val diagnostics: DiagnosticsLogger? = null,
     private val exifPrivacyStripper: ExifPrivacyStripper? = null,
-    private val recycleBinManager: RecycleBinManager? = null
+    private val recycleBinManager: RecycleBinManager? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CompressorUiState())
@@ -214,6 +216,7 @@ class MediaCompressorViewModel(
             var totalFreed = 0L
             var successCount = 0
             var failedCount = 0
+            val compressedNames = mutableListOf<String>()
             try {
                 val imageQuality = _uiState.value.quality
                 val videoPreset = _uiState.value.videoPreset
@@ -236,6 +239,7 @@ class MediaCompressorViewModel(
                             if (res.success) {
                                 totalFreed += res.freedBytes
                                 successCount++
+                                compressedNames.add(item.file.name)
                             } else {
                                 failedCount++
                             }
@@ -255,6 +259,7 @@ class MediaCompressorViewModel(
                             if (res.success) {
                                 totalFreed += res.freedBytes
                                 successCount++
+                                compressedNames.add(item.file.name)
                             } else {
                                 failedCount++
                             }
@@ -271,10 +276,21 @@ class MediaCompressorViewModel(
                     )
                 }
 
-                if (totalFreed > 0L) {
-                    settingsRepository?.recordFreedTowardGoal(totalFreed)
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null && (successCount > 0 || totalFreed > 0L)) {
+                    safePipeline.recordCompressionSavings(
+                        toolSource = "MEDIA_COMPRESSOR",
+                        summaryTitle = "Media Compressor ($successCount file${if (successCount == 1) "" else "s"})",
+                        itemCount = successCount,
+                        savedBytes = totalFreed,
+                        sampleNames = compressedNames.take(4)
+                    )
+                } else {
+                    if (totalFreed > 0L) {
+                        settingsRepository?.recordFreedTowardGoal(totalFreed)
+                    }
+                    statsRepository.refresh()
                 }
-                statsRepository.refresh()
                 _uiState.update {
                     it.copy(
                         isCompressing = false,
@@ -290,7 +306,16 @@ class MediaCompressorViewModel(
                 onFinished(successCount, totalFreed)
             } catch (e: CancellationException) {
                 activeCancelCallback = null
-                if (totalFreed > 0L) {
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null && (successCount > 0 || totalFreed > 0L)) {
+                    safePipeline.recordCompressionSavings(
+                        toolSource = "MEDIA_COMPRESSOR",
+                        summaryTitle = "Media Compressor ($successCount file${if (successCount == 1) "" else "s"})",
+                        itemCount = successCount,
+                        savedBytes = totalFreed,
+                        sampleNames = compressedNames.take(4)
+                    )
+                } else if (totalFreed > 0L) {
                     settingsRepository?.recordFreedTowardGoal(totalFreed)
                     statsRepository.refresh()
                 }

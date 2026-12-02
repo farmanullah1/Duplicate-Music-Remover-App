@@ -1,7 +1,9 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.util.LruCache
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.annotation.DrawableRes
@@ -32,6 +34,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.core.Formatters
 import com.example.data.settings.AccentPalette
 import com.example.domain.model.MediaCategory
@@ -57,31 +62,13 @@ fun SafaiCard(
     tonal: Boolean = false,
     brush: Brush? = null,
     content: @Composable ColumnScope.() -> Unit
-) {
-    val shape = MaterialTheme.shapes.large
-    val highContrast = LocalHighContrast.current
-    val borderWidth = if (highContrast) 1.5.dp else 1.dp
-    val borderColor = if (highContrast) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier),
-        shape = shape,
-        color = if (brush != null) Color.Transparent else if (tonal) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(borderWidth, borderColor)
-    ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (brush != null) Modifier.background(brush) else Modifier)
-                    .padding(Spacing.md),
-                content = content
-            )
-        }
-    }
-}
+) = GlassCard(
+    modifier = modifier,
+    onClick = onClick,
+    level = if (tonal) GlassSurfaceLevel.Pill else GlassSurfaceLevel.Card,
+    brush = brush,
+    content = content
+)
 
 @Composable
 fun SafetyBadgeChip(
@@ -380,61 +367,15 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     @DrawableRes illustrationRes: Int? = null
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        if (illustrationRes != null) {
-            Surface(
-                modifier = Modifier.size(width = 180.dp, height = 132.dp),
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                tonalElevation = 2.dp
-            ) {
-                Image(
-                    painter = painterResource(id = illustrationRes),
-                    contentDescription = title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
-                contentAlignment = Alignment.Center
-            ) {
-                IconBadge(icon = icon, tint = MaterialTheme.colorScheme.primary, size = Sizes.iconHero)
-            }
-        }
-        Spacer(Modifier.height(Spacing.md))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(Spacing.xs))
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 340.dp)
-        )
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(Spacing.lg))
-            PrimaryButton(text = actionLabel, onClick = onAction)
-        }
-    }
-}
+) = GlassEmptyState(
+    icon = icon,
+    title = title,
+    message = message,
+    modifier = modifier,
+    actionLabel = actionLabel,
+    onAction = onAction,
+    illustrationRes = illustrationRes
+)
 
 data class QuickFilterOption<T>(
     val id: T,
@@ -585,43 +526,13 @@ fun PermissionCard(
     buttonLabel: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
-) {
-    SafaiCard(
-        modifier = modifier,
-        tonal = true
-    ) {
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
-        ) {
-            IconBadge(
-                icon = Icons.Rounded.Security,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(Spacing.xxs))
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(Spacing.sm))
-                Button(
-                    onClick = onClick,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(buttonLabel)
-                }
-            }
-        }
-    }
-}
+) = GlassPermissionCard(
+    title = title,
+    text = text,
+    buttonLabel = buttonLabel,
+    onClick = onClick,
+    modifier = modifier
+)
 
 @Composable
 fun ProgressRing(
@@ -712,48 +623,41 @@ fun SelectionBottomBar(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     label: String = "Clean"
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 6.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
-                Text(
-                    text = "$count files · ${Formatters.formatBytes(size)}",
-                    style = MonoMetricStyle.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                TextButton(
-                    onClick = onClear,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
-                ) {
-                    Text(
-                        text = "Clear selection",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            DangerButton(
-                text = "$label ${Formatters.formatBytes(size)}",
-                onClick = onDelete,
-                modifier = Modifier.heightIn(min = 48.dp)
-            )
+) = GlassSelectionBar(
+    count = count,
+    size = size,
+    onClear = onClear,
+    onDelete = onDelete,
+    modifier = modifier,
+    label = label
+)
+
+private object AudioAlbumArtCache {
+    private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
+
+    fun get(key: String): Bitmap? = cache.get(key)
+
+    fun put(key: String, bitmap: Bitmap) {
+        if (bitmap.byteCount <= 2 * 1024 * 1024) {
+            cache.put(key, bitmap)
         }
+    }
+
+    fun decodeSampled(bytes: ByteArray, targetPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val req = targetPx.coerceAtLeast(64)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= req && bounds.outHeight / (sample * 2) >= req) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 }
 
@@ -763,6 +667,11 @@ fun ThumbnailImage(
     modifier: Modifier = Modifier,
     size: Dp = Sizes.thumb
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val targetPx = remember(size, density.density) {
+        with(density) { size.roundToPx().coerceAtLeast(64) }
+    }
     val shape = RoundedCornerShape(12.dp)
     val base = modifier
         .size(size)
@@ -770,20 +679,34 @@ fun ThumbnailImage(
 
     when (file.category) {
         MediaCategory.IMAGE -> {
+            val request = remember(file.uri, file.path, targetPx, context) {
+                ImageRequest.Builder(context)
+                    .data(file.uri ?: file.path)
+                    .size(targetPx)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = file.uri ?: file.path,
+                model = request,
                 contentDescription = file.name,
                 modifier = base,
                 contentScale = ContentScale.Crop
             )
         }
         MediaCategory.VIDEO -> {
+            val request = remember(file.uri, file.path, targetPx, context) {
+                ImageRequest.Builder(context)
+                    .data(file.uri ?: file.path)
+                    .size(targetPx)
+                    .crossfade(false)
+                    .build()
+            }
             Box(
                 modifier = base,
                 contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
-                    model = file.uri ?: file.path,
+                    model = request,
                     contentDescription = file.name,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
@@ -804,21 +727,28 @@ fun ThumbnailImage(
             }
         }
         MediaCategory.AUDIO -> {
-            var albumArt by remember(file.path) { mutableStateOf<android.graphics.Bitmap?>(null) }
-            LaunchedEffect(file.path) {
-                withContext(Dispatchers.IO) {
-                    val r = MediaMetadataRetriever()
-                    try {
-                        r.setDataSource(file.path)
-                        val pic = r.embeddedPicture
-                        if (pic != null) {
-                            albumArt = BitmapFactory.decodeByteArray(pic, 0, pic.size)
+            val cacheKey = "${file.path}:${file.modifiedMs}:$targetPx"
+            var albumArt by remember(cacheKey) { mutableStateOf(AudioAlbumArtCache.get(cacheKey)) }
+            LaunchedEffect(cacheKey) {
+                if (albumArt == null) {
+                    val decoded = withContext(Dispatchers.IO) {
+                        AudioAlbumArtCache.get(cacheKey) ?: run {
+                            val r = MediaMetadataRetriever()
+                            try {
+                                r.setDataSource(file.path)
+                                val pic = r.embeddedPicture
+                                pic?.let { AudioAlbumArtCache.decodeSampled(it, targetPx) }?.also {
+                                    AudioAlbumArtCache.put(cacheKey, it)
+                                }
+                            } catch (e: Exception) {
+                                android.util.Log.d("ThumbnailImage", "Album art read skipped for ${file.name}", e)
+                                null
+                            } finally {
+                                runCatching { r.release() }
+                            }
                         }
-                    } catch (e: Exception) {
-                        android.util.Log.d("ThumbnailImage", "Album art read skipped for ${file.name}", e)
-                    } finally {
-                        runCatching { r.release() }
                     }
+                    albumArt = decoded
                 }
             }
 

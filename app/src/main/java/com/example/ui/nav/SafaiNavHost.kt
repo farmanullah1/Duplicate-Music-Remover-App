@@ -20,6 +20,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.example.ui.audit.PhotoAuditScreen
+import com.example.ui.clean.CleanHubScreen
 import com.example.ui.duplicates.CompareScreen
 import com.example.ui.duplicates.DuplicatesScreen
 import com.example.ui.folders.QuickFolderCleanerScreen
@@ -34,6 +35,7 @@ import com.example.ui.screens.AiMusicStudioScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.social.SocialCleanerScreen
 import com.example.ui.storage.StorageScreen
+import com.example.ui.tools.ToolsHubScreen
 import com.example.ui.vault.PrivateVaultScreen
 import kotlinx.coroutines.launch
 
@@ -46,6 +48,9 @@ fun SafaiNavHost(
     modifier: Modifier = Modifier,
     autoOpenSmartClean: Boolean = false,
     onConsumeAutoSmartClean: () -> Unit = {},
+    onTriggerSmartClean: () -> Unit = {},
+    autoFocusSearch: Boolean = false,
+    onConsumeAutoFocusSearch: () -> Unit = {},
     pendingShareUris: List<android.net.Uri> = emptyList(),
     onClearPendingShareUris: () -> Unit = {}
 ) {
@@ -135,8 +140,44 @@ fun SafaiNavHost(
                 onOpenDiagnostics = { navigateToSettings() },
                 autoOpenSmartClean = autoOpenSmartClean,
                 onConsumeAutoSmartClean = onConsumeAutoSmartClean,
+                autoFocusSearch = autoFocusSearch,
+                onConsumeAutoFocusSearch = onConsumeAutoFocusSearch,
                 onShowSnackbar = { showSnackbar(it) },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
+            )
+        }
+
+        composable(Route.Clean.path) {
+            CleanHubScreen(
+                onSmartClean = onTriggerSmartClean,
+                onNavigateToDuplicates = { cat ->
+                    if (cat != null) navController.navigate("duplicates?category=$cat")
+                    else navController.navigate(Route.Duplicates.path)
+                },
+                onNavigateToPhotoAudit = { navController.navigate(Route.PhotoAudit.path) },
+                onNavigateToJunk = { navController.navigate(Route.Junk.path) },
+                onNavigateToQuickFolders = { navController.navigate(Route.QuickFolders.path) },
+                onNavigateToSocialCleaner = { navController.navigate(Route.SocialCleaner.path) },
+                onNavigateToApkInspector = { navController.navigate(Route.ApkInspector.path) },
+                onNavigateToScan = {
+                    navController.navigate(Route.Home.path) {
+                        popUpTo(Route.Home.path) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+            )
+        }
+
+        composable(Route.Tools.path) {
+            ToolsHubScreen(
+                onNavigateToPrivateVault = { navController.navigate(Route.PrivateVault.path) },
+                onNavigateToCompressor = { navController.navigate(Route.Compressor.path) },
+                onNavigateToStudio = { navController.navigate(Route.AiMusicStudio.path) },
+                onNavigateToRecycleBin = { navController.navigate(Route.RecycleBin.path) },
+                onNavigateToSmartRules = { navController.navigate(Route.SmartRules.path) },
+                onNavigateToCleanupHistory = { navController.navigate(Route.CleanupHistory.path) },
+                onNavigateToSettings = { navigateToSettings() }
             )
         }
 
@@ -282,11 +323,7 @@ fun SafaiNavHost(
 
         composable(Route.Storage.path) {
             StorageScreen(
-                onNavigateBack = {
-                    if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
-                    }
-                },
+                onNavigateBack = null,
                 onNavigateToCompressor = { navController.navigate(Route.Compressor.path) },
                 onNavigateToDuplicates = { cat ->
                     if (cat != null) navController.navigate("duplicates?category=$cat")
@@ -336,7 +373,12 @@ fun SafaiNavHost(
 
         composable(Route.Settings.path) {
             SettingsScreen(
-                onShowSnackbar = { showSnackbar(it) }
+                onShowSnackbar = { showSnackbar(it) },
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Route.Home.path)
+                    }
+                }
             )
         }
     }

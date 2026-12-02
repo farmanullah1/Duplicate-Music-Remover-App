@@ -13,9 +13,11 @@ class NavigationRouteTest {
     @Test
     fun testTopLevelDestinationsAreMinimalFourTabHub() {
         val routes = TOP_LEVEL_DESTINATIONS.map { it.route }
-        assertEquals(listOf("home", "duplicates", "junk", "settings"), routes)
-        assertFalse(routes.contains("storage"))
-        assertFalse(routes.contains("recycle"))
+        assertEquals(listOf("home", "clean", "storage", "tools"), routes)
+        assertFalse(routes.contains("settings"))
+        assertFalse(routes.contains("duplicates"))
+        assertFalse(routes.contains("junk"))
+        assertFalse(routes.contains("recycle_bin"))
         assertFalse(routes.contains(Route.QuickFolders.path))
     }
 

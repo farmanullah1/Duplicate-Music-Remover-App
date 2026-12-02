@@ -23,7 +23,8 @@ data class HomeStats(
     val trashCount: Int,
     val trashBytes: Long,
     val lastScanAt: Long?,
-    val totalFreedBytes: Long
+    val totalFreedBytes: Long,
+    val totalMovedToTrashBytes: Long = 0L
 )
 
 class StatsRepository(
@@ -48,7 +49,8 @@ class StatsRepository(
             recycleBinDao.count(),
             recycleBinDao.totalBytes(),
             scanSessionDao.latest(),
-            scanSessionDao.totalFreed()
+            scanSessionDao.totalFreed(),
+            scanSessionDao.totalMovedToTrash()
         ) { args: Array<Any?> ->
             @Suppress("UNCHECKED_CAST")
             val catTotals = args[0] as List<CategoryTotal>
@@ -58,6 +60,7 @@ class StatsRepository(
             val trashBytes = args[4] as Long
             val latestSession = args[5] as ScanSessionEntity?
             val totalFreed = args[6] as Long
+            val totalMovedToTrash = args[7] as Long
 
             val statFs = StatFs(Environment.getExternalStorageDirectory().path)
             val totalBytes = statFs.totalBytes
@@ -79,7 +82,8 @@ class StatsRepository(
                 trashCount = trashCount,
                 trashBytes = trashBytes,
                 lastScanAt = latestSession?.startedAt,
-                totalFreedBytes = totalFreed
+                totalFreedBytes = totalFreed,
+                totalMovedToTrashBytes = totalMovedToTrash
             )
         }
     }.flowOn(ioDispatcher)
@@ -96,6 +100,7 @@ class StatsRepository(
         val trashBytes = recycleBinDao.totalBytes().first()
         val latestSession = scanSessionDao.latestSnapshot()
         val totalFreed = scanSessionDao.totalFreed().first()
+        val totalMovedToTrash = scanSessionDao.totalMovedToTrash().first()
 
         val catMap = catTotals.associateBy(
             keySelector = {
@@ -113,7 +118,8 @@ class StatsRepository(
             trashCount = trashCount,
             trashBytes = trashBytes,
             lastScanAt = latestSession?.startedAt,
-            totalFreedBytes = totalFreed
+            totalFreedBytes = totalFreed,
+            totalMovedToTrashBytes = totalMovedToTrash
         )
     }
 

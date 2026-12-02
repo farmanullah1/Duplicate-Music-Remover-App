@@ -103,7 +103,9 @@ fun BatchAudioMetadataEditorDialog(
     selectedFiles: List<MediaFile>,
     onSaveBatch: (Map<String, EntryMetadataState>) -> Unit,
     onDismiss: () -> Unit,
-    onAiSuggestTags: (suspend (List<MediaFile>) -> Result<List<SuggestedAudioTag>>)? = null
+    onAiSuggestTags: (suspend (List<MediaFile>) -> Result<List<SuggestedAudioTag>>)? = null,
+    cloudAiEnabled: Boolean = false,
+    onAllowCloudAi: (suspend () -> Unit)? = null
 ) {
     if (selectedFiles.isEmpty()) return
 
@@ -116,6 +118,7 @@ fun BatchAudioMetadataEditorDialog(
     var aiNotesByPath by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var preAiSnapshot by remember { mutableStateOf<Map<String, EntryMetadataState>?>(null) }
     var aiRevision by remember { mutableIntStateOf(0) }
+    var showCloudAiConsent by remember { mutableStateOf(false) }
 
     // Uniform batch inputs
     var batchTitle by remember { mutableStateOf("") }
@@ -154,7 +157,7 @@ fun BatchAudioMetadataEditorDialog(
         if (!commonAlb.isNullOrBlank()) batchAlbum = commonAlb
     }
 
-    val runAiSuggest: () -> Unit = {
+    val executeAiSuggest: () -> Unit = {
         if (onAiSuggestTags != null && !isAiSuggesting) {
             scope.launch {
                 isAiSuggesting = true
@@ -184,9 +187,23 @@ fun BatchAudioMetadataEditorDialog(
                         selectedTab = 1
                     }
                 }.onFailure { err ->
-                    aiError = err.localizedMessage ?: "AI tag suggestion failed"
+                    if (err is com.example.data.ai.CloudAiConsentRequiredException && onAllowCloudAi != null) {
+                        showCloudAiConsent = true
+                    } else {
+                        aiError = err.localizedMessage ?: "AI tag suggestion failed"
+                    }
                 }
                 isAiSuggesting = false
+            }
+        }
+    }
+
+    val runAiSuggest: () -> Unit = {
+        if (onAiSuggestTags != null && !isAiSuggesting) {
+            if (!cloudAiEnabled && onAllowCloudAi != null) {
+                showCloudAiConsent = true
+            } else {
+                executeAiSuggest()
             }
         }
     }
@@ -535,6 +552,21 @@ fun BatchAudioMetadataEditorDialog(
                 }
             }
         }
+    }
+
+    if (showCloudAiConsent && onAllowCloudAi != null) {
+        CloudAiConsentDialog(
+            featureTitle = "AI Clean Track Tags",
+            sharedDataSummary = "Sends up to 25 audio filenames, folder names, and existing ID3 tag strings to Gemini to normalize titles, artists, and albums. Audio files are never uploaded.",
+            onAllowAndContinue = {
+                showCloudAiConsent = false
+                scope.launch {
+                    onAllowCloudAi()
+                    executeAiSuggest()
+                }
+            },
+            onDismiss = { showCloudAiConsent = false }
+        )
     }
 }
 

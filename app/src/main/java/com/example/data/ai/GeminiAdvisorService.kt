@@ -6,6 +6,7 @@ import android.util.Log
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.Formatters
+import com.example.data.settings.SettingsRepository
 import com.example.domain.model.MediaFile
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -15,6 +16,7 @@ import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -71,12 +73,24 @@ data class BurstKeeperRecommendation(
     val rationale: String
 )
 
+class CloudAiConsentRequiredException(
+    message: String = "Cloud AI requires explicit opt-in. Review and allow Cloud AI in the consent dialog or Settings → Privacy Center."
+) : IllegalStateException(message)
+
 class GeminiAdvisorService(
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val settingsRepository: SettingsRepository? = null,
+    private val consentChecker: (suspend () -> Boolean)? = null
 ) {
     companion object {
         private const val TAG = "GeminiAdvisorService"
         private const val MODEL_NAME = "gemini-3.8-flash"
+    }
+
+    private suspend fun isCloudAiConsented(): Boolean {
+        if (consentChecker != null) return consentChecker.invoke()
+        val repo = settingsRepository ?: return false
+        return runCatching { repo.flow.first().cloudAiEnabled }.getOrDefault(false)
     }
 
     private val adviceSchema by lazy {
@@ -163,6 +177,9 @@ class GeminiAdvisorService(
     }
 
     suspend fun analyzeStorageClutter(snapshot: ClutterSummarySnapshot): Result<AiCleanupAdvice> {
+        if (!isCloudAiConsented()) {
+            return Result.failure(CloudAiConsentRequiredException())
+        }
         val prompt = buildString {
             appendLine("You are an Android storage hygiene expert for the Safai utility.")
             appendLine("Analyze this device storage snapshot and produce 2 to 4 concrete, safety-conscious recommendations.")
@@ -227,6 +244,9 @@ class GeminiAdvisorService(
     }
 
     suspend fun suggestAudioTagsBatch(files: List<MediaFile>): Result<List<SuggestedAudioTag>> {
+        if (!isCloudAiConsented()) {
+            return Result.failure(CloudAiConsentRequiredException())
+        }
         if (files.isEmpty()) return Result.success(emptyList())
         val batch = files.take(25)
         val prompt = buildString {
@@ -283,6 +303,9 @@ class GeminiAdvisorService(
     }
 
     suspend fun pickBestBurstKeeper(files: List<MediaFile>): Result<BurstKeeperRecommendation> {
+        if (!isCloudAiConsented()) {
+            return Result.failure(CloudAiConsentRequiredException())
+        }
         val candidates = files.take(5)
         if (candidates.size < 2) {
             return Result.failure(IllegalArgumentException("Need at least 2 photos to compare."))

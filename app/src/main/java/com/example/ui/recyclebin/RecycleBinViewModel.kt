@@ -9,8 +9,10 @@ import com.example.data.db.RecycleBinDao
 import com.example.data.db.RecycleBinEntity
 import com.example.data.settings.SettingsRepository
 import com.example.data.trash.RecycleBinManager
+import com.example.data.trash.RestoreConflictPolicy
 import com.example.data.trash.RestoreResult
 import com.example.domain.model.MediaCategory
+import com.example.domain.usecase.SafeCleanupUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +39,8 @@ class RecycleBinViewModel(
     private val recycleBinDao: RecycleBinDao,
     private val recycleBinManager: RecycleBinManager,
     private val settingsRepository: SettingsRepository,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null
 ) : ViewModel() {
 
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -104,15 +107,19 @@ class RecycleBinViewModel(
         _selectedIds.value = emptySet()
     }
 
-    fun restore(ids: List<Long>, onFinished: (RestoreResult) -> Unit) {
+    fun restore(
+        ids: List<Long>,
+        conflictPolicy: RestoreConflictPolicy = RestoreConflictPolicy.KEEP_BOTH_RENAME,
+        onFinished: (RestoreResult) -> Unit
+    ) {
         viewModelScope.launch {
             try {
-                val result = recycleBinManager.restore(ids)
-                if (result.failed > 0) {
+                val result = recycleBinManager.restore(ids, conflictPolicy)
+                if (result.failed > 0 || result.skippedConflicts > 0) {
                     diagnostics?.logWarning(
                         DiagnosticsSubsystem.TRASH,
-                        "${result.failed} item(s) could not be restored",
-                        "Restored ${result.restored}"
+                        "${result.failed} failed, ${result.skippedConflicts} skipped conflict(s)",
+                        "Restored ${result.restored} (renamed ${result.renamedConflicts})"
                     )
                 }
                 clearSelection()
@@ -129,7 +136,12 @@ class RecycleBinViewModel(
     fun deletePermanent(ids: List<Long>, onFinished: () -> Unit) {
         viewModelScope.launch {
             try {
-                recycleBinManager.deletePermanently(ids)
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    safePipeline.purgeRecycleBin(ids = ids, toolSource = "RECYCLE_BIN")
+                } else {
+                    recycleBinManager.deletePermanently(ids)
+                }
                 clearSelection()
                 onFinished()
             } catch (t: Throwable) {
@@ -144,7 +156,12 @@ class RecycleBinViewModel(
     fun emptyBin(onFinished: () -> Unit) {
         viewModelScope.launch {
             try {
-                recycleBinManager.emptyBin()
+                val safePipeline = safeCleanupUseCase
+                if (safePipeline != null) {
+                    safePipeline.purgeRecycleBin(ids = null, toolSource = "RECYCLE_BIN")
+                } else {
+                    recycleBinManager.emptyBin()
+                }
                 clearSelection()
                 onFinished()
             } catch (t: Throwable) {

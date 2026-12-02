@@ -7,6 +7,7 @@ import com.example.data.db.ScanSessionDao
 import com.example.data.db.ScannedFileDao
 import com.example.data.trash.FileOps
 import com.example.data.trash.RecycleBinManager
+import com.example.data.trash.RestoreConflictPolicy
 import com.example.data.trash.RestoreResult
 import com.example.data.trash.TrashOutcome
 import com.example.domain.model.MatchType
@@ -139,11 +140,13 @@ class TrashUseCase(
 
         try {
             val latestSession = scanSessionDao.latestSnapshot()
-            if (latestSession != null) {
-                scanSessionDao.update(latestSession.copy(freedBytes = latestSession.freedBytes + freedBytes))
+            if (latestSession != null && freedBytes > 0L) {
+                scanSessionDao.update(
+                    latestSession.copy(movedToTrashBytes = latestSession.movedToTrashBytes + freedBytes)
+                )
             }
         } catch (e: Exception) {
-            android.util.Log.w("TrashUseCase", "Failed to update scan session freedBytes", e)
+            android.util.Log.w("TrashUseCase", "Failed to update scan session movedToTrashBytes", e)
         }
 
         try {
@@ -229,8 +232,11 @@ class TrashUseCase(
         BatchResult(succeeded, failed, freedBytes)
     }
 
-    suspend fun restore(ids: List<Long>): RestoreResult = withContext(io) {
-        val result = recycleBinManager.restore(ids)
+    suspend fun restore(
+        ids: List<Long>,
+        conflictPolicy: RestoreConflictPolicy = RestoreConflictPolicy.KEEP_BOTH_RENAME
+    ): RestoreResult = withContext(io) {
+        val result = recycleBinManager.restore(ids, conflictPolicy)
         if (result.restored > 0) {
             runCatching { onStorageChanged() }
         }

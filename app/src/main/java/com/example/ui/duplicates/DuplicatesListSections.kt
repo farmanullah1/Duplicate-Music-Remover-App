@@ -1,0 +1,486 @@
+package com.example.ui.duplicates
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import com.example.R
+import com.example.core.DiagnosticsLogger
+import com.example.core.Formatters
+import com.example.core.SafeFileActions
+import com.example.core.StorageAccess
+import com.example.data.scan.ScanState
+import com.example.data.settings.DuplicateRulePreset
+import com.example.domain.model.DuplicateGroupUi
+import com.example.domain.model.MediaCategory
+import com.example.domain.model.MediaFile
+import com.example.ui.components.EmptyState
+import com.example.ui.components.PermissionCard
+import com.example.ui.components.QuickFilterOption
+import com.example.ui.components.RangeSelectionBar
+import com.example.ui.components.SafaiCard
+import com.example.ui.components.SafaiStickyHeader
+import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.components.SmartTipBanner
+import com.example.ui.components.StickyFolderHeader
+import com.example.ui.components.StorageBreakdownChart
+import com.example.ui.components.UnifiedFilterBar
+import com.example.ui.components.safaiFilterChipBorder
+import com.example.ui.components.safaiFilterChipColors
+import com.example.ui.components.selectPathRange
+import com.example.ui.theme.Danger
+import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.Spacing
+import com.example.ui.theme.Success
+import com.example.ui.theme.Warning
+import java.io.File
+
+internal fun LazyListScope.addDuplicatesControlsSection(
+    context: Context,
+    diagnostics: DiagnosticsLogger,
+    uiState: DuplicatesUiState,
+    scanState: ScanState,
+    dismissedTips: Set<String>,
+    visibleGroups: List<DuplicateGroupUi>,
+    orderedVisibleGroupIds: List<String>,
+    groupsById: Map<String, DuplicateGroupUi>,
+    catOptions: List<QuickFilterOption<MediaCategory?>>,
+    presetOptions: List<QuickFilterOption<DuplicateRulePreset>>,
+    hasFilters: Boolean,
+    groupByFolder: Boolean,
+    onSetGroupByFolder: (Boolean) -> Unit,
+    onSearchFocusChange: (Boolean) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onDismissTip: () -> Unit,
+    onSelectCategory: (MediaCategory?) -> Unit,
+    onResetFilters: () -> Unit,
+    onToggleConfidence: (String) -> Unit,
+    onApplyRulePreset: (DuplicateRulePreset) -> Unit,
+    onSelectRecommendedForCertain: () -> Unit,
+    onOpenReviewSheet: () -> Unit,
+    onSetGroupSelection: (DuplicateGroupUi, Boolean) -> Unit,
+    onSelectAllDuplicates: () -> Unit,
+    onDeselectAllDuplicates: () -> Unit,
+    onSelectFormatFilter: (String?) -> Unit,
+    onShowSnackbar: (String) -> Unit
+) {
+    if (StorageAccess.isPartialMediaAccess(context)) {
+        item {
+            PermissionCard(
+                title = "Partial Photo Access (Selected Only)",
+                text = "Safai can only see the photos you selected. Allow all photos to find every duplicate.",
+                buttonLabel = "App Settings",
+                onClick = {
+                    val res = SafeFileActions.openSystemIntent(
+                        context = context,
+                        primaryIntent = StorageAccess.appDetailsIntent(context),
+                        diagnostics = diagnostics,
+                        errorMessage = "Could not open app settings"
+                    )
+                    if (!res.success && res.message != null) onShowSnackbar(res.message)
+                }
+            )
+        }
+    }
+
+    if (scanState is ScanState.Running) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = "Storage scan in progress… Please wait before cleaning.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+    }
+
+    item {
+        OutlinedTextField(
+            value = uiState.searchQuery,
+            onValueChange = onSearchQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { onSearchFocusChange(it.isFocused) },
+            placeholder = { Text(stringResource(R.string.dup_search_hint)) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+                if (uiState.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchQueryChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
+            )
+        )
+    }
+
+    item {
+        SmartTipBanner(
+            visible = "tip_duplicates_longpress" !in dismissedTips,
+            title = "Quick Tip · Inspect & Protect",
+            message = "Long-press any file row to open it externally, edit ID3 tags, or view full path details. Tap KEEP/REMOVE to toggle.",
+            onDismiss = onDismissTip
+        )
+    }
+
+    item {
+        UnifiedFilterBar(
+            options = catOptions,
+            selectedId = uiState.selectedCategory,
+            onSelect = onSelectCategory,
+            showReset = hasFilters,
+            onReset = onResetFilters
+        )
+    }
+
+    item {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Certain" to Success, "Likely" to Warning, "Review" to Danger).forEach { (conf, color) ->
+                    val selected = conf in uiState.confidenceFilter
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onToggleConfidence(conf) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) color.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, if (selected) color else MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(
+                                text = conf,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+                if (uiState.protectedFolders.isNotEmpty()) {
+                    SafetyBadgeChip(
+                        text = "${uiState.protectedFolders.size} protected",
+                        icon = Icons.Rounded.VerifiedUser,
+                        tint = Success
+                    )
+                }
+            }
+            UnifiedFilterBar(
+                options = presetOptions,
+                selectedId = uiState.activeRulePreset,
+                onSelect = onApplyRulePreset,
+                showReset = uiState.activeRulePreset != DuplicateRulePreset.BALANCED,
+                onReset = { onApplyRulePreset(DuplicateRulePreset.BALANCED) }
+            )
+        }
+    }
+
+    if (uiState.filteredGroups.isNotEmpty()) {
+        item {
+            SafaiCard(tonal = true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = "${uiState.filteredGroups.size} Duplicate Sets Found",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Selected: ${uiState.totalSelectedCount} files (${Formatters.formatBytes(uiState.totalSelectedBytes)})",
+                            style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        TextButton(onClick = onSelectRecommendedForCertain) {
+                            Text("Auto Pick", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Button(
+                            onClick = onOpenReviewSheet,
+                            shape = RoundedCornerShape(12.dp),
+                            enabled = uiState.totalSelectedCount > 0,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Review", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = !groupByFolder,
+                        onClick = { onSetGroupByFolder(false) },
+                        label = { Text("By Category", fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(!groupByFolder),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("dup_group_category_chip")
+                    )
+                    FilterChip(
+                        selected = groupByFolder,
+                        onClick = { onSetGroupByFolder(true) },
+                        label = { Text("By Folder", fontSize = 11.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(groupByFolder),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("dup_group_folder_chip")
+                    )
+                }
+            }
+        }
+        if (uiState.totalSelectedCount > 0) {
+            item {
+                val selectedGroupIds = remember(visibleGroups, uiState.fileKeepOverrides) {
+                    visibleGroups.mapNotNull { g ->
+                        val hasRemoval = g.files.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) }
+                        if (hasRemoval) g.id.toString() else null
+                    }
+                }
+                val bounds = remember(selectedGroupIds, orderedVisibleGroupIds) {
+                    val idxs = orderedVisibleGroupIds.mapIndexedNotNull { idx, id ->
+                        if (id in selectedGroupIds) idx to id else null
+                    }
+                    if (idxs.size >= 2) idxs.first().second to idxs.last().second else null
+                }
+                RangeSelectionBar(
+                    selectedCount = uiState.totalSelectedCount,
+                    onSelectRange = bounds?.let { (fromId, toId) ->
+                        {
+                            selectPathRange(orderedVisibleGroupIds, fromId, toId).forEach { id ->
+                                groupsById[id]?.let { g -> onSetGroupSelection(g, true) }
+                            }
+                        }
+                    },
+                    onSelectAll = onSelectAllDuplicates,
+                    onClear = onDeselectAllDuplicates
+                )
+            }
+        }
+    }
+
+    if ((uiState.selectedCategory == null || uiState.selectedCategory == MediaCategory.AUDIO) && uiState.allAudioFiles.isNotEmpty()) {
+        item {
+            StorageBreakdownChart(
+                allFiles = uiState.allAudioFiles,
+                duplicateGroups = uiState.allGroups,
+                onSelectFormatFilter = onSelectFormatFilter
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+internal fun LazyListScope.addDuplicateGroupListItems(
+    headerPrefix: String,
+    uiState: DuplicatesUiState,
+    visibleGroups: List<DuplicateGroupUi>,
+    groupedVisible: Map<MediaCategory, List<DuplicateGroupUi>>,
+    groupedByFolder: Map<String, List<DuplicateGroupUi>>,
+    groupByFolder: Boolean,
+    showEmptyStateInList: Boolean,
+    currentlyPlayingPath: String?,
+    auditionProgressMs: Long,
+    exoPlayer: ExoPlayer,
+    onSetCurrentlyPlayingPath: (String?) -> Unit,
+    onToggleKeep: (DuplicateGroupUi, String) -> Unit,
+    onCompare: (Long) -> Unit,
+    onNotDuplicate: (DuplicateGroupUi) -> Unit,
+    onCleanGroup: (DuplicateGroupUi) -> Unit,
+    onSelectStrategy: (DuplicateGroupUi, KeepStrategy) -> Unit,
+    onEditTags: (MediaFile) -> Unit,
+    onBatchEditTags: (List<MediaFile>) -> Unit,
+    onInspectFile: (MediaFile) -> Unit,
+    onShowMessage: (String) -> Unit,
+    onIgnoreFolder: (String) -> Unit,
+    onAiPickBest: (DuplicateGroupUi) -> Unit,
+    onResetFilters: () -> Unit,
+    onToggleFolderSelection: (List<DuplicateGroupUi>, Boolean) -> Unit,
+    onLoadMore: () -> Unit
+) {
+    if (showEmptyStateInList && uiState.filteredGroups.isEmpty()) {
+        item {
+            EmptyState(
+                icon = Icons.Rounded.SearchOff,
+                illustrationRes = R.drawable.img_empty_clean,
+                title = stringResource(R.string.dup_empty_title),
+                message = "No duplicate files match your filter or search criteria.",
+                actionLabel = "Reset Filters",
+                onAction = onResetFilters,
+                modifier = Modifier.padding(vertical = Spacing.lg)
+            )
+        }
+    }
+
+    val renderGroupCard: @androidx.compose.runtime.Composable (DuplicateGroupUi) -> Unit = { group ->
+        DuplicateGroupCard(
+            group = group,
+            fileKeepOverrides = uiState.fileKeepOverrides,
+            onToggleKeep = { path -> onToggleKeep(group, path) },
+            onCompare = { onCompare(group.id) },
+            onNotDuplicate = { onNotDuplicate(group) },
+            onCleanGroup = { onCleanGroup(group) },
+            onSelectStrategy = { strategy -> onSelectStrategy(group, strategy) },
+            onEditTags = onEditTags,
+            onBatchEditTags = onBatchEditTags,
+            currentlyPlayingPath = currentlyPlayingPath,
+            onTogglePlayAudio = { audioFile ->
+                if (currentlyPlayingPath == audioFile.path) {
+                    exoPlayer.stop()
+                    onSetCurrentlyPlayingPath(null)
+                } else {
+                    onSetCurrentlyPlayingPath(audioFile.path)
+                    val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(File(audioFile.path))
+                    exoPlayer.setMediaItem(MediaItem.fromUri(uri))
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = true
+                }
+            },
+            playingProgressMs = auditionProgressMs,
+            onInspectFile = onInspectFile,
+            onShowMessage = onShowMessage,
+            onIgnoreFolder = onIgnoreFolder,
+            isAiPicking = uiState.aiAnalyzingGroupId == group.id,
+            aiRationale = uiState.aiGroupRationale[group.id],
+            onAiPickBest = { onAiPickBest(group) }
+        )
+    }
+
+    if (groupByFolder) {
+        groupedByFolder.forEach { (folderTitle, folderGroups) ->
+            val selectedInFolder = folderGroups.count { g ->
+                g.files.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) }
+            }
+            stickyHeader(key = "${headerPrefix}_folder_$folderTitle") {
+                StickyFolderHeader(
+                    folderTitle = folderTitle,
+                    itemCount = folderGroups.size,
+                    totalBytes = folderGroups.sumOf { it.reclaimableBytes },
+                    selectedCount = selectedInFolder,
+                    onToggleSelectFolder = {
+                        val selectAll = selectedInFolder < folderGroups.size
+                        onToggleFolderSelection(folderGroups, selectAll)
+                    }
+                )
+            }
+            items(items = folderGroups, key = { it.id }) { group ->
+                renderGroupCard(group)
+            }
+        }
+    } else {
+        groupedVisible.forEach { (category, catGroups) ->
+            val catTitle = when (category) {
+                MediaCategory.IMAGE -> "Photos"
+                MediaCategory.AUDIO -> "Audio & Music"
+                MediaCategory.VIDEO -> "Videos"
+                MediaCategory.DOCUMENT -> "Documents & PDFs"
+                MediaCategory.ARCHIVE -> "Archives"
+                MediaCategory.APK -> "APKs"
+                MediaCategory.OTHER -> "Other Files"
+            }
+            stickyHeader(key = "${headerPrefix}_${category.name}") {
+                SafaiStickyHeader(title = catTitle, count = catGroups.size)
+            }
+            items(items = catGroups, key = { it.id }) { group ->
+                renderGroupCard(group)
+            }
+        }
+    }
+
+    if (uiState.filteredGroups.size > visibleGroups.size) {
+        item {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onLoadMore),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Box(modifier = Modifier.padding(Spacing.md), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Show more (${uiState.filteredGroups.size - visibleGroups.size} remaining)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}

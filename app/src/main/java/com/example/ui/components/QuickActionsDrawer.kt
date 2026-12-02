@@ -44,17 +44,18 @@ private data class QuickToolTile(
 
 private val QUICK_TOOL_TILES = listOf(
     QuickToolTile("Dashboard", "Health & Smart Clean", Icons.Rounded.Home, Route.Home.path),
+    QuickToolTile("Clean Hub", "All cleaners & triage", Icons.Rounded.CleaningServices, Route.Clean.path),
     QuickToolTile("Duplicates", "Exact, visual & acoustic", Icons.Rounded.ContentCopy, Route.Duplicates.path),
-    QuickToolTile("Junk Cleaner", "Logs, cache & residuals", Icons.Rounded.CleaningServices, Route.Junk.path),
+    QuickToolTile("Junk Cleaner", "Logs, cache & residuals", Icons.Rounded.DeleteSweep, Route.Junk.path),
     QuickToolTile("Quick Folders", "WhatsApp, Downloads", Icons.Rounded.FolderSpecial, Route.QuickFolders.path),
     QuickToolTile("Social Cleaner", "Statuses, sent & GIFs", Icons.Rounded.Forum, Route.SocialCleaner.path),
     QuickToolTile("APK Inspector", "Installers & stale downloads", Icons.Rounded.Android, Route.ApkInspector.path),
     QuickToolTile("Photo Audit", "Blurry & dark shots", Icons.Rounded.PhotoFilter, Route.PhotoAudit.path),
     QuickToolTile("Compressor", "Resize & compare quality", Icons.Rounded.Compress, Route.Compressor.path),
     QuickToolTile("Private Vault", "AES-256 encrypted safe", Icons.Rounded.Lock, Route.PrivateVault.path),
-    QuickToolTile("Audio Studio", "Tags & format tools", Icons.Rounded.MusicNote, Route.AiMusicStudio.path),
+    QuickToolTile("Sound Studio", "Ringtones & waveform tools", Icons.Rounded.MusicNote, Route.AiMusicStudio.path),
     QuickToolTile("Storage Tree", "Folder breakdown & files", Icons.Rounded.PieChart, Route.Storage.path),
-    QuickToolTile("Recycle Bin", "Restore or export ZIP", Icons.Rounded.DeleteSweep, Route.RecycleBin.path)
+    QuickToolTile("Tools Hub", "Vault, rules & reports", Icons.Rounded.Widgets, Route.Tools.path)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,10 +76,14 @@ fun QuickActionsModalSheet(
     val goalTarget = settings.storageSavingsGoalBytes.coerceAtLeast(1L)
     val goalFraction = (settings.weeklyGoalProgressBytes.toFloat() / goalTarget.toFloat()).coerceIn(0f, 1f)
 
+    val glassSheetStyle = com.example.ui.theme.GlassTokens.resolveStyle(
+        level = com.example.ui.theme.GlassSurfaceLevel.Sheet
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = glassSheetStyle.containerColor,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(

@@ -23,7 +23,9 @@ import com.example.core.UiError
 import com.example.core.configureAppCheck
 import com.example.data.settings.AppSettings
 import com.example.ui.components.ErrorBanner
+import com.example.ui.components.LocalOpenGlobalSearch
 import com.example.ui.components.LocalOpenQuickActions
+import com.example.ui.components.LocalOpenSettings
 import com.example.ui.components.QuickActionsModalSheet
 import com.example.ui.nav.*
 import com.example.ui.theme.SafaiTheme
@@ -32,9 +34,21 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
+    companion object {
+        const val EXTRA_ROUTE = "route"
+        const val LEGACY_EXTRA_ROUTE = "launch_route"
+
+        fun extractRouteFromIntent(intent: Intent?): String? {
+            if (intent == null) return null
+            return intent.getStringExtra(EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
+                ?: intent.getStringExtra(LEGACY_EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
+        }
+    }
+
     private var pendingRouteState by mutableStateOf<String?>(null)
     private var pendingShareUrisState by mutableStateOf<List<Uri>>(emptyList())
     private var autoOpenSmartCleanState by mutableStateOf(false)
+    private var autoFocusSearchState by mutableStateOf(false)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,17 +123,22 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                         "home", "scan" -> navController.navigate(Route.Home.path)
+                        "clean" -> navController.navigate(Route.Clean.path)
+                        "tools" -> navController.navigate(Route.Tools.path)
                         "duplicates" -> navController.navigate(Route.Duplicates.path)
                         "junk" -> navController.navigate(Route.Junk.path)
                         "storage" -> navController.navigate(Route.Storage.path)
                         "recycle_bin" -> navController.navigate(Route.RecycleBin.path)
-                        "studio", "ai_music_studio" -> navController.navigate(Route.AiMusicStudio.path)
+                        "studio", "sound_studio", "ai_music_studio" -> navController.navigate(Route.AiMusicStudio.path)
                         "social_cleaner" -> navController.navigate(Route.SocialCleaner.path)
                         "compressor" -> navController.navigate(Route.Compressor.path)
                         "photo_audit" -> navController.navigate(Route.PhotoAudit.path)
                         "private_vault", "vault" -> navController.navigate(Route.PrivateVault.path)
                         "apk_inspector" -> navController.navigate(Route.ApkInspector.path)
                         "quick_folders" -> navController.navigate(Route.QuickFolders.path)
+                        "cleanup_history" -> navController.navigate(Route.CleanupHistory.path)
+                        "smart_rules" -> navController.navigate(Route.SmartRules.path)
+                        "settings" -> navController.navigate(Route.Settings.path)
                     }
                     pendingRouteState = null
                 }
@@ -130,6 +149,25 @@ class MainActivity : FragmentActivity() {
                 LocalWindowWidthSizeClass provides windowSizeClass.widthSizeClass,
                 LocalOpenQuickActions provides if (settings.onboardingDone) {
                     { showQuickActionsSheet = true }
+                } else null,
+                LocalOpenGlobalSearch provides if (settings.onboardingDone) {
+                    {
+                        autoFocusSearchState = true
+                        navController.navigate(Route.Home.path) {
+                            popUpTo(Route.Home.path) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                } else null,
+                LocalOpenSettings provides if (settings.onboardingDone) {
+                    {
+                        navController.navigate(Route.Settings.path) {
+                            popUpTo(Route.Home.path) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 } else null
             ) {
                 SafaiTheme(settings = settings) {
@@ -172,6 +210,16 @@ class MainActivity : FragmentActivity() {
                                 innerPadding = innerPadding,
                                 autoOpenSmartClean = autoOpenSmartCleanState,
                                 onConsumeAutoSmartClean = { autoOpenSmartCleanState = false },
+                                onTriggerSmartClean = {
+                                    autoOpenSmartCleanState = true
+                                    navController.navigate(Route.Home.path) {
+                                        popUpTo(Route.Home.path) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                autoFocusSearch = autoFocusSearchState,
+                                onConsumeAutoFocusSearch = { autoFocusSearchState = false },
                                 pendingShareUris = pendingShareUrisState,
                                 onClearPendingShareUris = { pendingShareUrisState = emptyList() }
                             )
@@ -235,7 +283,7 @@ class MainActivity : FragmentActivity() {
         if (extractedUris.isNotEmpty()) {
             pendingShareUrisState = extractedUris
         } else {
-            intent.getStringExtra("route")?.takeIf { it.isNotBlank() }?.let {
+            extractRouteFromIntent(intent)?.let {
                 pendingRouteState = it
             }
         }
