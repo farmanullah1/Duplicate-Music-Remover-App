@@ -329,11 +329,10 @@ fun RecycleBinScreen(
     }
 
     if (showDeleteForeverConfirm) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showDeleteForeverConfirm = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger) },
-            title = { Text("Delete Files Permanently?") },
+            icon = Icons.Rounded.DeleteForever,
+            title = "Delete Files Permanently?",
             text = {
                 Text(
                     "Are you sure you want to permanently delete ${uiState.selectedIds.size} selected file(s)? This action cannot be undone."
@@ -364,11 +363,10 @@ fun RecycleBinScreen(
     }
 
     if (showEmptyConfirm) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showEmptyConfirm = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger) },
-            title = { Text("Empty Recycle Bin?") },
+            icon = Icons.Rounded.DeleteForever,
+            title = "Empty Recycle Bin?",
             text = {
                 Text(
                     "Permanently delete all ${uiState.totalCount} files (${Formatters.formatBytes(uiState.totalBytes)})? This action cannot be undone."

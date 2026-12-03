@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -36,7 +35,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -92,10 +90,9 @@ fun FileExplorerDrawer(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.testTag("file_explorer_drawer")
     ) {
         Column(
@@ -337,10 +334,10 @@ fun FileExplorerDrawer(
     }
 
     if (showNewFolderDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showNewFolderDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Create Folder", fontWeight = FontWeight.Bold) },
+            icon = Icons.Rounded.CreateNewFolder,
+            title = "Create Folder",
             text = {
                 OutlinedTextField(
                     value = newFolderName,

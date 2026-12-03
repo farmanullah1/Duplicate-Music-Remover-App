@@ -166,24 +166,10 @@ fun PreScanGuardDialog(
     onDismiss: () -> Unit
 ) {
     val isBlocked = report.level == HealthGuardLevel.BLOCKED
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        titleContentColor = MaterialTheme.colorScheme.onSurface,
-        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        icon = {
-            Icon(
-                imageVector = if (isBlocked) Icons.Rounded.Security else Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                tint = if (isBlocked) MaterialTheme.colorScheme.error else Warning
-            )
-        },
-        title = {
-            Text(
-                text = report.headline,
-                fontWeight = FontWeight.Bold
-            )
-        },
+        icon = if (isBlocked) Icons.Rounded.Security else Icons.Rounded.WarningAmber,
+        title = report.headline,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(

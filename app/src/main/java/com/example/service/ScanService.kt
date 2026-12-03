@@ -13,6 +13,8 @@ import com.example.NotificationChannels
 import com.example.R
 import com.example.SafaiApp
 import com.example.core.StorageAccess
+import com.example.data.scan.ScanPhase
+import com.example.data.scan.ScanProfile
 import com.example.data.scan.ScanProgress
 import com.example.data.scan.ScanState
 import com.example.data.scan.ScanStateHolder
@@ -30,12 +32,19 @@ class ScanService : Service() {
         const val ACTION_CANCEL = "ACTION_CANCEL"
         const val EXTRA_ROOT = "EXTRA_ROOT"
         const val EXTRA_FORCE_FULL = "EXTRA_FORCE_FULL"
+        const val EXTRA_SCAN_PROFILE = "EXTRA_SCAN_PROFILE"
 
-        fun start(ctx: android.content.Context, root: String? = null, forceFull: Boolean = false) {
+        fun start(
+            ctx: android.content.Context,
+            root: String? = null,
+            forceFull: Boolean = false,
+            profile: ScanProfile = ScanProfile.FULL
+        ) {
             val intent = Intent(ctx, ScanService::class.java).apply {
                 action = ACTION_START
                 root?.let { putExtra(EXTRA_ROOT, it) }
                 putExtra(EXTRA_FORCE_FULL, forceFull)
+                putExtra(EXTRA_SCAN_PROFILE, profile.name)
             }
             androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
         }
@@ -58,6 +67,8 @@ class ScanService : Service() {
 
         val rootOverride = intent?.getStringExtra(EXTRA_ROOT)
         val forceFull = intent?.getBooleanExtra(EXTRA_FORCE_FULL, false) ?: false
+        val profileName = intent?.getStringExtra(EXTRA_SCAN_PROFILE)
+        val profile = ScanProfile.entries.firstOrNull { it.name == profileName } ?: ScanProfile.FULL
 
         startForegroundServiceWithNotification()
 
@@ -70,7 +81,7 @@ class ScanService : Service() {
             val diagnostics = app.container.diagnosticsLogger
             try {
                 ScanStateHolder.state.value = ScanState.Running(ScanProgress())
-                val summary = scanUseCase(settings, mode, rootOverride, forceFull) { progress ->
+                val summary = scanUseCase(settings, mode, rootOverride, forceFull, profile) { progress ->
                     ScanStateHolder.state.value = ScanState.Running(progress)
                     updateNotification(progress)
                 }

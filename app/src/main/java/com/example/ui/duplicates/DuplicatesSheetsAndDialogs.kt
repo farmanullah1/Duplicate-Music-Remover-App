@@ -23,11 +23,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.Formatters
 import com.example.domain.model.DuplicateGroupUi
 import com.example.ui.components.DangerButton
+import com.example.ui.components.GlassBottomSheet
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.theme.Danger
@@ -47,11 +50,10 @@ internal fun CleanSingleGroupDialog(
     }
     val toRemoveBytes = filesToRemove.sumOf { it.file.sizeBytes }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = Danger) },
-        title = { Text("Clean Duplicate Group?") },
+        icon = Icons.Rounded.DeleteSweep,
+        title = "Clean Duplicate Group?",
         text = {
             Text(
                 "You are about to remove ${filesToRemove.size} duplicate copies (${Formatters.formatBytes(toRemoveBytes)}) from \"${group.files.firstOrNull()?.file?.name}\".\n\n" +
@@ -84,11 +86,10 @@ internal fun DeleteForeverConfirmDialog(
     onConfirmDeleteForever: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger) },
-        title = { Text("Delete Files Permanently?") },
+        icon = Icons.Rounded.DeleteForever,
+        title = "Delete Files Permanently?",
         text = {
             Text(
                 "You are about to permanently delete $selectedCount file(s) (${Formatters.formatBytes(selectedBytes)}).\n\n" +
@@ -123,9 +124,8 @@ internal fun DuplicatesReviewBottomSheet(
     onRequestDeleteForever: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    GlassBottomSheet(
+        onDismissRequest = onDismiss
     ) {
         Column(
             modifier = Modifier
@@ -186,3 +186,79 @@ internal fun DuplicatesReviewBottomSheet(
         }
     }
 }
+
+@Composable
+fun RulePresetPreviewDialog(
+    preview: RulePresetPreview,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        icon = Icons.Rounded.DeleteSweep,
+        title = "Preview: ${preview.preset.label}",
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    text = preview.preset.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rule_preset_preview_dialog")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Dry-run impact (${preview.totalGroupsCount} sets)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "• Sets changing selection: ${preview.changedGroupsCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "• Files marked REMOVE: ${preview.removeFilesCount} (${Formatters.formatBytes(preview.reclaimBytes)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (preview.protectedKeptCount > 0) {
+                            Text(
+                                text = "• Protected folder files safely kept: ${preview.protectedKeptCount}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("rule_preset_confirm_btn")
+            ) {
+                Text("Apply Rule")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("rule_preset_cancel_btn")
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+

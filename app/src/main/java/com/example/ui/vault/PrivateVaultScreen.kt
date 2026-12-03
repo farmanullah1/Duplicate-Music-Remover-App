@@ -331,6 +331,7 @@ fun PrivateVaultScreen(
                     totalBytes = totalBytes,
                     isBusy = isBusy,
                     isDecoyMode = isDecoyMode,
+                    disguiseActive = disguiseActive,
                     selectedIds = selectedIds,
                     pendingShareUris = pendingShareUris,
                     haptics = haptics,

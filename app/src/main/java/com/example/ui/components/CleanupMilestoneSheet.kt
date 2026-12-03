@@ -105,15 +105,7 @@ fun MilestoneProgressCard(
         }
 
         Spacer(Modifier.height(6.dp))
-        LinearProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(999.dp)),
-            color = Gold400,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-        )
+        GlassProgressIndicator(progress = animatedProgress)
 
         if (eval.unlocked.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.xs))
@@ -203,10 +195,8 @@ fun CleanupSummaryMilestoneSheet(
 
     val eval = remember(totalFreedBytes) { SavingsMilestones.evaluate(totalFreedBytes) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    GlassBottomSheet(
+        onDismissRequest = onDismiss
     ) {
         Box(
             modifier = Modifier
@@ -309,15 +299,7 @@ fun CleanupSummaryMilestoneSheet(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        LinearProgressIndicator(
-                            progress = { eval.progressFraction },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                        )
+                        GlassProgressIndicator(progress = eval.progressFraction)
                         Text(
                             text = if (eval.next != null) {
                                 "${Formatters.formatBytes(eval.remainingToNextBytes)} left until ${eval.next.title}"

@@ -74,6 +74,7 @@ import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FastScrollThumb
 import com.example.ui.components.FilePreviewSheet
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.IconBadge
 import com.example.ui.components.OneTapIgnoreFolderButton
 import com.example.ui.components.PreScanGuardDialog
@@ -498,10 +499,9 @@ fun QuickFolderCleanerScreen(
     }
 
     if (showConfirmDialog && selectedItems.isNotEmpty()) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showConfirmDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Move to Recycle Bin?", fontWeight = FontWeight.Bold) },
+            title = "Move to Recycle Bin?",
             text = {
                 Text(
                     "Safely move ${selectedItems.size} file(s) (${Formatters.formatBytes(selectedBytes)}) to the 30-day Recycle Bin?",
@@ -532,12 +532,11 @@ fun QuickFolderCleanerScreen(
 
     val activeArchivePreview = archivePreview
     if (activeArchivePreview != null && selectedItems.isNotEmpty()) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { archivePreview = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.testTag("quick_folders_archive_dialog"),
-            icon = { Icon(Icons.Rounded.FolderZip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Archive Selected to ZIP?", fontWeight = FontWeight.Bold) },
+            icon = Icons.Rounded.FolderZip,
+            title = "Archive Selected to ZIP?",
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(

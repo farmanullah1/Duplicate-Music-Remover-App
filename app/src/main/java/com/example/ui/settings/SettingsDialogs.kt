@@ -19,9 +19,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -49,6 +51,7 @@ import com.example.core.DiagnosticsSeverity
 import com.example.core.Formatters
 import com.example.core.SafeFileActions
 import com.example.data.db.ExclusionEntity
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatArchive
@@ -67,10 +70,10 @@ internal fun SettingsFolderPickerDialog(
     var currentDir by remember { mutableStateOf(root) }
     val subDirs: List<File> = currentDir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") } ?: emptyList()
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Select Folder") },
+        icon = Icons.Rounded.Folder,
+        title = "Select Folder",
         text = {
             Column(modifier = Modifier.heightIn(max = 300.dp)) {
                 Text(currentDir.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -122,48 +125,45 @@ internal fun IgnoredPairsDialog(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Ignored Pairs (${exclusions.size})")
-                if (exclusions.isNotEmpty()) {
-                    TextButton(onClick = onClearAll) {
-                        Text("Clear all", color = Danger)
-                    }
-                }
-            }
-        },
+        icon = Icons.Rounded.ContentCopy,
+        title = "Ignored Pairs (${exclusions.size})",
         text = {
             if (exclusions.isEmpty()) {
                 Text("You haven't ignored any pairs.")
             } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                    items(exclusions) { exclusion ->
-                        var nameA by remember { mutableStateOf<String?>(null) }
-                        var nameB by remember { mutableStateOf<String?>(null) }
-                        LaunchedEffect(exclusion) {
-                            nameA = resolveFileName(exclusion.hashA) ?: "(file removed)"
-                            nameB = resolveFileName(exclusion.hashB) ?: "(file removed)"
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onClearAll) {
+                            Text("Clear all", color = Danger)
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(nameA ?: "Loading…", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text("↔ " + (nameB ?: "Loading…"), style = MaterialTheme.typography.bodySmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                        items(exclusions) { exclusion ->
+                            var nameA by remember { mutableStateOf<String?>(null) }
+                            var nameB by remember { mutableStateOf<String?>(null) }
+                            LaunchedEffect(exclusion) {
+                                nameA = resolveFileName(exclusion.hashA) ?: "(file removed)"
+                                nameB = resolveFileName(exclusion.hashB) ?: "(file removed)"
                             }
-                            IconButton(onClick = { onRemoveExclusion(exclusion) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(20.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(nameA ?: "Loading…", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text("↔ " + (nameB ?: "Loading…"), style = MaterialTheme.typography.bodySmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { onRemoveExclusion(exclusion) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(20.dp))
+                                }
                             }
                         }
                     }
@@ -195,28 +195,16 @@ internal fun DiagnosticsLogDialog(
             severityFilter == null || entry.severity == severityFilter
         }
     }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Diagnostics (${visibleDiagEntries.size})")
-                if (diagnosticsEntries.isNotEmpty()) {
-                    TextButton(onClick = onClearDiagnostics) {
-                        Text("Clear", color = Danger)
-                    }
-                }
-            }
-        },
+        icon = Icons.Rounded.BugReport,
+        title = "Diagnostics (${visibleDiagEntries.size})",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     listOf(
                         null to "All",
@@ -232,6 +220,12 @@ internal fun DiagnosticsLogDialog(
                             border = safaiFilterChipBorder(selected),
                             shape = RoundedCornerShape(8.dp)
                         )
+                    }
+                    if (diagnosticsEntries.isNotEmpty()) {
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onClearDiagnostics) {
+                            Text("Clear", color = Danger)
+                        }
                     }
                 }
                 if (visibleDiagEntries.isEmpty()) {
@@ -347,10 +341,10 @@ internal fun VaultPinSetupDialog(
     var decoyPin by remember { mutableStateOf("") }
     var pinErr by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Configure Calculator Vault PIN") },
+        icon = Icons.Rounded.Calculate,
+        title = "Configure Calculator Vault PIN",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(

@@ -583,12 +583,10 @@ private fun DuplicateMemberRow(
     }
 
     if (showDetailsDialog) {
-        AlertDialog(
+        com.example.ui.components.GlassDialog(
             onDismissRequest = { showDetailsDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text("File Details", fontWeight = FontWeight.Bold)
-            },
+            icon = Icons.Rounded.Info,
+            title = "File Details",
             text = {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

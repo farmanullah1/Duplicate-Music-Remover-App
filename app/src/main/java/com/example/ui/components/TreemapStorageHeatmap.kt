@@ -616,18 +616,10 @@ fun TreemapStorageHeatmap(
     // Node Inspector Dialog
     if (inspectingNode != null) {
         val target = inspectingNode!!
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { inspectingNode = null },
-            icon = {
-                Icon(
-                    imageVector = if (target.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
-                    contentDescription = null,
-                    tint = getStorageNodeColor(target, socialColor, neutralColor)
-                )
-            },
-            title = {
-                Text(target.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
+            icon = if (target.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
+            title = target.name,
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Size: ${Formatters.formatBytes(target.bytes)}", fontWeight = FontWeight.Bold)

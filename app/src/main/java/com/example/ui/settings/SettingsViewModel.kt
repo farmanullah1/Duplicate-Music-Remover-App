@@ -24,10 +24,13 @@ import com.example.data.settings.DuplicateRulePreset
 import com.example.data.settings.SettingsRepository
 import com.example.data.vault.VaultPinCrypto
 import com.example.service.AutoCleanWorker
+import com.example.ui.duplicates.DuplicatesViewModel
+import com.example.ui.duplicates.RulePresetPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -68,6 +71,9 @@ class SettingsViewModel(
 
     val diagnosticsEntries: StateFlow<List<DiagnosticsEntry>> =
         diagnostics?.entries ?: MutableStateFlow(emptyList())
+
+    private val _pendingPresetPreview = MutableStateFlow<RulePresetPreview?>(null)
+    val pendingPresetPreview: StateFlow<RulePresetPreview?> = _pendingPresetPreview.asStateFlow()
 
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
@@ -193,6 +199,32 @@ class SettingsViewModel(
         updateSettings {
             it.copy(protectedFolders = it.protectedFolders - path)
         }
+    }
+
+    fun requestDuplicateRulePresetChange(preset: DuplicateRulePreset) {
+        viewModelScope.launch {
+            val groups = runCatching { fileRepository.groupsUi().first() }.getOrDefault(emptyList())
+            if (groups.isEmpty()) {
+                setDuplicateRulePreset(preset)
+            } else {
+                _pendingPresetPreview.value = DuplicatesViewModel.computeRulePresetPreview(
+                    groups = groups,
+                    preset = preset,
+                    protectedFolders = settings.value.protectedFolders,
+                    currentOverrides = emptyMap()
+                )
+            }
+        }
+    }
+
+    fun confirmPendingPreset() {
+        val preview = _pendingPresetPreview.value ?: return
+        _pendingPresetPreview.value = null
+        setDuplicateRulePreset(preview.preset)
+    }
+
+    fun dismissPendingPreset() {
+        _pendingPresetPreview.value = null
     }
 
     fun setDuplicateRulePreset(preset: DuplicateRulePreset) {

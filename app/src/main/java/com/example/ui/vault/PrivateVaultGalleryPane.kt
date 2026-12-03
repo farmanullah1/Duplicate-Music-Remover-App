@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -45,6 +44,7 @@ import com.example.R
 import com.example.core.Formatters
 import com.example.data.db.VaultItemEntity
 import com.example.ui.components.EmptyState
+import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.IconBadge
 import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.RangeSelectionBar
@@ -69,6 +69,7 @@ internal fun VaultGalleryPane(
     totalBytes: Long,
     isBusy: Boolean,
     isDecoyMode: Boolean,
+    disguiseActive: Boolean = false,
     selectedIds: Set<Long>,
     pendingShareUris: List<Uri>,
     haptics: SafaiHaptics,
@@ -114,7 +115,17 @@ internal fun VaultGalleryPane(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                SafetyBadgeChip(text = "Unlocked", icon = Icons.Rounded.LockOpen, tint = Success)
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                    if (disguiseActive && !isDecoyMode) {
+                        SafetyBadgeChip(
+                            text = "PIN Disguise",
+                            icon = Icons.Rounded.Shield,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("vault_disguise_status_badge")
+                        )
+                    }
+                    SafetyBadgeChip(text = "Unlocked", icon = Icons.Rounded.LockOpen, tint = Success)
+                }
             }
             Spacer(Modifier.height(Spacing.sm))
             Row(
@@ -219,7 +230,11 @@ internal fun VaultGalleryPane(
         }
 
         if (isBusy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            GlassProgressIndicator(
+                progress = 1f,
+                label = "Processing encrypted files…",
+                height = 5.dp
+            )
         }
 
         if (items.isNotEmpty()) {

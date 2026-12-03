@@ -20,6 +20,8 @@ import com.example.data.repository.FileRepository
 import com.example.data.repository.HomeStats
 import com.example.data.repository.StatsRepository
 import com.example.data.repository.toMediaFile
+import com.example.core.StorageAccess
+import com.example.data.scan.ScanProfile
 import com.example.data.scan.ScanState
 import com.example.data.scan.ScanStateHolder
 import com.example.data.settings.AccentPalette
@@ -167,6 +169,9 @@ class HomeViewModel(
 
     private val _cleanupSummary = MutableStateFlow<CleanupSummaryInfo?>(null)
     val cleanupSummary: StateFlow<CleanupSummaryInfo?> = _cleanupSummary.asStateFlow()
+
+    private val _selectedScanProfile = MutableStateFlow(ScanProfile.FULL)
+    val selectedScanProfile: StateFlow<ScanProfile> = _selectedScanProfile.asStateFlow()
 
     // Global Search State
     private val _searchQuery = MutableStateFlow("")
@@ -489,24 +494,28 @@ class HomeViewModel(
         }
     }
 
-    fun requestScan() {
-        _errorState.value = null
-        _scannedFolder.value = null
-        _hasExternalChanges.value = false
-        ScanService.start(context, null, forceFull = false)
+    fun selectScanProfile(profile: ScanProfile) {
+        _selectedScanProfile.value = profile
     }
 
-    fun forceFullScan() {
+    fun requestScan(profile: ScanProfile = _selectedScanProfile.value) {
         _errorState.value = null
         _scannedFolder.value = null
         _hasExternalChanges.value = false
-        ScanService.start(context, null, forceFull = true)
+        ScanService.start(context, null, forceFull = false, profile = profile)
+    }
+
+    fun forceFullScan(profile: ScanProfile = ScanProfile.FULL) {
+        _errorState.value = null
+        _scannedFolder.value = null
+        _hasExternalChanges.value = false
+        ScanService.start(context, null, forceFull = true, profile = profile)
     }
 
     fun resumeInterruptedScan() {
         _errorState.value = null
         _scannedFolder.value = null
-        ScanService.start(context, null, forceFull = false)
+        ScanService.start(context, null, forceFull = false, profile = _selectedScanProfile.value)
     }
 
     fun discardCheckpoint() {
@@ -523,11 +532,17 @@ class HomeViewModel(
         }
     }
 
-    fun scanFolder(folderPath: String) {
+    fun dismissPermissionUpgradePrompt(lastScanAtMs: Long) {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(dismissedUpgradePromptScanAtMs = lastScanAtMs) }
+        }
+    }
+
+    fun scanFolder(folderPath: String, profile: ScanProfile = _selectedScanProfile.value) {
         _errorState.value = null
         _scannedFolder.value = folderPath
         _hasExternalChanges.value = false
-        ScanService.start(context, folderPath, forceFull = false)
+        ScanService.start(context, folderPath, forceFull = false, profile = profile)
     }
 
     fun cancelScan() {
@@ -817,5 +832,16 @@ class HomeViewModel(
             GlobalSearchToolItem("recycle_bin", "Recycle Bin", "Restore trashed files or export ZIP", com.example.ui.nav.Route.RecycleBin, listOf("recycle", "trash", "restore", "bin")),
             GlobalSearchToolItem("quick_folders", "Quick Folders", "Scan Downloads, DCIM & Screenshots quickly", com.example.ui.nav.Route.QuickFolders, listOf("quick", "screenshots", "downloads"))
         )
+
+        fun shouldShowPermissionUpgradePrompt(
+            currentMode: StorageAccess.Mode,
+            stats: HomeStats?,
+            settings: AppSettings
+        ): Boolean {
+            val lastScanAt = stats?.lastScanAt ?: return false
+            return currentMode == StorageAccess.Mode.FULL &&
+                settings.lastScanAccessMode == StorageAccess.Mode.MEDIA_ONLY.name &&
+                settings.dismissedUpgradePromptScanAtMs < lastScanAt
+        }
     }
 }

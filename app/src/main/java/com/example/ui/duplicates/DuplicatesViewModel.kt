@@ -47,6 +47,15 @@ data class DuplicatesUiState(
     val aiGroupRationale: Map<Long, String> = emptyMap()
 )
 
+data class RulePresetPreview(
+    val preset: DuplicateRulePreset,
+    val totalGroupsCount: Int,
+    val changedGroupsCount: Int,
+    val removeFilesCount: Int,
+    val reclaimBytes: Long,
+    val protectedKeptCount: Int
+)
+
 class DuplicatesViewModel(
     private val fileRepository: FileRepository,
     private val trashUseCase: TrashUseCase,
@@ -63,6 +72,8 @@ class DuplicatesViewModel(
     private val _fileKeepOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     private val _reviewSheetOpen = MutableStateFlow(false)
     private val _aiState = MutableStateFlow<Pair<Long?, Map<Long, String>>>(null to emptyMap())
+    private val _pendingPresetPreview = MutableStateFlow<RulePresetPreview?>(null)
+    val pendingPresetPreview: StateFlow<RulePresetPreview?> = _pendingPresetPreview.asStateFlow()
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
@@ -178,6 +189,31 @@ class DuplicatesViewModel(
     private fun isPathProtected(path: String, protectedFolders: Set<String>): Boolean =
         Companion.isPathProtected(path, protectedFolders)
 
+    fun previewRulePreset(preset: DuplicateRulePreset): RulePresetPreview {
+        val state = uiState.value
+        val groups = state.filteredGroups.ifEmpty { state.allGroups }
+        return computeRulePresetPreview(
+            groups = groups,
+            preset = preset,
+            protectedFolders = state.protectedFolders,
+            currentOverrides = state.fileKeepOverrides
+        )
+    }
+
+    fun requestRulePresetPreview(preset: DuplicateRulePreset) {
+        _pendingPresetPreview.value = previewRulePreset(preset)
+    }
+
+    fun confirmRulePresetPreview() {
+        val preview = _pendingPresetPreview.value ?: return
+        _pendingPresetPreview.value = null
+        applyRulePreset(preview.preset, persist = true)
+    }
+
+    fun dismissRulePresetPreview() {
+        _pendingPresetPreview.value = null
+    }
+
     fun applyRulePreset(preset: DuplicateRulePreset, persist: Boolean = true) {
         if (persist && settingsRepository != null) {
             viewModelScope.launch {
@@ -244,6 +280,50 @@ class DuplicatesViewModel(
                 }
             }
             return overrides
+        }
+
+        fun computeRulePresetPreview(
+            groups: List<DuplicateGroupUi>,
+            preset: DuplicateRulePreset,
+            protectedFolders: Set<String>,
+            currentOverrides: Map<String, Boolean> = emptyMap()
+        ): RulePresetPreview {
+            val nextOverrides = computePresetKeepOverrides(groups, preset, protectedFolders)
+            var changedGroups = 0
+            var removeFiles = 0
+            var reclaimBytes = 0L
+            var protectedKept = 0
+
+            for (group in groups) {
+                var groupChanged = false
+                for (member in group.files) {
+                    val isProtected = isPathProtected(member.file.path, protectedFolders)
+                    val prevKeep = currentOverrides[member.file.path] ?: if (isProtected) true else member.recommendedKeep
+                    val nextKeep = nextOverrides[member.file.path] ?: if (isProtected) true else member.recommendedKeep
+                    if (prevKeep != nextKeep) {
+                        groupChanged = true
+                    }
+                    if (isProtected) {
+                        protectedKept++
+                    }
+                    if (!nextKeep) {
+                        removeFiles++
+                        reclaimBytes += member.file.sizeBytes
+                    }
+                }
+                if (groupChanged) {
+                    changedGroups++
+                }
+            }
+
+            return RulePresetPreview(
+                preset = preset,
+                totalGroupsCount = groups.size,
+                changedGroupsCount = changedGroups,
+                removeFilesCount = removeFiles,
+                reclaimBytes = reclaimBytes,
+                protectedKeptCount = protectedKept
+            )
         }
     }
 

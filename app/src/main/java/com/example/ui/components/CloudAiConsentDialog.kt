@@ -22,22 +22,10 @@ fun CloudAiConsentDialog(
     onAllowAndContinue: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        title = {
-            Text(
-                text = "Allow Optional Cloud AI?",
-                fontWeight = FontWeight.Bold
-            )
-        },
+        icon = Icons.Rounded.AutoAwesome,
+        title = "Allow Optional Cloud AI?",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(

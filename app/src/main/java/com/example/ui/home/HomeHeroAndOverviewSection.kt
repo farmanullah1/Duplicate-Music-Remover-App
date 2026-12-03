@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +20,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -53,6 +56,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,12 +83,16 @@ import com.example.data.db.ScanCheckpointEntity
 import com.example.data.db.ScanSessionEntity
 import com.example.data.repository.HomeStats
 import com.example.data.scan.ScanPhase
+import com.example.data.scan.ScanProfile
 import com.example.data.scan.ScanState
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
 import com.example.domain.usecase.BloatAnomaly
 import com.example.domain.usecase.StorageGrowthDiff
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassCard
 import com.example.ui.components.HealthScoreCard
+import com.example.ui.components.IconBadge
 import com.example.ui.components.PermissionCard
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafaiCard
@@ -108,6 +117,8 @@ internal fun LazyListScope.addHomeOverviewPrimary(
     isSmartCleaning: Boolean,
     scannedFolder: String?,
     hasExternalChanges: Boolean,
+    selectedScanProfile: ScanProfile,
+    showPermissionUpgradeBanner: Boolean,
     aiAdvisorState: AiAdvisorUiState,
     storageDiff: StorageGrowthDiff?,
     bloatAnomalies: List<BloatAnomaly>,
@@ -117,6 +128,8 @@ internal fun LazyListScope.addHomeOverviewPrimary(
     isDark: Boolean,
     palette: AccentPalette,
     onSetShowScanMenu: (Boolean) -> Unit,
+    onSelectScanProfile: (ScanProfile) -> Unit,
+    onDismissPermissionUpgradeBanner: () -> Unit,
     onShowFolderDialog: () -> Unit,
     onShowUnreadableDialog: () -> Unit,
     onRequestPermission: () -> Unit,
@@ -243,6 +256,15 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                     }
                 }
             }
+        }
+    }
+
+    if (showPermissionUpgradeBanner && scanState !is ScanState.Running) {
+        item {
+            PermissionUpgradeBannerCard(
+                onFullRescanNow = onForceFullScan,
+                onDismiss = onDismissPermissionUpgradeBanner
+            )
         }
     }
 
@@ -477,9 +499,19 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                                 }
                             }
 
+                            Spacer(Modifier.height(Spacing.sm))
+                            ScanProfileSelectorRow(
+                                selected = selectedScanProfile,
+                                onSelect = onSelectScanProfile
+                            )
+
                             Spacer(Modifier.height(Spacing.md))
                             PrimaryButton(
-                                text = if (scannedFolder != null) "Scan This Folder" else stringResource(R.string.home_scan_button),
+                                text = when {
+                                    scannedFolder != null -> "Scan This Folder"
+                                    selectedScanProfile == ScanProfile.FULL -> stringResource(R.string.home_scan_button)
+                                    else -> "Run ${selectedScanProfile.label} Scan"
+                                },
                                 onClick = onTriggerScanWithNotifCheck,
                                 icon = Icons.Rounded.Radar,
                                 modifier = Modifier
@@ -726,4 +758,116 @@ internal fun hasPostNotificationsPermission(context: Context): Boolean {
             android.Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
     } else true
+}
+
+@Composable
+internal fun ScanProfileSelectorRow(
+    selected: ScanProfile,
+    onSelect: (ScanProfile) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ScanProfile.entries.forEach { profile ->
+                val isSelected = profile == selected
+                Surface(
+                    onClick = { onSelect(profile) },
+                    modifier = Modifier
+                        .heightIn(min = 38.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("scan_profile_${profile.name}"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) Color.White else Color.White.copy(alpha = 0.28f)
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = profile.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) Color(0xFF0F172A) else Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            text = "${selected.scopeBadge} · ${selected.description}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.testTag("scan_profile_scope_summary")
+        )
+    }
+}
+
+@Composable
+internal fun PermissionUpgradeBannerCard(
+    onFullRescanNow: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("permission_upgrade_banner"),
+        tintOverride = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            IconBadge(
+                icon = Icons.Rounded.Sync,
+                tint = MaterialTheme.colorScheme.primary,
+                size = 40.dp
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "All Files Access Unlocked",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Your previous scan used Media-Only access. Run a full rescan to discover duplicate Documents, APKs, Archives & Junk.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlassButton(
+                text = "Full Rescan Now",
+                onClick = onFullRescanNow,
+                icon = Icons.Rounded.Refresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("permission_upgrade_rescan_btn")
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("permission_upgrade_later_btn")
+            ) {
+                Text("Later")
+            }
+        }
+    }
 }

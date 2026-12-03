@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.GlassBottomSheet
 import com.example.ui.components.IconBadge
 import com.example.ui.theme.*
 
@@ -53,10 +54,8 @@ fun HomeToolCustomizerSheet(
     onDismiss: () -> Unit
 ) {
     val haptics = rememberSafaiHaptics()
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.testTag("customize_tools_sheet")
     ) {
         Column(

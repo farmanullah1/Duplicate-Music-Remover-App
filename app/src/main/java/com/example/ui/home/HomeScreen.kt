@@ -142,6 +142,7 @@ fun HomeScreen(
     val storageDiff by viewModel.storageDiff.collectAsStateWithLifecycle()
     val bloatAnomalies by viewModel.bloatAnomalies.collectAsStateWithLifecycle()
     val activeCheckpoint by viewModel.activeCheckpoint.collectAsStateWithLifecycle()
+    val selectedScanProfile by viewModel.selectedScanProfile.collectAsStateWithLifecycle()
 
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchFilter by viewModel.searchFilter.collectAsStateWithLifecycle()
@@ -156,7 +157,8 @@ fun HomeScreen(
     val isDark = LocalIsDarkTheme.current
     val palette = LocalAccentPalette.current
 
-    var showPermissionCard by remember { mutableStateOf(StorageAccess.mode(context) == StorageAccess.Mode.NONE) }
+    var storageMode by remember { mutableStateOf(StorageAccess.mode(context)) }
+    var showPermissionCard by remember { mutableStateOf(storageMode == StorageAccess.Mode.NONE) }
     var showFolderDialog by remember { mutableStateOf(false) }
     var showScanMenu by remember { mutableStateOf(false) }
     var showUnreadableDialog by remember { mutableStateOf(false) }
@@ -181,7 +183,8 @@ fun HomeScreen(
     DisposableEffect(lifecycleOwner, stats?.lastScanAt) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                showPermissionCard = StorageAccess.mode(context) == StorageAccess.Mode.NONE
+                storageMode = StorageAccess.mode(context)
+                showPermissionCard = storageMode == StorageAccess.Mode.NONE
                 viewModel.checkExternalChanges(stats?.lastScanAt)
             }
         }
@@ -367,6 +370,8 @@ fun HomeScreen(
                 isSmartCleaning = isSmartCleaning,
                 scannedFolder = scannedFolder,
                 hasExternalChanges = hasExternalChanges,
+                selectedScanProfile = selectedScanProfile,
+                showPermissionUpgradeBanner = HomeViewModel.shouldShowPermissionUpgradePrompt(storageMode, stats, settings),
                 aiAdvisorState = aiAdvisorState,
                 storageDiff = storageDiff,
                 bloatAnomalies = bloatAnomalies,
@@ -376,6 +381,10 @@ fun HomeScreen(
                 isDark = isDark,
                 palette = palette,
                 onSetShowScanMenu = { showScanMenu = it },
+                onSelectScanProfile = viewModel::selectScanProfile,
+                onDismissPermissionUpgradeBanner = {
+                    stats?.lastScanAt?.let { viewModel.dismissPermissionUpgradePrompt(it) }
+                },
                 onShowFolderDialog = { showFolderDialog = true },
                 onShowUnreadableDialog = { showUnreadableDialog = true },
                 onRequestPermission = {
@@ -395,8 +404,8 @@ fun HomeScreen(
                     )
                     if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
                 },
-                onRequestScan = viewModel::requestScan,
-                onForceFullScan = viewModel::forceFullScan,
+                onRequestScan = { viewModel.requestScan() },
+                onForceFullScan = { viewModel.forceFullScan() },
                 onTriggerScanWithNotifCheck = {
                     runWithGuard {
                         if (hasPostNotificationsPermission(context)) {

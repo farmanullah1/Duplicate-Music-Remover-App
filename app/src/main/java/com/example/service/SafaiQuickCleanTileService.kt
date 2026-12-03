@@ -1,5 +1,6 @@
 package com.example.service
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -57,8 +58,7 @@ class SafaiQuickCleanTileService : TileService() {
                 )
                 startActivityAndCollapse(pendingIntent)
             } else {
-                @Suppress("DEPRECATION")
-                startActivityAndCollapse(launchIntent)
+                launchTileLegacy(launchIntent)
             }
         }
 
@@ -67,6 +67,12 @@ class SafaiQuickCleanTileService : TileService() {
         } else {
             action.run()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun launchTileLegacy(launchIntent: Intent) {
+        startActivityAndCollapse(launchIntent)
     }
 
     private suspend fun updateTileStatus() {

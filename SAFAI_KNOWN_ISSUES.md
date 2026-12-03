@@ -38,6 +38,19 @@
 - **Routes Inventory:** `17` `Route` definitions in `Routes.kt`.
 - **Workers & Services Inventory:** `6` WorkManager workers (`AutoCleanWorker`, `AutoScanWorker`, `CleanupReminderWorker`, `StorageAlertWorker`, `TrashPurgeWorker`, `WidgetRefreshWorker`), `1` Foreground Service (`ScanService`), `1` Quick Settings Tile (`SafaiQuickCleanTileService`), `4` Home Widgets (`StorageWidgetReceiver`, `SafaiWidgetReceiver`, `QuickActionsWidgetReceiver`, `CleanedWidgetReceiver`).
 - **Baseline Test Suite:** `48` unit/Robolectric test files under `app/src/test/java/com/example/`.
-- **Baseline Build & Test Commands:**
-  - `gradle :app:compileDebugKotlin` -> **BUILD SUCCESSFUL** (4s)
-  - `gradle :app:testDebugUnitTest` -> **BUILD SUCCESSFUL** (1m 43s)
+- **Final Phases 0–7 Build, Lint & Test Verification:** `55` suites / `182` tests passing (`0` failed, `0` skipped), `0` Android Lint errors (`:app:lintDebug`, `:app:lintVitalRelease`), `:app:compileReleaseKotlin` & `:app:dexBuilderRelease` passing.
+
+---
+
+## Resolution Summary (Phases 1–7)
+
+All **15** baseline audit items (`#1–#15`) have been resolved and verified:
+- **Reliability & Data Safety (Phase 1):** `#1–#9` resolved via `SafeCleanupUseCase`, `RestoreConflictPolicy`, Room `v9` migrations (`1_2`, `2_3`, `8_9`), `MainActivity.EXTRA_ROUTE` deep links, **Ringtone & Sound Studio** (`PromptSynthInterpreter` + interactive waveform seek), and `BuildConfig` version metadata (`rootProject.name = "Safai"`).
+- **Security, Privacy & Scoped Storage (Phase 2):** `#10`, `#11`, `#15` resolved via `FLAG_SECURE`, auto-lock, `.sfvault` sanitization, explicit Cloud AI opt-in & point-of-use consent sheet, Settings Privacy Center, `FolderAccessStatus`, and persisted SAF grants.
+- **Modularization & Apple Glass Redesign (Phases 3–5):** `#12–#14` resolved via dedicated ViewModels (`CleanupHistoryViewModel`, `SmartRulesViewModel`, `SoundStudioViewModel`), splitting 8 monolithic screens, `proguard-rules.pro` hardening, unified `Glass*` design system (`SAFAI_DESIGN_SYSTEM.md`), 4-tab `[Home, Clean, Storage, Tools]` navigation, screen-by-screen glass polish, and Vault `"PIN Disguise"` safety badge.
+- **Focused Feature Expansions & Final QA (Phases 6–7):** Added `ScanProfile` presets, `.nomedia`/`.keep`/`.gitkeep`/`<24h` active-download JunkScanner guards, `RulePresetPreviewDialog`, Permission-Upgrade Re-Scan banner, `Phase7QaAndPolicyTest`, and resolved all Android Lint errors (`NewApi` cutout mode, `StartActivityAndCollapseDeprecated` pre-API 34 helper, `LocalActivity`).
+
+### Remaining External Distribution Notes (Non-Code)
+1. **Release Signing Keystore:** Packaging a signed release APK/AAB (`gradle :app:packageRelease` / `:app:bundleRelease`) requires supplying `KEYSTORE_PATH` (or `${rootDir}/my-upload-key.jks`), `STORE_PASSWORD`, and `KEY_PASSWORD` at CI/build time; `isMinifyEnabled = false` remains configurable in `app/build.gradle.kts`.
+2. **Optional Cloud AI Config:** `app/google-services.json` is intentionally omitted so Safai stays 100% offline by default; supply a Firebase config file only if enabling opt-in Gemini features.
+3. **Play Console Declarations:** Public Google Play distribution requires completing Play Console declaration forms for `MANAGE_EXTERNAL_STORAGE` and `PACKAGE_USAGE_STATS`.

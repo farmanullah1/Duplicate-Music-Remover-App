@@ -357,25 +357,31 @@ private fun OnboardingInteractivePreviewPage(onNext: () -> Unit) {
                 tonal = true,
                 modifier = Modifier.testTag("onboarding_demo_card")
             ) {
-                Text(
-                    text = "Estimated Space Reclaimed",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Sample Preview Estimate",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SafetyBadgeChip(
+                        text = "Illustrative demo",
+                        icon = Icons.Rounded.AutoAwesome,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 AnimatedCounterText(
                     value = estimatedBytes,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("onboarding_demo_total")
                 )
                 Spacer(Modifier.height(Spacing.xs))
-                LinearProgressIndicator(
-                    progress = { (estimatedBytes.toFloat() / 1_640_000_000f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                GlassProgressIndicator(
+                    progress = (estimatedBytes.toFloat() / 1_640_000_000f).coerceIn(0f, 1f),
+                    height = 8.dp
                 )
             }
 

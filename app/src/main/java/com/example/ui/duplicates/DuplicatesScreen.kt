@@ -118,6 +118,7 @@ fun DuplicatesScreen(
     val appContainer = LocalAppContainer.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
+    val pendingPresetPreview by viewModel.pendingPresetPreview.collectAsStateWithLifecycle()
     val scanState by ScanStateHolder.state.collectAsStateWithLifecycle()
     val settings by appContainer.settingsRepository.flow.collectAsStateWithLifecycle(
         initialValue = AppSettings()
@@ -448,8 +449,7 @@ fun DuplicatesScreen(
                             onResetFilters = viewModel::resetFilters,
                             onToggleConfidence = viewModel::toggleConfidence,
                             onApplyRulePreset = { preset ->
-                                viewModel.applyRulePreset(preset)
-                                onShowSnackbar("Applied '${preset.label}' keeper rule")
+                                viewModel.requestRulePresetPreview(preset)
                             },
                             onSelectRecommendedForCertain = viewModel::selectRecommendedForCertain,
                             onOpenReviewSheet = { viewModel.setReviewSheetOpen(true) },
@@ -581,8 +581,7 @@ fun DuplicatesScreen(
                             onResetFilters = viewModel::resetFilters,
                             onToggleConfidence = viewModel::toggleConfidence,
                             onApplyRulePreset = { preset ->
-                                viewModel.applyRulePreset(preset)
-                                onShowSnackbar("Applied '${preset.label}' keeper rule")
+                                viewModel.requestRulePresetPreview(preset)
                             },
                             onSelectRecommendedForCertain = viewModel::selectRecommendedForCertain,
                             onOpenReviewSheet = { viewModel.setReviewSheetOpen(true) },
@@ -787,6 +786,17 @@ fun DuplicatesScreen(
                 }
             },
             onDismiss = { pendingAiGroupForConsent = null }
+        )
+    }
+
+    pendingPresetPreview?.let { preview ->
+        RulePresetPreviewDialog(
+            preview = preview,
+            onConfirm = {
+                viewModel.confirmRulePresetPreview()
+                onShowSnackbar("Applied '${preview.preset.label}' keeper rule")
+            },
+            onDismiss = viewModel::dismissRulePresetPreview
         )
     }
 }

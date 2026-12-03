@@ -62,9 +62,12 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.core.Formatters
 import com.example.data.quality.OcrIndexProgress
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.UnifiedFilterBar
+import com.example.ui.theme.GlassSurfaceLevel
 import com.example.ui.theme.Danger
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
@@ -346,19 +349,16 @@ internal fun PhotoAuditFilterAndStageBar(
         onReset = onResetFilter
     )
     if (burstClustersCount > 0) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        GlassCard(
+            onClick = onOpenBurstPicker,
+            level = GlassSurfaceLevel.Pill,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs),
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenBurstPicker)
                 .semantics(mergeDescendants = true) {}
                 .testTag("audit_burst_banner")
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -377,7 +377,7 @@ internal fun PhotoAuditFilterAndStageBar(
                         text = "$burstClustersCount camera burst group(s) · Save ${Formatters.formatBytes(burstReclaimableBytes)}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -392,19 +392,14 @@ internal fun PhotoAuditFilterAndStageBar(
         }
     }
     if (ocrProgress != null) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            LinearProgressIndicator(
-                progress = {
-                    if (ocrProgress.totalPending > 0) ocrProgress.indexedNow.toFloat() / ocrProgress.totalPending.toFloat() else 0f
-                },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
-            )
-            Text(
-                text = "Indexing offline OCR text (${ocrProgress.indexedNow}/${ocrProgress.totalPending})…",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
+        GlassProgressIndicator(
+            progress = if (ocrProgress.totalPending > 0) {
+                ocrProgress.indexedNow.toFloat() / ocrProgress.totalPending.toFloat()
+            } else 0f,
+            label = "Indexing offline OCR text…",
+            metricText = "${ocrProgress.indexedNow}/${ocrProgress.totalPending}",
+            height = 6.dp
+        )
     }
     if (showOcrSearch) {
         OutlinedTextField(

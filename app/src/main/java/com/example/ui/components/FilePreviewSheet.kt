@@ -57,9 +57,8 @@ fun FilePreviewSheet(
     corruptReason: String? = null,
     hasExifGps: Boolean = false
 ) {
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.testTag("file_preview_sheet")
     ) {
         FilePreviewContent(
@@ -421,17 +420,10 @@ fun FilePreviewContent(
     }
 
     if (showShredConfirm && onSecureShred != null) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showShredConfirm = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.WarningAmber,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
-            title = { Text("Shred File Permanently?", fontWeight = FontWeight.Bold) },
+            icon = Icons.Rounded.WarningAmber,
+            title = "Shred File Permanently?",
             text = {
                 Text(
                     "\"${file.name}\" (${Formatters.formatBytes(file.sizeBytes)}) will be overwritten with cryptographic random bytes + zeros and unlinked.\n\nThis bypasses the Recycle Bin and cannot be undone.\n\n${com.example.data.privacy.SecureShredder.FLASH_STORAGE_DISCLAIMER}",

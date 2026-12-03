@@ -76,15 +76,9 @@ fun QuickActionsModalSheet(
     val goalTarget = settings.storageSavingsGoalBytes.coerceAtLeast(1L)
     val goalFraction = (settings.weeklyGoalProgressBytes.toFloat() / goalTarget.toFloat()).coerceIn(0f, 1f)
 
-    val glassSheetStyle = com.example.ui.theme.GlassTokens.resolveStyle(
-        level = com.example.ui.theme.GlassSurfaceLevel.Sheet
-    )
-
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = glassSheetStyle.containerColor,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        sheetState = sheetState
     ) {
         Column(
             modifier = Modifier
@@ -175,15 +169,7 @@ fun QuickActionsModalSheet(
                             )
                         }
                     }
-                    LinearProgressIndicator(
-                        progress = { goalFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    GlassProgressIndicator(progress = goalFraction, height = 6.dp)
                 }
             }
 

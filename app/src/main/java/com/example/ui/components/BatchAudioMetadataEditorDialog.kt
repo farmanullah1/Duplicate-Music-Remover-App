@@ -43,9 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -271,20 +269,11 @@ fun BatchAudioMetadataEditorDialog(
                 }
 
                 // Mode Tabs
-                PrimaryTabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("Apply to All") },
-                        icon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Per-Entry Form") },
-                        icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                }
+                GlassSegmentedControl(
+                    options = listOf(0 to "Apply to All", 1 to "Per-Entry Form"),
+                    selectedId = selectedTab,
+                    onSelect = { selectedTab = it }
+                )
 
                 if (onAiSuggestTags != null) {
                     Row(

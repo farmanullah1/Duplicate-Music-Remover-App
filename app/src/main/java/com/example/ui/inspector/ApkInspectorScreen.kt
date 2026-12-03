@@ -511,11 +511,10 @@ fun ApkInspectorScreen(
 
     if (showTrashConfirm) {
         val count = selectedPaths.size
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showTrashConfirm = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = Danger) },
-            title = { Text("Move $count Installer/Download Files?") },
+            icon = Icons.Rounded.DeleteSweep,
+            title = "Move $count Installer/Download Files?",
             text = {
                 Text("Selected APK installers and old downloads will be moved to your 30-day Recycle Bin so you can restore them anytime.")
             },

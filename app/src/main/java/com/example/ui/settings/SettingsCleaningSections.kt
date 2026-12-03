@@ -23,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -40,6 +39,7 @@ import com.example.R
 import com.example.core.Formatters
 import com.example.data.settings.AppSettings
 import com.example.data.settings.DuplicateRulePreset
+import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.safaiFilterChipBorder
@@ -418,10 +418,7 @@ internal fun SavingsGoalSettingsCard(
             )
         }
         Spacer(Modifier.height(Spacing.xs))
-        LinearProgressIndicator(
-            progress = { progressFraction },
-            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
-        )
+        GlassProgressIndicator(progress = progressFraction)
         Spacer(Modifier.height(Spacing.xs))
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -18,6 +18,9 @@ import com.example.core.Formatters
 import com.example.domain.model.DuplicateGroupUi
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.calculateSpectralProfile
 import com.example.ui.theme.MonoMetricStyle
@@ -141,10 +144,10 @@ internal fun CompareConfirmCleanDialog(
         !(overrides[m.file.path] ?: m.recommendedKeep)
     }
     val bytesToFree = filesToRemove.sumOf { it.file.sizeBytes }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Move to Recycle Bin?") },
+        icon = Icons.Rounded.DeleteOutline,
+        title = "Move to Recycle Bin?",
         text = {
             Text(
                 "Are you sure you want to move " + filesToRemove.size + " file(s) (" +

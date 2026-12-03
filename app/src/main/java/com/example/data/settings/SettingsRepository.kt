@@ -160,7 +160,11 @@ data class AppSettings(
 
     // Cloud AI Explicit Opt-In
     val cloudAiEnabled: Boolean = false,
-    val cloudAiConsentGrantedAtMs: Long = 0L
+    val cloudAiConsentGrantedAtMs: Long = 0L,
+
+    // Permission-Upgrade Rescan Tracking
+    val lastScanAccessMode: String? = null,
+    val dismissedUpgradePromptScanAtMs: Long = 0L
 )
 
 private val Context.dataStore by preferencesDataStore(name = "safai_settings")
@@ -250,6 +254,8 @@ class SettingsRepository(
         val VIDEO_SIMILARITY_ENABLED = booleanPreferencesKey("video_similarity_enabled")
         val CLOUD_AI_ENABLED = booleanPreferencesKey("cloud_ai_enabled")
         val CLOUD_AI_CONSENT_GRANTED_AT_MS = longPreferencesKey("cloud_ai_consent_granted_at_ms")
+        val LAST_SCAN_ACCESS_MODE = stringPreferencesKey("last_scan_access_mode")
+        val DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS = longPreferencesKey("dismissed_upgrade_prompt_scan_at_ms")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -338,7 +344,9 @@ class SettingsRepository(
             bloatSpikeThresholdMb = (prefs[Keys.BLOAT_SPIKE_THRESHOLD_MB] ?: 500).coerceIn(100, 5000),
             videoSimilarityEnabled = prefs[Keys.VIDEO_SIMILARITY_ENABLED] ?: true,
             cloudAiEnabled = prefs[Keys.CLOUD_AI_ENABLED] ?: false,
-            cloudAiConsentGrantedAtMs = prefs[Keys.CLOUD_AI_CONSENT_GRANTED_AT_MS] ?: 0L
+            cloudAiConsentGrantedAtMs = prefs[Keys.CLOUD_AI_CONSENT_GRANTED_AT_MS] ?: 0L,
+            lastScanAccessMode = prefs[Keys.LAST_SCAN_ACCESS_MODE],
+            dismissedUpgradePromptScanAtMs = prefs[Keys.DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS] ?: 0L
         )
     }.distinctUntilChanged()
 
@@ -427,6 +435,12 @@ class SettingsRepository(
             prefs[Keys.VIDEO_SIMILARITY_ENABLED] = next.videoSimilarityEnabled
             prefs[Keys.CLOUD_AI_ENABLED] = next.cloudAiEnabled
             prefs[Keys.CLOUD_AI_CONSENT_GRANTED_AT_MS] = next.cloudAiConsentGrantedAtMs
+            if (next.lastScanAccessMode != null) {
+                prefs[Keys.LAST_SCAN_ACCESS_MODE] = next.lastScanAccessMode
+            } else {
+                prefs.remove(Keys.LAST_SCAN_ACCESS_MODE)
+            }
+            prefs[Keys.DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS] = next.dismissedUpgradePromptScanAtMs
         }
         val widgetRelevantChanged = current.themeMode != next.themeMode ||
             current.lightSurfaceStyle != next.lightSurfaceStyle ||
@@ -553,6 +567,8 @@ class SettingsRepository(
             put("videoSimilarityEnabled", s.videoSimilarityEnabled)
             put("cloudAiEnabled", s.cloudAiEnabled)
             put("cloudAiConsentGrantedAtMs", s.cloudAiConsentGrantedAtMs)
+            if (s.lastScanAccessMode != null) put("lastScanAccessMode", s.lastScanAccessMode)
+            put("dismissedUpgradePromptScanAtMs", s.dismissedUpgradePromptScanAtMs)
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -638,7 +654,11 @@ class SettingsRepository(
                     bloatSpikeThresholdMb = o.optInt("bloatSpikeThresholdMb", d.bloatSpikeThresholdMb).coerceIn(100, 5000),
                     videoSimilarityEnabled = o.optBoolean("videoSimilarityEnabled", d.videoSimilarityEnabled),
                     cloudAiEnabled = o.optBoolean("cloudAiEnabled", d.cloudAiEnabled),
-                    cloudAiConsentGrantedAtMs = o.optLong("cloudAiConsentGrantedAtMs", d.cloudAiConsentGrantedAtMs)
+                    cloudAiConsentGrantedAtMs = o.optLong("cloudAiConsentGrantedAtMs", d.cloudAiConsentGrantedAtMs),
+                    lastScanAccessMode = if (o.has("lastScanAccessMode") && !o.isNull("lastScanAccessMode")) {
+                        o.optString("lastScanAccessMode").takeIf { it.isNotBlank() }
+                    } else d.lastScanAccessMode,
+                    dismissedUpgradePromptScanAtMs = o.optLong("dismissedUpgradePromptScanAtMs", d.dismissedUpgradePromptScanAtMs)
                 )
             }.getOrDefault(d)
         }

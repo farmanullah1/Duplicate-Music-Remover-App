@@ -56,8 +56,27 @@ class ScanUseCase(
         mode: StorageAccess.Mode,
         rootOverride: String? = null,
         forceFullRescan: Boolean = false,
+        profile: ScanProfile = ScanProfile.FULL,
         onProgress: (ScanProgress) -> Unit
     ): ScanSummary = withContext(defaultDispatcher) {
+        val effectiveForceFull = forceFullRescan || profile == ScanProfile.DEEP_AUDIT
+        val runNearSimilarity = profile != ScanProfile.QUICK && profile != ScanProfile.DUPLICATES_FAST
+        val effectiveSettings = when (profile) {
+            ScanProfile.FULL, ScanProfile.DEEP_AUDIT -> settings
+            ScanProfile.QUICK, ScanProfile.DUPLICATES_FAST -> settings.copy(
+                detectSimilarImages = false,
+                detectAudioTags = false,
+                detectNameVariations = false,
+                videoSimilarityEnabled = false
+            )
+            ScanProfile.MEDIA_ONLY -> settings.copy(
+                scanImages = true,
+                scanVideos = true,
+                scanAudio = true,
+                scanDocuments = false,
+                scanArchivesApks = false
+            )
+        }
         val startTime = System.currentTimeMillis()
         var lastEmitTime = 0L
 
@@ -65,7 +84,7 @@ class ScanUseCase(
             val now = System.currentTimeMillis()
             if (now - lastEmitTime >= 250 || progress.phase == ScanPhase.DONE) {
                 lastEmitTime = now
-                val throttle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+                val throttle = thermalThrottleController.currentStatus(effectiveSettings.lowPowerMode)
                 onProgress(
                     if (progress.phase == ScanPhase.DONE) progress
                     else progress.copy(throttleLabel = progress.throttleLabel ?: throttle.label)
@@ -89,7 +108,7 @@ class ScanUseCase(
         val previousCheckpoint = withContext(ioDispatcher) {
             scanCheckpointDao?.getActive()
         }
-        val resumedFromCheckpoint = !forceFullRescan &&
+        val resumedFromCheckpoint = !effectiveForceFull &&
             rootOverride == null &&
             previousCheckpoint != null &&
             !previousCheckpoint.isCompleted
@@ -117,7 +136,7 @@ class ScanUseCase(
         val cache = withContext(ioDispatcher) {
             scannedFileDao.all().associateBy { it.path }
         }
-        val cachedStamps = if (settings.deltaSyncEnabled && !forceFullRescan && rootOverride == null && mode == StorageAccess.Mode.FULL) {
+        val cachedStamps = if (effectiveSettings.deltaSyncEnabled && !effectiveForceFull && rootOverride == null && mode == StorageAccess.Mode.FULL) {
             withContext(ioDispatcher) {
                 folderSyncStampDao?.all()?.associateBy { it.folderPath }.orEmpty()
             }
@@ -135,21 +154,21 @@ class ScanUseCase(
         saveCheckpoint(ScanPhase.ENUMERATING, 0, 0, "Enumerating storage...")
         var skippedUnchangedFolders = 0
         var newFolderStamps: List<FolderSyncStampEntity> = emptyList()
-        var newMediaStoreWatermark = settings.mediaStoreDeltaWatermarkSec
+        var newMediaStoreWatermark = effectiveSettings.mediaStoreDeltaWatermarkSec
 
         fun stubToCandidate(stub: FileStub): MediaFile? {
             val ext = stub.path.substringAfterLast('.', "")
             val cat = FileTypes.categoryOf(ext)
             val enabled = when (cat) {
-                MediaCategory.AUDIO -> settings.scanAudio
-                MediaCategory.IMAGE -> settings.scanImages
-                MediaCategory.VIDEO -> settings.scanVideos
-                MediaCategory.DOCUMENT -> settings.scanDocuments
-                MediaCategory.ARCHIVE, MediaCategory.APK -> settings.scanArchivesApks
-                MediaCategory.OTHER -> settings.scanArchivesApks
+                MediaCategory.AUDIO -> effectiveSettings.scanAudio
+                MediaCategory.IMAGE -> effectiveSettings.scanImages
+                MediaCategory.VIDEO -> effectiveSettings.scanVideos
+                MediaCategory.DOCUMENT -> effectiveSettings.scanDocuments
+                MediaCategory.ARCHIVE, MediaCategory.APK -> effectiveSettings.scanArchivesApks
+                MediaCategory.OTHER -> effectiveSettings.scanArchivesApks
             }
             if (!enabled) return null
-            if (stub.size < settings.minFileSizeKb * 1024L) return null
+            if (stub.size < effectiveSettings.minFileSizeKb * 1024L) return null
             return MediaFile(
                 path = stub.path,
                 name = File(stub.path).name,
@@ -162,9 +181,9 @@ class ScanUseCase(
         }
 
         val candidateFiles: List<MediaFile> = if (mode == StorageAccess.Mode.FULL) {
-            val deltaResult = if (settings.deltaSyncEnabled && !forceFullRescan && rootOverride == null && cachedStamps.isNotEmpty()) {
+            val deltaResult = if (effectiveSettings.deltaSyncEnabled && !effectiveForceFull && rootOverride == null && cachedStamps.isNotEmpty()) {
                 fileScanner.enumerateDelta(
-                    settings = settings,
+                    settings = effectiveSettings,
                     cachedStamps = cachedStamps,
                     cachedFilesByFolder = cachedFilesByFolder,
                     scanId = scanId,
@@ -180,7 +199,7 @@ class ScanUseCase(
                 }
             } else {
                 fileScanner.enumerateDelta(
-                    settings = settings,
+                    settings = effectiveSettings,
                     cachedStamps = emptyMap(),
                     cachedFilesByFolder = emptyMap(),
                     scanId = scanId,
@@ -203,12 +222,12 @@ class ScanUseCase(
                 stubToCandidate(stub)
             }
         } else {
-            val watermark = if (settings.deltaSyncEnabled && !forceFullRescan && cache.isNotEmpty()) {
-                settings.mediaStoreDeltaWatermarkSec
+            val watermark = if (effectiveSettings.deltaSyncEnabled && !effectiveForceFull && cache.isNotEmpty()) {
+                effectiveSettings.mediaStoreDeltaWatermarkSec
             } else {
                 0L
             }
-            val msDelta = mediaStoreScanner.queryDelta(settings, watermark) { count, dir ->
+            val msDelta = mediaStoreScanner.queryDelta(effectiveSettings, watermark) { count, dir ->
                 emitThrottled(
                     ScanProgress(
                         phase = ScanPhase.ENUMERATING,
@@ -241,7 +260,7 @@ class ScanUseCase(
         // 3. READ_INFO (Adaptive concurrency honoring thermal status, battery saver & low-power setting)
         emitThrottled(ScanProgress(phase = ScanPhase.READING_INFO, total = totalFiles))
         saveCheckpoint(ScanPhase.READING_INFO, totalFiles, 0, "")
-        val initialThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+        val initialThrottle = thermalThrottleController.currentStatus(effectiveSettings.lowPowerMode)
         var unreadableCount = 0
         var corruptCount = 0
         val metadataDispatcher = ioDispatcher.limitedParallelism(initialThrottle.maxConcurrency.coerceIn(1, 3))
@@ -369,7 +388,7 @@ class ScanUseCase(
         // 4. HASHING (Parallel 3-stage pipeline: size -> quick -> full, pHash, video keyframes & burst keys)
         emitThrottled(ScanProgress(phase = ScanPhase.HASHING, total = totalFiles))
         saveCheckpoint(ScanPhase.HASHING, totalFiles, processedCount, "")
-        val hashThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+        val hashThrottle = thermalThrottleController.currentStatus(effectiveSettings.lowPowerMode)
         val hashSemaphore = Semaphore(hashThrottle.maxConcurrency)
         val filesByPath = hydratedFiles.associateBy { it.path }.toMutableMap()
 
@@ -399,7 +418,7 @@ class ScanUseCase(
                     } else {
                         hashSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
-                            val liveThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+                            val liveThrottle = thermalThrottleController.currentStatus(effectiveSettings.lowPowerMode)
                             if (liveThrottle.batchDelayMs > 0L) delay(liveThrottle.batchDelayMs)
                             runCatching {
                                 if (f.uri == null && !f.path.startsWith("content://")) {
@@ -458,7 +477,7 @@ class ScanUseCase(
                     } else {
                         hashSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
-                            val liveThrottle = thermalThrottleController.currentStatus(settings.lowPowerMode)
+                            val liveThrottle = thermalThrottleController.currentStatus(effectiveSettings.lowPowerMode)
                             if (liveThrottle.batchDelayMs > 0L) delay(liveThrottle.batchDelayMs)
                             runCatching {
                                 if (f.uri == null && !f.path.startsWith("content://")) {
@@ -494,7 +513,7 @@ class ScanUseCase(
         }
 
         // Parallel Perceptual hash for full-size images (skip tiny <48KB / <180px thumbnails)
-        if (settings.scanImages && settings.detectSimilarImages && !settings.lowPowerMode) {
+        if (runNearSimilarity && effectiveSettings.scanImages && effectiveSettings.detectSimilarImages && !effectiveSettings.lowPowerMode) {
             val images = hydratedFiles.filter { img ->
                 img.category == MediaCategory.IMAGE &&
                     img.sizeBytes >= 48 * 1024L &&
@@ -540,7 +559,7 @@ class ScanUseCase(
 
         // Parallel Document & PDF SimHash for near-duplicate document detection
         val docHashes = ConcurrentHashMap<String, Long>()
-        if (settings.scanDocuments && !settings.lowPowerMode) {
+        if (runNearSimilarity && effectiveSettings.scanDocuments && !effectiveSettings.lowPowerMode) {
             val docs = hydratedFiles.filter { doc ->
                 doc.category == MediaCategory.DOCUMENT &&
                     doc.sizeBytes in 64L..(25L * 1024L * 1024L) &&
@@ -575,7 +594,7 @@ class ScanUseCase(
         }
 
         // 3-keyframe perceptual hash for duration-clustered videos (catches re-encoded/compressed clips)
-        if (settings.scanVideos && settings.videoSimilarityEnabled && !settings.lowPowerMode) {
+        if (runNearSimilarity && effectiveSettings.scanVideos && effectiveSettings.videoSimilarityEnabled && !effectiveSettings.lowPowerMode) {
             val sortedVideos = hydratedFiles
                 .filter { it.category == MediaCategory.VIDEO && (it.durationMs ?: 0L) >= 1_000L }
                 .sortedBy { it.durationMs ?: 0L }
@@ -626,7 +645,7 @@ class ScanUseCase(
         }
 
         // Camera burst grouping keys (<= 4s window)
-        if (settings.scanImages) {
+        if (runNearSimilarity && effectiveSettings.scanImages) {
             val burstKeys = burstShotDetector.assignBurstKeys(
                 hydratedFiles.filter { it.category == MediaCategory.IMAGE }
             )
@@ -688,8 +707,8 @@ class ScanUseCase(
         }
 
         // B. Similar images (Multi-band LSH pigeonhole bucketing -> sub-quadratic exact verification)
-        if (settings.scanImages && settings.detectSimilarImages && !settings.lowPowerMode) {
-            val maxDist = ((100 - settings.imageSimilarity) * 64 / 100).coerceIn(1, 15)
+        if (runNearSimilarity && effectiveSettings.scanImages && effectiveSettings.detectSimilarImages && !effectiveSettings.lowPowerMode) {
+            val maxDist = ((100 - effectiveSettings.imageSimilarity) * 64 / 100).coerceIn(1, 15)
             val imagesWithHash = allMedia.filter {
                 it.category == MediaCategory.IMAGE && it.pHash != null && it.pHash != 0L && it.pHash != -1L
             }
@@ -749,7 +768,7 @@ class ScanUseCase(
         }
 
         // C. Same audio tags (title + artist, duration within 2000 ms) + Acoustic Fingerprint clusters
-        if (settings.scanAudio && settings.detectAudioTags) {
+        if (runNearSimilarity && effectiveSettings.scanAudio && effectiveSettings.detectAudioTags) {
             val audioFiles = allMedia.filter {
                 it.category == MediaCategory.AUDIO && !it.title.isNullOrBlank() && !it.artist.isNullOrBlank()
             }
@@ -774,7 +793,7 @@ class ScanUseCase(
         }
 
         // C2. Acoustic fingerprinting for duration-clustered audio tracks (catches untagged or re-encoded copies)
-        if (settings.scanAudio && !settings.lowPowerMode) {
+        if (runNearSimilarity && effectiveSettings.scanAudio && !effectiveSettings.lowPowerMode) {
             val durationAudio = allMedia
                 .filter { it.category == MediaCategory.AUDIO && (it.durationMs ?: 0L) >= 5_000L }
                 .sortedBy { it.durationMs ?: 0L }
@@ -827,7 +846,7 @@ class ScanUseCase(
         }
 
         // D. Name variations (song (1).mp3, song - copy.mp3)
-        if (settings.detectNameVariations) {
+        if (runNearSimilarity && effectiveSettings.detectNameVariations) {
             val byBaseName = allMedia.groupBy {
                 val (base, _) = Names.base(it.name)
                 base to it.category
@@ -859,7 +878,7 @@ class ScanUseCase(
         }
 
         // D2. Near-duplicate PDF & Text documents (16-band SimHash LSH + Jaccard verification)
-        if (settings.scanDocuments && !settings.lowPowerMode && docHashes.size >= 2) {
+        if (runNearSimilarity && effectiveSettings.scanDocuments && !effectiveSettings.lowPowerMode && docHashes.size >= 2) {
             val docCandidates = allMedia.filter { docHashes.containsKey(it.path) }
             if (docCandidates.size >= 2) {
                 val buckets = HashMap<Long, MutableList<Int>>(docCandidates.size * 4)
@@ -908,7 +927,7 @@ class ScanUseCase(
         }
 
         // D3. Re-encoded / visually similar videos (3-keyframe perceptual hash matching)
-        if (settings.scanVideos && settings.videoSimilarityEnabled && !settings.lowPowerMode) {
+        if (runNearSimilarity && effectiveSettings.scanVideos && effectiveSettings.videoSimilarityEnabled && !effectiveSettings.lowPowerMode) {
             val videos = allMedia.filter { it.category == MediaCategory.VIDEO && !it.videoFrameHash.isNullOrBlank() }
             val videoMatches = VideoSimilarityMatcher.findSimilarVideoMatches(videos)
             for (m in videoMatches) {
@@ -944,7 +963,7 @@ class ScanUseCase(
             val matchType = weakestEdge?.type ?: MatchType.EXACT_CONTENT
             val score = weakestEdge?.score ?: 1.0f
 
-            val recommended = recommendKeeperUseCase.execute(memberFiles, settings)
+            val recommended = recommendKeeperUseCase.execute(memberFiles, effectiveSettings)
             val reclaimable = recommended.filter { !it.recommendedKeep }.sumOf { it.file.sizeBytes }
             totalReclaimable += reclaimable
 
@@ -997,10 +1016,15 @@ class ScanUseCase(
                         folderSyncStampDao.upsertAll(chunk)
                     }
                 }
-                if (mode == StorageAccess.Mode.MEDIA_ONLY && newMediaStoreWatermark > 0L) {
-                    settingsRepository?.update {
-                        it.copy(mediaStoreDeltaWatermarkSec = newMediaStoreWatermark)
-                    }
+                settingsRepository?.update { s ->
+                    s.copy(
+                        lastScanAccessMode = mode.name,
+                        mediaStoreDeltaWatermarkSec = if (mode == StorageAccess.Mode.MEDIA_ONLY && newMediaStoreWatermark > 0L) {
+                            newMediaStoreWatermark
+                        } else {
+                            s.mediaStoreDeltaWatermarkSec
+                        }
+                    )
                 }
             }
             if (unreadablePaths.isNotEmpty() || corruptPaths.isNotEmpty()) {

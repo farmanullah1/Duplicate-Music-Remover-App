@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -182,33 +183,25 @@ fun StorageScreen(
         onDismissError = { viewModel.clearError() },
         onOpenDiagnostics = onOpenDiagnostics,
         topContent = {
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
             ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Dashboard", fontWeight = FontWeight.Bold) },
-                    icon = { Icon(Icons.Rounded.PieChart, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = {
-                        selectedTab = 1
-                        if (uiState.index == null && !uiState.isAnalyzing) requestAnalyze()
+                GlassSegmentedControl(
+                    options = listOf(
+                        0 to "Dashboard",
+                        1 to "Treemap",
+                        2 to "Explorer"
+                    ),
+                    selectedId = selectedTab,
+                    onSelect = { tab ->
+                        selectedTab = tab
+                        if (tab > 0 && uiState.index == null && !uiState.isAnalyzing) {
+                            requestAnalyze()
+                        }
                     },
-                    text = { Text("Treemap", fontWeight = FontWeight.Bold) },
-                    icon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = {
-                        selectedTab = 2
-                        if (uiState.index == null && !uiState.isAnalyzing) requestAnalyze()
-                    },
-                    text = { Text("Explorer", fontWeight = FontWeight.Bold) },
-                    icon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    modifier = Modifier.testTag("storage_segmented_tabs")
                 )
             }
         },
@@ -336,10 +329,10 @@ fun StorageScreen(
         if (showConfirmTrashDialog) {
             val selectedNodes = uiState.index?.listing(uiState.currentPath, StorageSort.SIZE)?.filter { it.path in uiState.selectedNodes } ?: emptyList()
             val totalBytes = selectedNodes.sumOf { it.bytes }
-            AlertDialog(
+            GlassDialog(
                 onDismissRequest = { showConfirmTrashDialog = false },
-                icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                title = { Text("Move to Recycle Bin?") },
+                icon = Icons.Rounded.DeleteSweep,
+                title = "Move to Recycle Bin?",
                 text = {
                     Text("Move ${uiState.selectedNodes.size} selected item(s) (${Formatters.formatBytes(totalBytes)}) to the Recycle Bin? You can restore them anytime within 30 days.")
                 },

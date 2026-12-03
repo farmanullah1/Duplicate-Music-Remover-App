@@ -26,6 +26,7 @@ import com.example.di.viewModelFactory
 import com.example.ui.components.SafaiScreenScaffold
 import com.example.ui.components.SafetyTourSheet
 import com.example.ui.components.TwoPaneSplitLayout
+import com.example.ui.duplicates.RulePresetPreviewDialog
 import com.example.ui.theme.Spacing
 
 @Composable
@@ -56,6 +57,7 @@ fun SettingsScreen(
     val exclusionCount by viewModel.exclusionCount.collectAsStateWithLifecycle()
     val diagnosticsEntries by viewModel.diagnosticsEntries.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
+    val pendingPresetPreview by viewModel.pendingPresetPreview.collectAsStateWithLifecycle()
 
     var showFolderDialog by remember { mutableStateOf<String?>(null) }
     var showExclusionsDialog by remember { mutableStateOf(false) }
@@ -162,7 +164,7 @@ fun SettingsScreen(
                 exclusionCount = exclusionCount,
                 expanded = cleaningExpanded,
                 onToggleExpanded = { cleaningExpanded = !cleaningExpanded },
-                onSelectPreset = viewModel::setDuplicateRulePreset,
+                onSelectPreset = viewModel::requestDuplicateRulePresetChange,
                 onAddProtectedFolder = viewModel::addProtectedFolder,
                 onRemoveProtectedFolder = viewModel::removeProtectedFolder,
                 onOpenBrowseProtected = { showFolderDialog = "protected" },
@@ -381,6 +383,17 @@ fun SettingsScreen(
                 onShowSnackbar("Safety Tour completed")
             },
             onDismiss = { showSafetyTourModal = false }
+        )
+    }
+
+    pendingPresetPreview?.let { preview ->
+        RulePresetPreviewDialog(
+            preview = preview,
+            onConfirm = {
+                viewModel.confirmPendingPreset()
+                onShowSnackbar("Default rule set to '${preview.preset.label}'")
+            },
+            onDismiss = viewModel::dismissPendingPreset
         )
     }
 }

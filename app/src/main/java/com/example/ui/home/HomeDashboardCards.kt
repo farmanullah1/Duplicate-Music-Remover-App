@@ -23,6 +23,11 @@ import com.example.data.ai.AdvisorTargetTool
 import com.example.data.settings.AppSettings
 import com.example.domain.usecase.SmartPlan
 import com.example.domain.usecase.SmartSimulationReport
+import com.example.ui.components.GlassBottomSheet
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonTone
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.IconBadge
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafaiCard
@@ -102,32 +107,11 @@ fun WeeklySavingsGoalCard(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = if (pct >= 100) Success else MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            GlassProgressIndicator(
+                progress = fraction,
+                label = "${Formatters.formatBytes(progress)} reclaimed this week",
+                metricText = "$pct%"
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${Formatters.formatBytes(progress)} reclaimed this week",
-                    style = MonoMetricStyle.copy(fontSize = 12.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "$pct%",
-                    style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                    color = if (pct >= 100) Success else MaterialTheme.colorScheme.primary
-                )
-            }
         }
     }
 
@@ -138,10 +122,10 @@ fun WeeklySavingsGoalCard(
             5_000_000_000L to "5 GB / week (Ambitious)",
             10_000_000_000L to "10 GB / week (Deep Clean)"
         )
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showGoalDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Weekly Savings Target", fontWeight = FontWeight.Bold) },
+            icon = Icons.Rounded.Flag,
+            title = "Weekly Savings Target",
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     presets.forEach { (bytes, label) ->
@@ -435,10 +419,8 @@ fun SmartCleanPlanSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    GlassBottomSheet(
+        onDismissRequest = onDismiss
     ) {
         Column(
             modifier = Modifier
@@ -637,10 +619,8 @@ fun SmartSimulationSheet(
     onConfirmExecute: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.testTag("smart_simulation_sheet")
     ) {
         Column(

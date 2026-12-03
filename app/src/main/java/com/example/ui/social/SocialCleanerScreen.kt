@@ -85,6 +85,7 @@ import com.example.data.social.SocialMediaItem
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.IconBadge
 import com.example.ui.components.PreScanGuardDialog
 import com.example.ui.components.QuickFilterOption
@@ -550,15 +551,10 @@ fun SocialCleanerScreen(
         val count = summary.itemCount
         val bytes = summary.totalBytes
 
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { categoryToPurge = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Danger)
-            },
-            title = {
-                Text("Clean ${cat.title}?")
-            },
+            icon = Icons.Rounded.DeleteOutline,
+            title = "Clean ${cat.title}?",
             text = {
                 Text(
                     "This will move $count items (${Formatters.formatBytes(bytes)}) to the Recycle Bin. You can restore them anytime within 30 days."

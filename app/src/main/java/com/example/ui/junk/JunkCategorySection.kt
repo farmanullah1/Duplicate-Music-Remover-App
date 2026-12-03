@@ -360,7 +360,7 @@ internal fun JunkCategoryCard(
         JunkKind.THUMBNAILS -> Triple("Cached Thumbnails", Icons.Rounded.Image, CatImage)
         JunkKind.EMPTY_FILE -> Triple("Empty Zero-Byte Files", Icons.AutoMirrored.Rounded.InsertDriveFile, CatOther)
         JunkKind.EMPTY_FOLDER -> Triple("Empty Folders", Icons.Rounded.Folder, CatArchive)
-        JunkKind.INCOMPLETE_DOWNLOAD -> Triple("Incomplete Downloads", Icons.Rounded.Download, CatAudio)
+        JunkKind.INCOMPLETE_DOWNLOAD -> Triple("Unfinished Downloads (>24h)", Icons.Rounded.Download, CatAudio)
         JunkKind.APP_CACHE -> Triple("App Cache", Icons.Rounded.Cached, MaterialTheme.colorScheme.primary)
         JunkKind.APK_INSTALLER -> Triple("Old APK Installers", Icons.Rounded.Android, CatApk)
         JunkKind.MESSAGING_MEDIA -> Triple("Old WhatsApp Media (>30d)", Icons.AutoMirrored.Rounded.Message, CatVideo)
@@ -392,12 +392,11 @@ internal fun JunkCategoryCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (category.kind == JunkKind.EMPTY_FOLDER) {
-                            "${category.items.size} empty folders"
-                        } else if (category.kind == JunkKind.EMPTY_FILE) {
-                            "${category.items.size} zero-byte files"
-                        } else {
-                            "${category.items.size} items · ${Formatters.formatBytes(category.totalBytes)}"
+                        text = when (category.kind) {
+                            JunkKind.EMPTY_FOLDER -> "${category.items.size} empty folders"
+                            JunkKind.EMPTY_FILE -> "${category.items.size} zero-byte files · ignores .nomedia"
+                            JunkKind.INCOMPLETE_DOWNLOAD -> "${category.items.size} stale files · ${Formatters.formatBytes(category.totalBytes)}"
+                            else -> "${category.items.size} items · ${Formatters.formatBytes(category.totalBytes)}"
                         },
                         style = MonoMetricStyle.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -425,7 +424,11 @@ internal fun JunkCategoryCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (category.kind == JunkKind.EMPTY_FOLDER) "Safe to remove without deleting files" else "Zero-byte leftover files",
+                        text = if (category.kind == JunkKind.EMPTY_FOLDER) {
+                            "Safe to remove without deleting files"
+                        } else {
+                            "Zero-byte leftover files (.nomedia / .keep protected)"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

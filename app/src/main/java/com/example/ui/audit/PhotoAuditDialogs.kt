@@ -49,6 +49,7 @@ import com.example.core.Formatters
 import com.example.core.SafeFileActions
 import com.example.data.privacy.ExifAuditInfo
 import com.example.data.quality.BurstShotCluster
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.ImageCurtainComparison
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.theme.MonoMetricStyle
@@ -65,10 +66,9 @@ internal fun PhotoAuditCompareDialog(
     onShowSnackbar: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Before / After Shot Compare", fontWeight = FontWeight.Bold) },
+        title = "Before / After Shot Compare",
         text = {
             ImageCurtainComparison(
                 fileA = first.file,
@@ -97,11 +97,10 @@ internal fun ExifPrivacyAuditDialog(
 ) {
     val gpsCount = infos.count { it.hasGps }
     val cameraCount = infos.count { it.hasCameraInfo }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text("Photo EXIF & GPS Privacy", fontWeight = FontWeight.Bold) },
+        icon = Icons.Rounded.PrivacyTip,
+        title = "Photo EXIF & GPS Privacy",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
@@ -168,18 +167,11 @@ internal fun BurstShotPickerDialog(
     onDismiss: () -> Unit,
     onKeepBestAndTrashRest: (BurstShotCluster) -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.testTag("burst_picker_sheet"),
-        icon = {
-            Icon(
-                imageVector = Icons.Rounded.BurstMode,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        title = { Text("Burst Shot Auto-Picker", fontWeight = FontWeight.Bold) },
+        icon = Icons.Rounded.BurstMode,
+        title = "Burst Shot Auto-Picker",
         text = {
             if (clusters.isEmpty()) {
                 Text(

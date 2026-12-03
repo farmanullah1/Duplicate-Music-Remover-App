@@ -78,6 +78,11 @@ import com.example.di.viewModelFactory
 import com.example.domain.model.MediaCategory
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FastScrollThumb
+import com.example.ui.components.GlassBottomSheet
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonTone
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.IconBadge
 import com.example.ui.components.ImageCurtainComparison
 import com.example.ui.components.PreScanGuardDialog
@@ -203,25 +208,16 @@ fun MediaCompressorScreen(
                         .fillMaxWidth()
                         .padding(horizontal = Spacing.md, vertical = Spacing.xs)
                 ) {
-                    Button(
+                    GlassButton(
+                        text = "Compress ${uiState.totalSelectedCount} Files (Save ~${Formatters.formatBytes(uiState.totalSelectedSavingsBytes)})",
+                        icon = Icons.Rounded.AutoAwesome,
+                        tone = GlassButtonTone.Primary,
                         onClick = { showConfirmCompressDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
-                            .testTag("compress_now_btn"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Compress ${uiState.totalSelectedCount} Files (Save ~${Formatters.formatBytes(uiState.totalSelectedSavingsBytes)})",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                            .testTag("compress_now_btn")
+                    )
                 }
             }
         },
@@ -533,8 +529,8 @@ fun MediaCompressorScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                LinearProgressIndicator(
-                                    progress = {
+                                GlassProgressIndicator(
+                                    progress = run {
                                         val total = uiState.progress.second.coerceAtLeast(1)
                                         val completed = (uiState.progress.first - 1).coerceAtLeast(0)
                                         ((completed + uiState.currentItemProgress) / total.toFloat()).coerceIn(0f, 1f)
@@ -557,9 +553,8 @@ fun MediaCompressorScreen(
 
     // Compact-mode Before/After preview modal bottom sheet
     if (!isWide && (uiState.inspectingItem != null || uiState.isGeneratingPreview)) {
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.clearPreview() },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        GlassBottomSheet(
+            onDismissRequest = { viewModel.clearPreview() }
         ) {
             Column(
                 modifier = Modifier
@@ -581,11 +576,10 @@ fun MediaCompressorScreen(
 
     // Confirmation Dialog
     if (showConfirmCompressDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showConfirmCompressDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Compress Selected Media?") },
+            icon = Icons.Rounded.AutoAwesome,
+            title = "Compress Selected Media?",
             text = {
                 Text(
                     "You are about to compress ${uiState.totalSelectedCount} files to reclaim ~${Formatters.formatBytes(uiState.totalSelectedSavingsBytes)} of storage.\n\n" +
@@ -614,11 +608,10 @@ fun MediaCompressorScreen(
 
     // Success Dialog
     if (uiState.showSuccessDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { viewModel.dismissSuccessDialog() },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = { Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Success) },
-            title = { Text("Compression Complete!") },
+            icon = Icons.Rounded.CheckCircle,
+            title = "Compression Complete!",
             text = {
                 Text(
                     "Safai successfully reclaimed ${Formatters.formatBytes(uiState.lastFreedBytes)} of storage! Originals have been safely backed up to your Recycle Bin."

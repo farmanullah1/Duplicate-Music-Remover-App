@@ -58,6 +58,7 @@ import com.example.data.rules.RuleSourceType
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
+import com.example.ui.components.GlassBottomSheet
 import com.example.ui.components.IconBadge
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
@@ -297,10 +298,8 @@ fun SmartCleanRulesScreen(
     }
 
     if (showBuilderSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showBuilderSheet = false },
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        GlassBottomSheet(
+            onDismissRequest = { showBuilderSheet = false }
         ) {
             SmartRuleBuilderContent(
                 initialRule = editingRule,

@@ -69,10 +69,8 @@ fun QuickAppearanceSheet(
     val isDark = LocalIsDarkTheme.current
     val haptics = rememberSafaiHaptics()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    GlassBottomSheet(
+        onDismissRequest = onDismiss
     ) {
         Column(
             modifier = Modifier

@@ -30,10 +30,49 @@ class JunkScanner(
 
     private val tempExtensions = setOf(
         "tmp", "temp", "log", "bak", "old", "chk", "dmp", "~",
-        "wbk", "asd", "xlk", "crash", "stackdump", "err", "inprogress", "part"
+        "wbk", "asd", "xlk", "crash", "stackdump", "err", "inprogress"
     )
 
-    private val incompleteExtensions = setOf("crdownload", "part", "partial", "download", "opdownload")
+    companion object {
+        const val STALE_DOWNLOAD_AGE_MS: Long = 24L * 3600L * 1000L
+
+        private val incompleteExtensions = setOf(
+            "crdownload", "part", "partial", "download", "opdownload"
+        )
+
+        private val protectedZeroByteNames = setOf(
+            ".nomedia", ".keep", ".gitkeep", "nomedia", "keep", "gitkeep"
+        )
+
+        fun isSafeZeroByteJunk(fileName: String, parentPath: String, sizeBytes: Long): Boolean {
+            if (sizeBytes != 0L || fileName.isBlank()) return false
+            if (fileName.startsWith(".")) return false
+            val lower = fileName.lowercase()
+            if (lower in protectedZeroByteNames) return false
+            val normPath = parentPath.replace('\\', '/').lowercase()
+            if (normPath.contains("/.git") || normPath.contains("/android/data") || normPath.contains("/android/obb")) {
+                return false
+            }
+            return true
+        }
+
+        fun isStaleIncompleteDownload(
+            fileName: String,
+            parentPath: String,
+            modifiedMs: Long,
+            nowMs: Long
+        ): Boolean {
+            if (modifiedMs <= 0L || modifiedMs >= nowMs - STALE_DOWNLOAD_AGE_MS) return false
+            val normPath = parentPath.replace('\\', '/')
+            if (normPath.contains("/Android/", ignoreCase = true)) return false
+            val ext = fileName.substringAfterLast('.', "").lowercase()
+            if (ext in incompleteExtensions) return true
+            if (ext == "tmp" && normPath.contains("/Download", ignoreCase = true) && !fileName.startsWith("~$")) {
+                return true
+            }
+            return false
+        }
+    }
 
     suspend fun scan(
         settings: AppSettings,
@@ -84,20 +123,28 @@ class JunkScanner(
                     val size = f.length()
                     val mod = f.lastModified()
 
-                    // Empty file
-                    if (size == 0L && !name.startsWith(".")) {
+                    // Empty file (never flag .nomedia, .keep, .gitkeep, or dotfiles)
+                    if (isSafeZeroByteJunk(name, p, size)) {
                         emptyFileItems.add(JunkItem(f.absolutePath, 0L, mod, JunkKind.EMPTY_FILE))
                     }
 
-                    // Temp & Log Documents
+                    // Stale unfinished download (24h+ old only — never touch active downloads)
+                    val isIncomplete = isStaleIncompleteDownload(name, p, mod, now)
+                    if (isIncomplete) {
+                        incompleteItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.INCOMPLETE_DOWNLOAD))
+                    }
+
+                    // Temp & Log Documents (avoid double-counting stale unfinished downloads)
                     val isTempName = name.startsWith("~$") ||
                             name.startsWith(".thumbdata") ||
                             name.equals("thumbs.db", ignoreCase = true) ||
                             name.equals(".DS_Store", ignoreCase = true) ||
                             name.equals("desktop.ini", ignoreCase = true)
 
-                    if (ext in tempExtensions || isTempName) {
-                        tempLogItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.TEMP_LOG))
+                    if (!isIncomplete && (ext in tempExtensions || isTempName)) {
+                        if (ext != "inprogress" || mod < oneDayAgo) {
+                            tempLogItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.TEMP_LOG))
+                        }
                     }
 
                     // Thumbnails folder
@@ -105,11 +152,6 @@ class JunkScanner(
                         if (p.contains("/DCIM") || p.contains("/Pictures")) {
                             thumbnailItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.THUMBNAILS))
                         }
-                    }
-
-                    // Incomplete download
-                    if (ext in incompleteExtensions && mod < oneDayAgo) {
-                        incompleteItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.INCOMPLETE_DOWNLOAD))
                     }
 
                     // APK installers

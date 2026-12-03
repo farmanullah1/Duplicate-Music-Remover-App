@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.GlassDialog
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
 
@@ -51,12 +52,10 @@ internal fun SelectFolderScanDialog(
         )
     }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Text("Select Folder to Scan", fontWeight = FontWeight.Bold)
-        },
+        icon = Icons.Rounded.Folder,
+        title = "Select Folder to Scan",
         text = {
             Column(
                 modifier = Modifier
@@ -144,18 +143,10 @@ internal fun UnreadableFilesDialog(
     issues: List<String>,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
-                Icon(Icons.Rounded.Warning, contentDescription = null, tint = Warning)
-                Text("Unreadable Files (${issues.size})", fontWeight = FontWeight.Bold)
-            }
-        },
+        icon = Icons.Rounded.Warning,
+        title = "Unreadable Files (${issues.size})",
         text = {
             Column(
                 modifier = Modifier

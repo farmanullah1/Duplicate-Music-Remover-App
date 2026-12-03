@@ -5,8 +5,8 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -182,7 +182,7 @@ class Phase2SecurityPrivacyTests {
         var hostActivity: Activity? = null
         val testContainer = DefaultAppContainer(context)
         composeTestRule.setContent {
-            hostActivity = LocalContext.current as? Activity
+            hostActivity = LocalActivity.current
             CompositionLocalProvider(LocalAppContainer provides testContainer) {
                 SafaiTheme(settings = AppSettings(reduceMotion = true)) {
                     PrivateVaultScreen(

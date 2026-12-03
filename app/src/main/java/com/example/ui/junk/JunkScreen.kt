@@ -1,6 +1,9 @@
 package com.example.ui.junk
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -8,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -19,6 +23,7 @@ import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.domain.model.MediaFile
 import com.example.ui.components.*
+import com.example.ui.theme.Spacing
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,22 +107,21 @@ fun JunkScreen(
         onDismissError = { viewModel.clearError() },
         onOpenDiagnostics = onOpenDiagnostics,
         topContent = {
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background
+            val cleanupLabel = stringResource(R.string.junk_tab_cleanup)
+            val largeLabel = stringResource(R.string.junk_tab_large)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
             ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text(stringResource(R.string.junk_tab_cleanup)) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = {
-                        selectedTab = 1
-                        viewModel.loadLargeFiles(largeThresholdMb)
+                GlassSegmentedControl(
+                    options = listOf(0 to cleanupLabel, 1 to largeLabel),
+                    selectedId = selectedTab,
+                    onSelect = { tab ->
+                        selectedTab = tab
+                        if (tab == 1) viewModel.loadLargeFiles(largeThresholdMb)
                     },
-                    text = { Text(stringResource(R.string.junk_tab_large)) }
+                    modifier = Modifier.testTag("junk_segmented_tabs")
                 )
             }
         },
@@ -275,11 +279,10 @@ fun JunkScreen(
 
     if (showConfirmLargeFilesDialog) {
         val selectedBytes = largeFiles.filter { it.path in selectedLargeFiles }.sumOf { it.sizeBytes }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showConfirmLargeFilesDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Move Large Files to Recycle Bin?") },
+            icon = Icons.Rounded.DeleteSweep,
+            title = "Move Large Files to Recycle Bin?",
             text = {
                 Text("Move ${selectedLargeFiles.size} selected file(s) (${Formatters.formatBytes(selectedBytes)}) to the Recycle Bin? You can restore them anytime within 30 days.")
             },
@@ -310,11 +313,10 @@ fun JunkScreen(
 
     if (showConfirmDialog) {
         val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showConfirmDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            icon = { Icon(Icons.Rounded.CleaningServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Clean Selected Junk?") },
+            icon = Icons.Rounded.CleaningServices,
+            title = "Clean Selected Junk?",
             text = {
                 Text(
                     "You are about to free approximately ${Formatters.formatBytes(selectedBytes)}.\n\n" +

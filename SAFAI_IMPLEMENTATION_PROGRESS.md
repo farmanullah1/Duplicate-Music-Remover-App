@@ -43,7 +43,32 @@
 ---
 
 ## Phase 4 — Apple Glass Design System & Four-Tab Navigation Foundation
-- [ ] **4.1** Consolidate **Apple Glass** theme tokens (`Light Crisp/Warm`, `Dark`, `AMOLED`, Dynamic Color, High Contrast, tabular `JetBrains Mono`) in `ui/theme/`
-- [ ] **4.2** Build unified `Glass*` UI component library in `ui/components/` with API 31+ chrome blur & battery/Reduce-Motion/scroll-safe fallbacks
-- [ ] **4.3** Migrate `AdaptiveScaffold`, `Routes`, `SafaiNavHost` to `[Home, Clean, Storage, Tools]` + persistent top-bar Settings & Global Search, adding `CleanHubScreen` and `ToolsHubScreen`
-- [ ] **4.4** Write Robolectric UI navigation/theme/accessibility tests, create `SAFAI_DESIGN_SYSTEM.md` & `SAFAI_TEST_REPORT.md`, update `agent.md`, and run final Phases 0–4 verification build & test suite
+- [x] **4.1** Consolidated **Apple Glass** theme tokens (`GlassTokens.kt` + `LocalIsPowerSaveMode` / `LocalReduceTransparency` in `Theme.kt`) supporting Light (`Crisp White` / `Warm Paper`), Dark, AMOLED, Dynamic Color, High Contrast, and tabular `JetBrains Mono`
+- [x] **4.2** Built unified `Glass*` UI component library (`GlassComponents.kt`, `GlassNavigation.kt`, `GlassOverlays.kt`, `GlassFeedback.kt`) with API 31+ backdrop `RenderEffect` blur on chrome & battery/Reduce-Motion/scroll-safe fallbacks, integrated into `SafaiScreenChrome.kt`, `CommonComponents.kt`, and `QuickActionsDrawer.kt`
+- [x] **4.3** Migrated `AdaptiveScaffold`, `Routes`, `SafaiNavHost`, `MainActivity`, and `strings.xml` to `[Home, Clean, Storage, Tools]` + persistent top-bar Settings (`LocalOpenSettings`) & Global Search (`LocalOpenGlobalSearch`), adding `CleanHubScreen` and `ToolsHubScreen`
+- [x] **4.4** Updated `NavigationRouteTest`, added `Phase4AppleGlassNavUiTest`, created `SAFAI_DESIGN_SYSTEM.md` & `SAFAI_TEST_REPORT.md`, updated `agent.md`, and verified `53` suites / `172` tests passing (`gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:compileReleaseKotlin`)
+
+---
+
+## Phase 5 — Screen-by-Screen Apple Glass Redesign
+- [x] **5.1** Upgraded shared glass chrome, chips, progress indicators, segmented tabs, and filter bars (`CommonComponents.kt`, `QuickActionsDrawer.kt`, `QuickAppearanceSheet.kt`, `CleanupMilestoneSheet.kt`, `FileExplorerDrawer.kt`, `TreemapStorageHeatmap.kt`, `FilePreviewSheet.kt`, `SafaiScreenChrome.kt`, `CloudAiConsentDialog.kt`, `BatchMetadataAndRenameDialog.kt`, `BatchAudioMetadataEditorDialog.kt`)
+- [x] **5.2** Migrated all primary & secondary screens, sheets, and dialogs to `GlassDialog`, `GlassBottomSheet`, `GlassProgressIndicator`, and `GlassSegmentedControl` (`HomeDashboardCards.kt`, `HomeToolCustomizerSheet.kt`, `HomeDialogs.kt`, `StorageScreen.kt`, `JunkScreen.kt`, `DuplicatesSheetsAndDialogs.kt`, `DuplicateGroupCard.kt`, `CompareDialogs.kt`, `PhotoAuditDialogs.kt`, `PhotoAuditCardsAndBars.kt`, `PrivateVaultSheetsAndDialogs.kt`, `RecycleBinScreen.kt`, `SmartCleanRulesScreen.kt`, `OnboardingScreen.kt`, `MediaCompressorScreen.kt`, `SocialCleanerScreen.kt`, `ApkInspectorScreen.kt`, `QuickFolderCleanerScreen.kt`, `SettingsDialogs.kt`, `SettingsCleaningSections.kt`)
+- [x] **5.3** Surfaced `"PIN Disguise"` safety badge in `PrivateVaultScreen` / `PrivateVaultGalleryPane` and audited Glance widgets (`SafaiGlanceWidget.kt`, `Widgets.kt`) & `shortcuts.xml` deep-link routes
+- [x] **5.4** Verified Phase 5 compilation & full test suite: `53` suites / `172` tests passing (`0` failed, `0` skipped) via `gradle :app:compileDebugKotlin :app:testDebugUnitTest`
+
+---
+
+## Phase 6 — Focused P1/P2 Feature Expansions
+- [x] **6.1** Add `ScanProfile` modes (`Standard`, `Quick`, `Media`, `Exact Copies`, `Deep Audit`) across `ScanUseCase`, `ScanService`, `HomeViewModel`, and `HomeHeroAndOverviewSection`
+- [x] **6.2** Harden zero-byte & unfinished-download detectors in `JunkScanner` + `JunkCategorySection` with `.nomedia`/`.keep`/`.gitkeep` & `< 24h` active-download safety guards
+- [x] **6.3** Add `RulePresetPreview` dry-run impact preview in `DuplicatesViewModel` / `SettingsViewModel` with `GlassDialog` confirmation before applying presets
+- [x] **6.4** Add Permission-Upgrade Re-Scan Prompt banner (`PermissionUpgradeBannerCard`) when transitioning from `MEDIA_ONLY` to `FULL` storage access
+- [x] **6.5** Write & pass Phase 6 unit and Robolectric tests (`Phase6FeaturesTest` — `5` tests passing)
+
+---
+
+## Phase 7 — Final QA, Lint, Play Policy & Documentation Sync
+- [x] **7.1** Add `Phase7QaAndPolicyTest` (`5` tests) verifying all `19` distinct navigation routes, `shortcuts.xml` deep-link targets, `ScanService` foreground type (`dataSync`), Quick Settings Tile & `4` Glance widgets, `allowBackup="false"`, and Play Store metadata/versioning
+- [x] **7.2** Audit and fix all Android Lint errors (`NewApi` display cutout in `themes.xml`, `StartActivityAndCollapseDeprecated` in `SafaiQuickCleanTileService`, `ContextCastToActivity` -> `LocalActivity` in `Phase2SecurityPrivacyTests`) -> `0` lint errors
+- [x] **7.3** Verify full debug + release compilation, DEX, lint, and tests: `gradle :app:compileDebugKotlin :app:compileReleaseKotlin :app:dexBuilderRelease :app:lintVitalRelease :app:lintDebug` + `gradle :app:testDebugUnitTest` (`55` suites / `182` tests passing, `0` failed, `0` skipped)
+- [x] **7.4** Synchronize final technical docs (`SAFAI_TEST_REPORT.md`, `SAFAI_KNOWN_ISSUES.md`, `SAFAI_DESIGN_SYSTEM.md`, `SAFAI_IMPLEMENTATION_PLAN.md`, `SAFAI_IMPLEMENTATION_PROGRESS.md`, `agent.md`)

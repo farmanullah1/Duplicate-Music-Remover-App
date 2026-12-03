@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.example.core.Formatters
 import com.example.data.db.VaultItemEntity
 import com.example.domain.model.MediaCategory
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.IconBadge
 import com.example.ui.components.SafaiCard
 import com.example.ui.theme.Danger
@@ -70,10 +72,9 @@ internal fun VaultPassphraseDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
+        title = title,
         text = {
             VaultPassphraseFormContent(
                 subtitle = subtitle,
@@ -133,11 +134,10 @@ internal fun VaultPassphraseFormContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
-                LinearProgressIndicator(
-                    progress = { strength.first },
-                    modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
-                    color = barColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                GlassProgressIndicator(
+                    progress = strength.first,
+                    modifier = Modifier.weight(1f),
+                    height = 6.dp
                 )
                 Text(
                     text = strength.second,
@@ -312,11 +312,10 @@ internal fun VaultSingleShredDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger) },
-        title = { Text("Shred Encrypted File?") },
+        icon = Icons.Rounded.DeleteForever,
+        title = "Shred Encrypted File?",
         text = { Text("This permanently erases '$displayName' from Private Vault without moving it to Recycle Bin.") },
         confirmButton = {
             Button(
@@ -337,11 +336,10 @@ internal fun VaultBatchShredDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger) },
-        title = { Text("Shred $count Encrypted Files?") },
+        icon = Icons.Rounded.DeleteForever,
+        title = "Shred $count Encrypted Files?",
         text = { Text("This permanently erases the selected files from Private Vault without moving them to Recycle Bin.") },
         confirmButton = {
             Button(

@@ -135,11 +135,12 @@ fun StatPill(
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.primary
 ) {
+    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Pill)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = style.containerColor,
+        border = BorderStroke(style.borderWidth, style.borderColor)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
@@ -414,13 +415,14 @@ fun <T> FloatingFilterChipsBar(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val haptics = rememberSafaiHaptics()
+    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Recessed)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("floating_filter_chips"),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = style.containerColor,
+        border = BorderStroke(style.borderWidth, style.borderColor)
     ) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 4.dp),
