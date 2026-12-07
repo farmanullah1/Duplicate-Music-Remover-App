@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,6 +16,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -89,6 +90,7 @@ import com.example.data.db.VaultItemEntity
 import com.example.domain.model.MediaCategory
 import com.example.ui.components.SafaiCard
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
@@ -184,12 +186,14 @@ fun VaultMediaViewerDialog(
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 680.dp)
                 .testTag("vault_media_viewer_dialog"),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(
-                modifier = Modifier.padding(Spacing.md),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Row(
@@ -233,7 +237,7 @@ fun VaultMediaViewerDialog(
     }
 }
 
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun VaultMediaViewerContent(
     item: VaultItemEntity,
@@ -336,29 +340,35 @@ fun VaultMediaViewerContent(
                         val player = remember(item.id, decryptedBytes, tempMediaFile) {
                             val bytes = decryptedBytes
                             val file = tempMediaFile
-                            if (bytes != null) {
-                                val dataSourceFactory = DataSource.Factory { VaultMemoryDataSource(bytes) }
-                                val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
-                                    .createMediaSource(MediaItem.fromUri(Uri.parse("vault://${item.id}")))
-                                ExoPlayer.Builder(context).build().apply {
-                                    setMediaSource(mediaSource)
-                                    prepare()
-                                    playWhenReady = true
+                            runCatching {
+                                if (bytes != null) {
+                                    val dataSourceFactory = DataSource.Factory { VaultMemoryDataSource(bytes) }
+                                    val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+                                        .createMediaSource(MediaItem.fromUri(Uri.parse("vault://${item.id}")))
+                                    ExoPlayer.Builder(context).build().apply {
+                                        setMediaSource(mediaSource)
+                                        prepare()
+                                        playWhenReady = true
+                                    }
+                                } else if (file != null) {
+                                    ExoPlayer.Builder(context).build().apply {
+                                        setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                                        prepare()
+                                        playWhenReady = true
+                                    }
+                                } else {
+                                    null
                                 }
-                            } else {
-                                ExoPlayer.Builder(context).build().apply {
-                                    setMediaItem(MediaItem.fromUri(Uri.fromFile(file!!)))
-                                    prepare()
-                                    playWhenReady = true
-                                }
-                            }
+                            }.getOrNull()
                         }
 
                         DisposableEffect(player) {
-                            onDispose { player.release() }
+                            onDispose { runCatching { player?.release() } }
                         }
 
-                        if (kind == VaultViewerKind.VIDEO) {
+                        if (player == null) {
+                            ViewerErrorCard("Unable to initialize encrypted media player")
+                        } else if (kind == VaultViewerKind.VIDEO) {
                             AndroidView(
                                 factory = { ctx ->
                                     PlayerView(ctx).apply {
@@ -469,10 +479,11 @@ fun VaultMediaViewerContent(
                     }
                 }
 
+                val activePageBitmap = pageBitmap
                 when {
                     isLoading -> ViewerLoadingBox("Rendering private PDF…")
-                    pageBitmap != null -> {
-                        val imgBmp = remember(pageBitmap) { pageBitmap!!.asImageBitmap() }
+                    activePageBitmap != null -> {
+                        val imgBmp = remember(activePageBitmap) { activePageBitmap.asImageBitmap() }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -494,10 +505,12 @@ fun VaultMediaViewerContent(
                         ) {
                             TextButton(
                                 onClick = { if (currentPage > 0) currentPage -= 1 },
-                                enabled = currentPage > 0
+                                enabled = currentPage > 0,
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = null)
-                                Text("Prev")
+                                Text("Prev", maxLines = 1)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
@@ -508,9 +521,11 @@ fun VaultMediaViewerContent(
                             }
                             TextButton(
                                 onClick = { if (currentPage + 1 < pageCount) currentPage += 1 },
-                                enabled = currentPage + 1 < pageCount
+                                enabled = currentPage + 1 < pageCount,
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Next")
+                                Text("Next", maxLines = 1)
                                 Icon(Icons.AutoMirrored.Rounded.NavigateNext, contentDescription = null)
                             }
                         }
@@ -536,9 +551,10 @@ fun VaultMediaViewerContent(
                     isLoading = false
                 }
 
+                val activeText = textContent
                 when {
                     isLoading -> ViewerLoadingBox("Decrypting document text…")
-                    textContent != null -> {
+                    activeText != null -> {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -548,7 +564,7 @@ fun VaultMediaViewerContent(
                                 .heightIn(min = 160.dp, max = 340.dp)
                         ) {
                             Text(
-                                text = textContent!!,
+                                text = activeText,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 modifier = Modifier
                                     .verticalScroll(rememberScrollState())
@@ -585,14 +601,15 @@ fun VaultMediaViewerContent(
             }
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             OutlinedButton(
                 onClick = onOpenExternal,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
@@ -600,8 +617,8 @@ fun VaultMediaViewerContent(
             }
             Button(
                 onClick = onRestore,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
@@ -609,8 +626,8 @@ fun VaultMediaViewerContent(
             }
             OutlinedButton(
                 onClick = onShred,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))

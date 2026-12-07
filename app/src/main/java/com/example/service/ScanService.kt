@@ -46,7 +46,28 @@ class ScanService : Service() {
                 putExtra(EXTRA_FORCE_FULL, forceFull)
                 putExtra(EXTRA_SCAN_PROFILE, profile.name)
             }
-            androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
+            runCatching {
+                androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
+            }.onFailure { err ->
+                ScanStateHolder.state.value = ScanState.Failed(
+                    err.localizedMessage ?: "Unable to start scan service in the background."
+                )
+            }
+        }
+
+        fun cancel(ctx: android.content.Context) {
+            if (ScanStateHolder.state.value !is ScanState.Running) {
+                ScanStateHolder.state.value = ScanState.Idle
+                return
+            }
+            val intent = Intent(ctx, ScanService::class.java).apply {
+                action = ACTION_CANCEL
+            }
+            runCatching {
+                ctx.startService(intent)
+            }.onFailure {
+                ScanStateHolder.state.value = ScanState.Idle
+            }
         }
     }
 
@@ -58,10 +79,14 @@ class ScanService : Service() {
         val settingsRepository = app.container.settingsRepository
 
         if (intent?.action == ACTION_CANCEL) {
+            // Satisfy Android's startForeground contract in case cancellation arrived via startForegroundService.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching { startForegroundServiceWithNotification() }
+            }
             scanJob?.cancel()
             ScanStateHolder.state.value = ScanState.Idle
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
@@ -70,7 +95,15 @@ class ScanService : Service() {
         val profileName = intent?.getStringExtra(EXTRA_SCAN_PROFILE)
         val profile = ScanProfile.entries.firstOrNull { it.name == profileName } ?: ScanProfile.FULL
 
-        startForegroundServiceWithNotification()
+        val startOk = runCatching { startForegroundServiceWithNotification() }.onFailure { err ->
+            ScanStateHolder.state.value = ScanState.Failed(
+                err.localizedMessage ?: "Unable to start foreground scan service."
+            )
+            stopSelf(startId)
+        }.isSuccess
+        if (!startOk) {
+            return START_NOT_STICKY
+        }
 
         scanJob?.cancel()
         scanJob = serviceScope.launch {
@@ -111,7 +144,7 @@ class ScanService : Service() {
                 diagnostics.logError(com.example.core.DiagnosticsSubsystem.SCAN, msg, e)
                 ScanStateHolder.state.value = ScanState.Failed(msg)
             } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
                 stopSelf()
             }
         }
@@ -129,8 +162,10 @@ class ScanService : Service() {
     }
 
     private fun updateNotification(progress: ScanProgress) {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm?.notify(NOTIFICATION_ID, buildNotification(progress))
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.notify(NOTIFICATION_ID, buildNotification(progress))
+        }
     }
 
     private fun buildNotification(progress: ScanProgress) =
@@ -168,6 +203,14 @@ class ScanService : Service() {
                 )
             )
             .build()
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        scanJob?.cancel(CancellationException("Foreground service dataSync time limit reached"))
+        ScanStateHolder.state.value = ScanState.Failed("Scan paused because the system scan time limit was reached.")
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf(startId)
+        super.onTimeout(startId, fgsType)
+    }
 
     override fun onDestroy() {
         scanJob?.cancel()

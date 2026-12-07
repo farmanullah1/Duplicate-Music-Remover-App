@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,12 +11,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +71,7 @@ import androidx.media3.ui.PlayerView
 import com.example.core.Formatters
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatVideo
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import kotlinx.coroutines.delay
 import java.io.File
@@ -78,7 +81,7 @@ import java.io.File
  * Keeps both video streams locked to the same playhead millisecond and provides
  * seamless instant audio switching between Video A and Video B.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun VideoComparePlayer(
     fileA: MediaFile,
@@ -115,13 +118,27 @@ fun VideoComparePlayer(
         }.getOrNull()
     }
 
-    DisposableEffect(fileA.path, fileB.path) {
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { playerA?.release() }
+            runCatching { playerB?.release() }
+        }
+    }
+
+    DisposableEffect(playerA, playerB, fileA.path, fileB.path) {
+        isPlaying = false
+        currentPositionMs = 0L
+        durationMs = 0L
         val uriA = resolveUri(fileA)
         val uriB = resolveUri(fileB)
-        playerA?.setMediaItem(MediaItem.fromUri(uriA))
-        playerB?.setMediaItem(MediaItem.fromUri(uriB))
-        playerA?.prepare()
-        playerB?.prepare()
+        runCatching {
+            playerA?.pause()
+            playerB?.pause()
+            playerA?.setMediaItem(MediaItem.fromUri(uriA))
+            playerB?.setMediaItem(MediaItem.fromUri(uriB))
+            playerA?.prepare()
+            playerB?.prepare()
+        }
 
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -138,8 +155,10 @@ fun VideoComparePlayer(
 
         onDispose {
             playerA?.removeListener(listener)
-            runCatching { playerA?.release() }
-            runCatching { playerB?.release() }
+            runCatching {
+                playerA?.pause()
+                playerB?.pause()
+            }
         }
     }
 
@@ -201,10 +220,11 @@ fun VideoComparePlayer(
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -217,7 +237,9 @@ fun VideoComparePlayer(
                     Text(
                         text = "Synchronized Video Comparison",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -225,16 +247,20 @@ fun VideoComparePlayer(
                     FilterChip(
                         selected = layoutMode == 0,
                         onClick = { layoutMode = 0 },
-                        label = { Text("Split", fontSize = 11.sp) },
+                        label = { Text("Split", fontSize = 11.sp, maxLines = 1) },
                         colors = safaiFilterChipColors(),
-                        border = safaiFilterChipBorder(layoutMode == 0)
+                        border = safaiFilterChipBorder(layoutMode == 0),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 40.dp)
                     )
                     FilterChip(
                         selected = layoutMode == 1,
                         onClick = { layoutMode = 1 },
-                        label = { Text("Stacked", fontSize = 11.sp) },
+                        label = { Text("Stacked", fontSize = 11.sp, maxLines = 1) },
                         colors = safaiFilterChipColors(),
-                        border = safaiFilterChipBorder(layoutMode == 1)
+                        border = safaiFilterChipBorder(layoutMode == 1),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 40.dp)
                     )
                 }
             }
@@ -335,10 +361,10 @@ fun VideoComparePlayer(
             }
 
             // Controls Row: Play/Pause, Replay/Forward 5s, Audio Toggle
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -346,9 +372,9 @@ fun VideoComparePlayer(
                 ) {
                     IconButton(
                         onClick = { seekTo(currentPositionMs - 5000L) },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Rounded.Replay5, contentDescription = "Back 5s", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Replay5, contentDescription = "Back 5s", modifier = Modifier.size(22.dp))
                     }
 
                     Surface(
@@ -371,9 +397,9 @@ fun VideoComparePlayer(
 
                     IconButton(
                         onClick = { seekTo(currentPositionMs + 5000L) },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Rounded.Forward5, contentDescription = "Forward 5s", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Forward5, contentDescription = "Forward 5s", modifier = Modifier.size(22.dp))
                     }
                 }
 
@@ -385,36 +411,40 @@ fun VideoComparePlayer(
                     FilterChip(
                         selected = audioSourceIndex == 0,
                         onClick = { audioSourceIndex = 0 },
-                        label = { Text("Audio A", fontSize = 11.sp) },
+                        label = { Text("Audio A", fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = {
                             if (audioSourceIndex == 0) {
                                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
                             }
                         },
                         colors = safaiFilterChipColors(),
-                        border = safaiFilterChipBorder(audioSourceIndex == 0)
+                        border = safaiFilterChipBorder(audioSourceIndex == 0),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                     FilterChip(
                         selected = audioSourceIndex == 1,
                         onClick = { audioSourceIndex = 1 },
-                        label = { Text("Audio B", fontSize = 11.sp) },
+                        label = { Text("Audio B", fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = {
                             if (audioSourceIndex == 1) {
                                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
                             }
                         },
                         colors = safaiFilterChipColors(),
-                        border = safaiFilterChipBorder(audioSourceIndex == 1)
+                        border = safaiFilterChipBorder(audioSourceIndex == 1),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                     IconButton(
                         onClick = { audioSourceIndex = if (audioSourceIndex == 2) 0 else 2 },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = if (audioSourceIndex == 2) Icons.AutoMirrored.Rounded.VolumeMute else Icons.AutoMirrored.Rounded.VolumeUp,
                             contentDescription = "Mute",
                             tint = if (audioSourceIndex == 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -427,38 +457,46 @@ fun VideoComparePlayer(
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
                         Text("Video A Specs", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                         Text(
                             text = "${fileA.width ?: 0}x${fileA.height ?: 0} • ${Formatters.formatBytes(fileA.sizeBytes)}",
-                            style = MonoMetricStyle.copy(fontSize = 11.sp)
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${fileA.bitrateKbps ?: 0} kbps • ${Formatters.formatDuration(fileA.durationMs ?: 0)}",
                             style = MonoMetricStyle.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
                         Text("Video B Specs", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                         Text(
                             text = "${fileB.width ?: 0}x${fileB.height ?: 0} • ${Formatters.formatBytes(fileB.sizeBytes)}",
-                            style = MonoMetricStyle.copy(fontSize = 11.sp)
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${fileB.bitrateKbps ?: 0} kbps • ${Formatters.formatDuration(fileB.durationMs ?: 0)}",
                             style = MonoMetricStyle.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -537,23 +575,26 @@ private fun VideoPlayerPanel(
             }
         }
 
-        // External Open Button
-        Surface(
-            color = Color.Black.copy(alpha = 0.65f),
-            shape = CircleShape,
+        // External Open Button (48dp accessible hit target)
+        IconButton(
+            onClick = onOpenFile,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(26.dp)
-                .clickable { onOpenFile() }
+                .size(48.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = "Open video in system player",
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp)
-                )
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = CircleShape,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "Open video in system player",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
 

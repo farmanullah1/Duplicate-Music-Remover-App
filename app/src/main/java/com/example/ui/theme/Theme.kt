@@ -7,8 +7,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -91,10 +89,12 @@ fun SafaiTheme(
             }
         }
         val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(receiver, filter)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(receiver, filter)
+            }
         }
         isPowerSave = powerManager?.isPowerSaveMode == true
         onDispose {
@@ -146,7 +146,7 @@ fun SafaiTheme(
 
     val reduce = settings.reduceMotion || rememberAnimatorScaleZero()
     val reduceTransparency = highContrast || isPowerSave
-    val animatedScheme = animateColorScheme(rawScheme, reduce)
+    val activeScheme = rawScheme
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -181,14 +181,14 @@ fun SafaiTheme(
         LocalDensity provides scaledDensity
     ) {
         MaterialTheme(
-            colorScheme = animatedScheme,
+            colorScheme = activeScheme,
             typography = SafaiTypography,
             shapes = SafaiShapes
         ) {
-            CompositionLocalProvider(LocalContentColor provides animatedScheme.onBackground) {
+            CompositionLocalProvider(LocalContentColor provides activeScheme.onBackground) {
                 Surface(
-                    color = animatedScheme.background,
-                    contentColor = animatedScheme.onBackground
+                    color = activeScheme.background,
+                    contentColor = activeScheme.onBackground
                 ) {
                     content()
                 }
@@ -340,46 +340,5 @@ internal fun buildLightScheme(
         scrim = Color.Black,
         outline = outlineColor,
         outlineVariant = outlineVariantColor
-    )
-}
-
-@Composable
-private fun animateColorScheme(target: ColorScheme, reduceMotion: Boolean): ColorScheme {
-    val spec = tween<Color>(durationMillis = if (reduceMotion) 0 else 260)
-
-    @Composable
-    fun anim(c: Color, label: String): Color {
-        val v by animateColorAsState(targetValue = c, animationSpec = spec, label = label)
-        return v
-    }
-
-    return target.copy(
-        primary = anim(target.primary, "primary"),
-        onPrimary = anim(target.onPrimary, "onPrimary"),
-        primaryContainer = anim(target.primaryContainer, "primaryContainer"),
-        onPrimaryContainer = anim(target.onPrimaryContainer, "onPrimaryContainer"),
-        secondary = anim(target.secondary, "secondary"),
-        onSecondary = anim(target.onSecondary, "onSecondary"),
-        secondaryContainer = anim(target.secondaryContainer, "secondaryContainer"),
-        onSecondaryContainer = anim(target.onSecondaryContainer, "onSecondaryContainer"),
-        tertiary = anim(target.tertiary, "tertiary"),
-        onTertiary = anim(target.onTertiary, "onTertiary"),
-        error = anim(target.error, "error"),
-        onError = anim(target.onError, "onError"),
-        errorContainer = anim(target.errorContainer, "errorContainer"),
-        onErrorContainer = anim(target.onErrorContainer, "onErrorContainer"),
-        background = anim(target.background, "background"),
-        onBackground = anim(target.onBackground, "onBackground"),
-        surface = anim(target.surface, "surface"),
-        onSurface = anim(target.onSurface, "onSurface"),
-        surfaceVariant = anim(target.surfaceVariant, "surfaceVariant"),
-        onSurfaceVariant = anim(target.onSurfaceVariant, "onSurfaceVariant"),
-        surfaceContainerLowest = anim(target.surfaceContainerLowest, "surfaceContainerLowest"),
-        surfaceContainerLow = anim(target.surfaceContainerLow, "surfaceContainerLow"),
-        surfaceContainer = anim(target.surfaceContainer, "surfaceContainer"),
-        surfaceContainerHigh = anim(target.surfaceContainerHigh, "surfaceContainerHigh"),
-        surfaceContainerHighest = anim(target.surfaceContainerHighest, "surfaceContainerHighest"),
-        outline = anim(target.outline, "outline"),
-        outlineVariant = anim(target.outlineVariant, "outlineVariant")
     )
 }

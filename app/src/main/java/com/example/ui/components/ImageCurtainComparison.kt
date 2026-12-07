@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +70,7 @@ import coil.compose.AsyncImage
 import com.example.core.Formatters
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatImage
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import kotlin.math.roundToInt
 
@@ -101,10 +103,11 @@ fun ImageCurtainComparison(
             // Header Row with Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -117,7 +120,9 @@ fun ImageCurtainComparison(
                     Text(
                         text = "Photo Detail Comparison",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -146,32 +151,36 @@ fun ImageCurtainComparison(
                 FilterChip(
                     selected = viewMode == 0,
                     onClick = { viewMode = 0 },
-                    label = { Text("Curtain Wipe", fontSize = 11.sp) },
+                    label = { Text("Curtain Wipe", fontSize = 11.sp, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = safaiFilterChipColors(),
-                    border = safaiFilterChipBorder(viewMode == 0)
+                    border = safaiFilterChipBorder(viewMode == 0),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
 
                 FilterChip(
                     selected = viewMode == 1,
                     onClick = { viewMode = 1 },
-                    label = { Text("Side by Side", fontSize = 11.sp) },
+                    label = { Text("Side by Side", fontSize = 11.sp, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = safaiFilterChipColors(),
-                    border = safaiFilterChipBorder(viewMode == 1)
+                    border = safaiFilterChipBorder(viewMode == 1),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
 
                 FilterChip(
                     selected = loupeEnabled,
                     onClick = { loupeEnabled = !loupeEnabled },
-                    label = { Text("2.5x Loupe", fontSize = 11.sp) },
+                    label = { Text("2.5x Loupe", fontSize = 11.sp, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.ZoomIn, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(loupeEnabled),
-                    modifier = Modifier.testTag("compare_loupe_toggle")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("compare_loupe_toggle")
                 )
             }
 
@@ -316,40 +325,44 @@ fun ImageCurtainComparison(
                     }
 
                     // Overlay Labels (Photo A Left, Photo B Right)
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.65f),
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Photo A: ${fileA.name}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = "Photo B: ${fileB.name}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = CatImage,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Black.copy(alpha = 0.65f),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = "Photo A: ${fileA.name}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Black.copy(alpha = 0.65f),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = "Photo B: ${fileB.name}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CatImage,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     // Instruction tooltip on bottom
@@ -430,19 +443,23 @@ fun ImageCurtainComparison(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "2.5x Synchronized Diff Loupe (${(loupeNorm.x * 100).toInt()}%, ${(loupeNorm.y * 100).toInt()}%)",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "Drag crop to pan",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                     Row(
@@ -526,7 +543,7 @@ private fun PhotoSpecPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
         modifier = modifier
@@ -556,12 +573,16 @@ private fun PhotoSpecPill(
             Text(
                 text = res,
                 style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = Formatters.formatBytes(file.sizeBytes),
                 style = MonoMetricStyle.copy(fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
             PhotoQualityBadge(filePath = file.path)

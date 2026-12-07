@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,10 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.Formatters
 import com.example.data.db.ScanSessionEntity
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -82,12 +85,14 @@ fun CleanupTimelineCard(
                     tint = MaterialTheme.colorScheme.primary,
                     size = 40.dp
                 )
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Cleanup History Timeline",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     val summary = if (recent.isEmpty()) {
                         "No scans recorded yet"
@@ -97,7 +102,9 @@ fun CleanupTimelineCard(
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -136,15 +143,15 @@ fun CleanupTimelineCard(
             Spacer(Modifier.height(Spacing.sm))
             FilledTonalButton(
                 onClick = onOpenActivityTimeline,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("timeline_open_history_btn")
             ) {
                 Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Activity Log & Batch Undo", fontWeight = FontWeight.SemiBold)
+                Text("Activity Log & Batch Undo", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
             }

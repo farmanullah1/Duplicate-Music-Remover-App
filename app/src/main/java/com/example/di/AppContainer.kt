@@ -291,7 +291,8 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
     override val geminiAdvisorService: com.example.data.ai.GeminiAdvisorService by lazy {
         com.example.data.ai.GeminiAdvisorService(
             diagnostics = diagnosticsLogger,
-            settingsRepository = settingsRepository
+            settingsRepository = settingsRepository,
+            context = context
         )
     }
 

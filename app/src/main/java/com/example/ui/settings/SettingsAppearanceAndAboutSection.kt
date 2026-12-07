@@ -15,10 +15,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
@@ -68,10 +72,12 @@ import com.example.ui.components.SafaiCard
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsAppearanceCard(
     settings: AppSettings,
@@ -92,9 +98,10 @@ internal fun SettingsAppearanceCard(
         Spacer(Modifier.height(Spacing.sm))
 
         Text("Theme Mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             ThemeMode.entries.forEach { mode ->
                 val label = when (mode) {
@@ -105,10 +112,11 @@ internal fun SettingsAppearanceCard(
                 FilterChip(
                     selected = selected,
                     onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
-                    label = { Text(label) },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 40.dp)
                 )
             }
         }
@@ -143,11 +151,12 @@ internal fun SettingsAppearanceCard(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .clickable {
                             onUpdateSettings { it.copy(accentPalette = pal, dynamicColor = false) }
                         },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = if (selected) swatchColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(
                         width = if (selected) 2.dp else 1.dp,
@@ -184,7 +193,9 @@ internal fun SettingsAppearanceCard(
                             text = pal.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -193,19 +204,21 @@ internal fun SettingsAppearanceCard(
 
         Spacer(Modifier.height(Spacing.xs))
         Text("Text Size Comfort", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             FontScalePreset.entries.forEach { preset ->
                 val selected = settings.fontScalePreset == preset
                 FilterChip(
                     selected = selected,
                     onClick = { onUpdateSettings { it.copy(fontScalePreset = preset) } },
-                    label = { Text(preset.label) },
+                    label = { Text(preset.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 40.dp)
                 )
             }
         }
@@ -362,9 +375,9 @@ internal fun QuickSettingsTileCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = Spacing.sm)) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Quick Settings Shade Tile",
                     style = MaterialTheme.typography.titleMedium,
@@ -405,12 +418,14 @@ internal fun QuickSettingsTileCard(
                         onShowSnackbar("Swipe down twice -> tap Edit (pencil) -> drag \"Smart Clean\" into Quick Settings")
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("settings_add_qs_tile_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_add_qs_tile_btn")
             ) {
                 Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Add Tile")
+                Text("Add Tile", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -425,7 +440,7 @@ internal fun DiagnosticsSummaryCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -441,17 +456,20 @@ internal fun DiagnosticsSummaryCard(
             }
             OutlinedButton(
                 onClick = onOpenDiagnostics,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.testTag("open_diagnostics_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("open_diagnostics_btn")
             ) {
                 Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("View Log")
+                Text("View Log", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsAboutCard(
     context: Context,
@@ -488,9 +506,10 @@ internal fun SettingsAboutCard(
 
         if (hasCrashLog) {
             Spacer(Modifier.height(Spacing.sm))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 OutlinedButton(
                     onClick = {
@@ -505,15 +524,19 @@ internal fun SettingsAboutCard(
                             if (!res.success && res.message != null) onShowSnackbar(res.message)
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Share Crash Log")
+                    Text("Share Crash Log", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = onClearCrashLog) {
-                    Text("Clear", color = Danger)
+                TextButton(
+                    onClick = onClearCrashLog,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Clear", color = Danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

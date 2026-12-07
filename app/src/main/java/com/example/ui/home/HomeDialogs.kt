@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.GlassDialog
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
 
@@ -60,7 +63,8 @@ internal fun SelectFolderScanDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+                    .heightIn(max = 360.dp)
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Text(
@@ -73,11 +77,15 @@ internal fun SelectFolderScanDialog(
                     onValueChange = { customPath = it },
                     label = { Text("Custom Folder Path") },
                     placeholder = { Text("/storage/emulated/0/...") },
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     trailingIcon = {
                         if (customPath.isNotBlank()) {
-                            IconButton(onClick = { customPath = "" }) {
+                            IconButton(
+                                onClick = { customPath = "" },
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(Icons.Rounded.Clear, contentDescription = "Clear")
                             }
                         }
@@ -125,13 +133,19 @@ internal fun SelectFolderScanDialog(
                         onScanFolder(target)
                     }
                 },
-                enabled = customPath.isNotBlank()
+                enabled = customPath.isNotBlank(),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Scan Folder")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }
@@ -181,7 +195,11 @@ internal fun UnreadableFilesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Close")
             }
         }

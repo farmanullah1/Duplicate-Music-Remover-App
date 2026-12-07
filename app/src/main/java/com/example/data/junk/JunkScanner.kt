@@ -258,9 +258,12 @@ class JunkScanner(
                 val item = JunkItem(stub.path, stub.size, stub.modified, JunkKind.TEMP_LOG)
                 if (minHeap.size < 100) {
                     minHeap.add(item)
-                } else if (stub.size > minHeap.peek()!!.sizeBytes) {
-                    minHeap.poll()
-                    minHeap.add(item)
+                } else {
+                    val smallest = minHeap.peek()
+                    if (smallest != null && stub.size > smallest.sizeBytes) {
+                        minHeap.poll()
+                        minHeap.add(item)
+                    }
                 }
             }
         }

@@ -7,9 +7,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import java.io.File
 
 enum class FolderAccessStatus(val label: String, val description: String) {
     SCANNED("Scanned", "Accessible and indexed directly"),
@@ -41,7 +43,31 @@ data class PersistedSafGrant(
 
 object StorageAccess {
     fun hasAllFilesAccess(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+        } else {
+            false
+        }
+
+    fun primaryExternalRoot(ctx: Context? = null): File? {
+        runCatching { Environment.getExternalStorageDirectory() }.getOrNull()?.let { return it }
+        if (ctx != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                ctx.getSystemService(StorageManager::class.java)
+                    ?.storageVolumes
+                    ?.firstOrNull()
+                    ?.directory
+            }.getOrNull()?.let { return it }
+        }
+        return runCatching { ctx?.getExternalFilesDir(null) }.getOrNull() ?: ctx?.filesDir
+    }
+
+    fun downloadsDirectory(ctx: Context? = null): File? {
+        runCatching {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        }.getOrNull()?.let { return it }
+        return primaryExternalRoot(ctx)?.let { File(it, "Download") }
+    }
 
     fun mediaPermissions(): Array<String> = when {
         Build.VERSION.SDK_INT >= 34 -> arrayOf(

@@ -25,7 +25,7 @@ class CleanupReminderWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val app = applicationContext as SafaiApp
+            val app = applicationContext as? SafaiApp ?: return Result.failure()
             val settingsRepo = app.container.settingsRepository
             val statsRepo = app.container.statsRepository
 
@@ -85,7 +85,7 @@ class CleanupReminderWorker(
                     .setAutoCancel(true)
                     .build()
 
-                nm?.notify(3002, digestNotif)
+                runCatching { nm?.notify(3002, digestNotif) }
                 settingsRepo.update { it.copy(lastDigestWeekIndex = currentWeekIndex) }
             }
 
@@ -108,7 +108,7 @@ class CleanupReminderWorker(
                         .setAutoCancel(true)
                         .build()
 
-                    nm?.notify(3001, notif)
+                    runCatching { nm?.notify(3001, notif) }
                     settingsRepo.update { it.copy(lastReminderMs = now) }
                 }
             }

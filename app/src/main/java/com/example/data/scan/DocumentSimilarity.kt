@@ -1,8 +1,11 @@
 package com.example.data.scan
 
+import android.content.Context
+import android.net.Uri
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 import java.util.Locale
 import kotlin.math.min
 
@@ -21,8 +24,13 @@ object DocumentSimilarity {
         return lower == "pdf" || lower in SUPPORTED_TEXT_EXTS
     }
 
-    fun computeSimHash(path: String, ext: String): Long? {
-        val tokens = extractShingles(path, ext)
+    fun computeSimHash(
+        path: String,
+        ext: String,
+        context: Context? = null,
+        uri: String? = null
+    ): Long? {
+        val tokens = extractShingles(path, ext, context, uri)
         if (tokens.size < 6) return null
 
         val v = IntArray(64)
@@ -39,9 +47,17 @@ object DocumentSimilarity {
         return if (simHash == 0L || simHash == -1L) simHash xor 0x5A5A5A5A5A5A5A5AL else simHash
     }
 
-    fun jaccardSimilarity(pathA: String, extA: String, pathB: String, extB: String): Float {
-        val setA = extractShingles(pathA, extA)
-        val setB = extractShingles(pathB, extB)
+    fun jaccardSimilarity(
+        pathA: String,
+        extA: String,
+        pathB: String,
+        extB: String,
+        context: Context? = null,
+        uriA: String? = null,
+        uriB: String? = null
+    ): Float {
+        val setA = extractShingles(pathA, extA, context, uriA)
+        val setB = extractShingles(pathB, extB, context, uriB)
         if (setA.isEmpty() || setB.isEmpty()) return 0f
         var intersection = 0
         val (smaller, larger) = if (setA.size <= setB.size) setA to setB else setB to setA
@@ -122,18 +138,37 @@ object DocumentSimilarity {
         return sb.toString()
     }
 
-    private fun extractShingles(path: String, ext: String): Set<String> {
+    private fun extractShingles(
+        path: String,
+        ext: String,
+        context: Context? = null,
+        uri: String? = null
+    ): Set<String> {
         val f = File(path)
-        if (!f.exists() || !f.isFile || f.length() < 64L) return emptySet()
+        val hasDirectFile = f.exists() && f.isFile
+        if (hasDirectFile && f.length() < 64L) return emptySet()
+        val contentUri = if (!hasDirectFile && context != null) {
+            val raw = uri ?: path
+            if (raw.startsWith("content://", ignoreCase = true)) runCatching { Uri.parse(raw) }.getOrNull() else null
+        } else null
+        if (!hasDirectFile && contentUri == null) return emptySet()
+
         return runCatching {
-            val bytes = BufferedInputStream(FileInputStream(f), 16 * 1024).use { input ->
-                val buf = ByteArray(min(f.length().toInt().coerceAtLeast(0), MAX_READ_BYTES))
+            val maxLen = if (hasDirectFile) min(f.length().toInt().coerceAtLeast(0), MAX_READ_BYTES) else MAX_READ_BYTES
+            val rawStream: InputStream = if (hasDirectFile) {
+                FileInputStream(f)
+            } else {
+                context!!.contentResolver.openInputStream(contentUri!!) ?: return emptySet()
+            }
+            val bytes = BufferedInputStream(rawStream, 16 * 1024).use { input ->
+                val buf = ByteArray(maxLen)
                 var readTotal = 0
                 while (readTotal < buf.size) {
                     val n = input.read(buf, readTotal, buf.size - readTotal)
                     if (n <= 0) break
                     readTotal += n
                 }
+                if (readTotal < 64) return emptySet()
                 if (readTotal == buf.size) buf else buf.copyOf(readTotal)
             }
             val text = if (ext.equals("pdf", ignoreCase = true)) {

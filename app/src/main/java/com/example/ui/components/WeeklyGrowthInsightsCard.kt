@@ -111,23 +111,27 @@ fun WeeklyGrowthInsightsCard(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (topAnomaly != null) "Bloat Spike Detected" else "Weekly Growth Insights",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Compared to ${Formatters.formatDate(diff.previousScanTimeMs)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     color = badgeColor.copy(alpha = 0.16f),
                     border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.4f))
                 ) {
@@ -241,7 +245,7 @@ fun WeeklyGrowthInsightsCard(
             ) {
                 OutlinedButton(
                     onClick = onInspectStorage,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -253,7 +257,7 @@ fun WeeklyGrowthInsightsCard(
                 }
                 FilledTonalButton(
                     onClick = onCleanQuickFolders,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)

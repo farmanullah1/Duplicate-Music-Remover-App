@@ -26,6 +26,7 @@ import com.example.core.HealthGuardReport
 import com.example.core.StorageAccess
 import com.example.core.UiError
 import com.example.ui.nav.LocalHasCompactBottomBar
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
@@ -39,6 +40,8 @@ fun SafaiTopBar(
     showQuickActionsButton: Boolean = true,
     showSearchButton: Boolean = true,
     showSettingsButton: Boolean = true,
+    overflowActions: List<TopBarOverflowAction> = emptyList(),
+    consolidateGlobalActionsToOverflow: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {}
 ) = GlassTopBar(
     title = title,
@@ -48,6 +51,8 @@ fun SafaiTopBar(
     showQuickActionsButton = showQuickActionsButton,
     showSearchButton = showSearchButton,
     showSettingsButton = showSettingsButton,
+    overflowActions = overflowActions,
+    consolidateGlobalActionsToOverflow = consolidateGlobalActionsToOverflow,
     actions = actions
 )
 
@@ -60,6 +65,8 @@ fun SafaiScreenScaffold(
     showQuickActionsButton: Boolean = true,
     showSearchButton: Boolean = true,
     showSettingsButton: Boolean = true,
+    overflowActions: List<TopBarOverflowAction> = emptyList(),
+    consolidateGlobalActionsToOverflow: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     error: UiError? = null,
     onRetryError: (() -> Unit)? = null,
@@ -84,6 +91,8 @@ fun SafaiScreenScaffold(
                 showQuickActionsButton = showQuickActionsButton,
                 showSearchButton = showSearchButton,
                 showSettingsButton = showSettingsButton,
+                overflowActions = overflowActions,
+                consolidateGlobalActionsToOverflow = consolidateGlobalActionsToOverflow,
                 actions = actions
             )
 
@@ -158,6 +167,7 @@ fun ErrorBanner(
     onOpenDiagnostics = onOpenDiagnostics
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PreScanGuardDialog(
     report: HealthGuardReport,
@@ -190,40 +200,47 @@ fun PreScanGuardDialog(
             if (!isBlocked) {
                 Button(
                     onClick = onContinueAnyway,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("guard_continue_btn")
                 ) {
-                    Text("Scan Anyway")
+                    Text("Scan Anyway", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 Button(
                     onClick = onGrantStorage,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("guard_grant_btn")
                 ) {
-                    Text("Grant Access")
+                    Text("Grant Access", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
                 if (!isBlocked) {
                     TextButton(
                         onClick = onGrantStorage,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("guard_grant_btn")
                     ) {
-                        Text("Grant Full Access")
+                        Text("Grant Full Access", maxLines = 1)
                     }
                 }
                 TextButton(
                     onClick = onDismiss,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", maxLines = 1)
                 }
             }
         }

@@ -1,8 +1,10 @@
 package com.example.data.quality
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
@@ -21,12 +23,23 @@ object ReceiptAndBlurDetector {
         "statement", "tax", "order", "boarding", "pass"
     )
 
-    fun analyzePath(path: String): ReceiptDetectionResult? {
+    fun analyzePath(path: String, context: Context? = null, uri: String? = null): ReceiptDetectionResult? {
         val file = File(path)
-        if (!file.exists() || !file.isFile) return null
+        val fileExists = file.exists() && file.isFile
+        val contentUri = if (!fileExists && context != null) {
+            parseContentUri(uri) ?: parseContentUri(path)
+        } else null
+        if (!fileExists && contentUri == null) return null
+
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
+            if (fileExists) {
+                BitmapFactory.decodeFile(path, bounds)
+            } else {
+                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                    BitmapFactory.decodeStream(inp, null, bounds)
+                }
+            }
             val w = bounds.outWidth
             val h = bounds.outHeight
             if (w <= 0 || h <= 0) return@runCatching null
@@ -39,13 +52,26 @@ object ReceiptAndBlurDetector {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val bmp = BitmapFactory.decodeFile(path, opts) ?: return@runCatching null
+            val bmp = if (fileExists) {
+                BitmapFactory.decodeFile(path, opts)
+            } else {
+                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                    BitmapFactory.decodeStream(inp, null, opts)
+                }
+            } ?: return@runCatching null
             try {
                 analyzeBitmap(bmp, file.name)
             } finally {
                 bmp.recycle()
             }
         }.getOrNull()
+    }
+
+    private fun parseContentUri(raw: String?): Uri? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("content://", ignoreCase = true)) return null
+        return runCatching { Uri.parse(trimmed) }.getOrNull()
     }
 
     fun analyzeBitmap(bitmap: Bitmap, fileName: String = ""): ReceiptDetectionResult {

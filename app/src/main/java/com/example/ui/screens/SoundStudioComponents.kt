@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,10 +51,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.Formatters
 import com.example.ui.components.SafaiCard
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -77,7 +80,7 @@ internal fun SoundTrackPreviewCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -98,17 +101,21 @@ internal fun SoundTrackPreviewCard(
                         modifier = Modifier.size(24.dp)
                     )
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${track.genre} · ${track.bpm} BPM · ${track.musicalKey}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -116,7 +123,7 @@ internal fun SoundTrackPreviewCard(
             if (track.isSavedToDevice) {
                 Surface(
                     color = Success.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -182,12 +189,18 @@ internal fun SoundTrackPreviewCard(
 
             OutlinedButton(
                 onClick = onSaveToDevice,
-                shape = RoundedCornerShape(12.dp),
-                enabled = !track.isSavedToDevice
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                enabled = !track.isSavedToDevice,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Save WAV", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    text = "Save WAV",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

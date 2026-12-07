@@ -7,10 +7,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,10 +58,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 
-@androidx.compose.material3.ExperimentalMaterial3Api
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BatchMetadataAndRenameDialog(
     files: List<MediaFile>,
@@ -120,24 +126,27 @@ fun BatchMetadataAndRenameDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 560.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(24.dp)),
+                .imePadding()
+                .navigationBarsPadding()
+                .clip(RoundedCornerShape(GlassTokens.CardCornerRadius))
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(GlassTokens.CardCornerRadius)),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(Spacing.lg)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
@@ -146,20 +155,24 @@ fun BatchMetadataAndRenameDialog(
                             tint = MaterialTheme.colorScheme.primary,
                             size = 40.dp
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Batch Tools (${files.size} files)",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Organize filenames and audio tags",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close")
                     }
                 }
@@ -174,36 +187,34 @@ fun BatchMetadataAndRenameDialog(
                 if (selectedTab == 0) {
                     // Quick Action Presets
                     Text("Quick Rules", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         AssistChip(
                             onClick = { stripSuffixes = !stripSuffixes },
-                            label = { Text("Remove \"(1)\" / \"Copy\"") },
+                            label = { Text("Remove \"(1)\" / \"Copy\"", maxLines = 1) },
                             leadingIcon = {
                                 if (stripSuffixes) Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             },
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                         AssistChip(
                             onClick = { applyTitleCase = !applyTitleCase },
-                            label = { Text("Title Case") },
-                            shape = RoundedCornerShape(10.dp)
+                            label = { Text("Title Case", maxLines = 1) },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
                         AssistChip(
                             onClick = { addNumbering = !addNumbering },
-                            label = { Text("Add Track Numbers (01 - )") },
+                            label = { Text("Add Track Numbers (01 - )", maxLines = 1) },
                             leadingIcon = {
                                 if (addNumbering) Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             },
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
 
@@ -233,7 +244,7 @@ fun BatchMetadataAndRenameDialog(
                     // Live Preview Table
                     Text("Preview (${files.size} items)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -310,8 +321,9 @@ fun BatchMetadataAndRenameDialog(
                                 commonArtist = sample.split(" - ")[0].trim()
                             }
                         },
-                        label = { Text("Auto-Detect Artist from Filename") },
-                        shape = RoundedCornerShape(10.dp)
+                        label = { Text("Auto-Detect Artist from Filename", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
 
@@ -322,10 +334,12 @@ fun BatchMetadataAndRenameDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
-                        Text("Cancel")
+                        Text("Cancel", maxLines = 1)
                     }
 
                     Button(
@@ -337,12 +351,14 @@ fun BatchMetadataAndRenameDialog(
                             }
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
                         Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (selectedTab == 0) "Rename Files" else "Save Tags")
+                        Text(if (selectedTab == 0) "Rename Files" else "Save Tags", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -3,6 +3,8 @@ package com.example.ui.rules
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,20 +69,22 @@ import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatDocument
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.rememberSafaiHaptics
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SmartCleanRulesScreen(
     onNavigateBack: () -> Unit,
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDiagnostics: () -> Unit = {},
     viewModel: SmartRulesViewModel = run {
         val c = LocalAppContainer.current
         viewModel(factory = viewModelFactory {
-            SmartRulesViewModel(c.smartRulesRepository)
+            SmartRulesViewModel(c.smartRulesRepository, c.diagnosticsLogger)
         })
     }
 ) {
@@ -89,6 +93,7 @@ fun SmartCleanRulesScreen(
     val previews by viewModel.previews.collectAsStateWithLifecycle()
     val draftPreview by viewModel.draftPreview.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val errorState by viewModel.errorState.collectAsStateWithLifecycle()
 
     var editingRule by remember { mutableStateOf<SmartRuleEntity?>(null) }
     var showBuilderSheet by remember { mutableStateOf(false) }
@@ -115,6 +120,13 @@ fun SmartCleanRulesScreen(
                 Icon(Icons.Rounded.Refresh, contentDescription = "Refresh rule matches")
             }
         },
+        error = errorState,
+        onRetryError = {
+            viewModel.clearError()
+            viewModel.refreshPreviews()
+        },
+        onDismissError = viewModel::clearError,
+        onOpenDiagnostics = onOpenDiagnostics,
         modifier = modifier
     ) { contentModifier ->
         Box(modifier = contentModifier.fillMaxSize()) {
@@ -208,10 +220,10 @@ fun SmartCleanRulesScreen(
 
                             Spacer(Modifier.height(6.dp))
 
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 SafetyBadgeChip(
                                     text = "Matches $matchCount file(s) · ${Formatters.formatBytes(matchBytes)}",
@@ -226,10 +238,10 @@ fun SmartCleanRulesScreen(
 
                             Spacer(Modifier.height(8.dp))
 
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 FilterChip(
                                     selected = rule.includeInAutoClean,
@@ -237,13 +249,14 @@ fun SmartCleanRulesScreen(
                                         haptics.tap()
                                         viewModel.setAutoCleanIncluded(rule.id, !rule.includeInAutoClean)
                                     },
-                                    label = { Text("Weekly Auto-Clean", fontSize = 11.sp) },
+                                    label = { Text("Weekly Auto-Clean", fontSize = 11.sp, maxLines = 1) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(14.dp))
                                     },
                                     colors = safaiFilterChipColors(),
                                     border = safaiFilterChipBorder(rule.includeInAutoClean),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier.heightIn(min = 40.dp)
                                 )
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,13 +279,13 @@ fun SmartCleanRulesScreen(
                                             }
                                         },
                                         enabled = !isBusy && matchCount > 0,
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                        modifier = Modifier.heightIn(min = 42.dp).testTag("rule_run_${rule.id}")
+                                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("rule_run_${rule.id}")
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Run Now")
+                                        Text("Run Now", maxLines = 1)
                                     }
                                 }
                             }

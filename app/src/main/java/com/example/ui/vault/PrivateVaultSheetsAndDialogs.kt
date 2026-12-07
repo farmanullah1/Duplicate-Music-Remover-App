@@ -11,10 +11,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Lock
@@ -57,6 +61,7 @@ import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.IconBadge
 import com.example.ui.components.SafaiCard
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -113,7 +118,12 @@ internal fun VaultPassphraseFormContent(
     val mismatch = requireConfirmation && confirmPassphrase.isNotEmpty() && passphrase != confirmPassphrase
     val valid = passphrase.length >= 4 && (!requireConfirmation || passphrase == confirmPassphrase)
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    Column(
+        modifier = modifier
+            .imePadding()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             value = passphrase,
@@ -121,6 +131,7 @@ internal fun VaultPassphraseFormContent(
             label = { Text("Passphrase") },
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
+            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             modifier = Modifier.fillMaxWidth().testTag("vault_passphrase_input")
         )
         if (requireConfirmation && passphrase.isNotEmpty()) {
@@ -154,6 +165,7 @@ internal fun VaultPassphraseFormContent(
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
                 isError = mismatch,
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 supportingText = if (mismatch) {
                     { Text("Passphrases do not match") }
                 } else null,
@@ -165,14 +177,19 @@ internal fun VaultPassphraseFormContent(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Cancel") }
             Spacer(Modifier.width(Spacing.xs))
             Button(
                 onClick = { onConfirm(passphrase) },
                 enabled = valid,
-                modifier = Modifier.testTag("vault_passphrase_confirm_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("vault_passphrase_confirm_btn")
             ) {
-                Text(confirmLabel)
+                Text(confirmLabel, maxLines = 1)
             }
         }
     }
@@ -190,6 +207,7 @@ internal fun VaultDetailInspectorPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
@@ -320,13 +338,21 @@ internal fun VaultSingleShredDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
-                )
-            ) { Text("Shred") }
+                ),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Shred", maxLines = 1) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Cancel") }
+        }
     )
 }
 
@@ -344,12 +370,20 @@ internal fun VaultBatchShredDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
-                )
-            ) { Text("Shred All") }
+                ),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Shred All", maxLines = 1) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Cancel") }
+        }
     )
 }

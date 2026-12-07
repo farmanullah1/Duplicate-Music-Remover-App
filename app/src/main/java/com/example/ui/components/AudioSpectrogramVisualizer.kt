@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,11 +46,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
@@ -131,6 +135,7 @@ fun calculateSpectralProfile(file: MediaFile): SpectralProfile {
  * Interactive Audio Spectrogram and Frequency Distribution Comparison Composable.
  * Compares two duplicate audio files or visualizes single audio file frequency response.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AudioSpectrogramVisualizer(
     fileA: MediaFile,
@@ -164,18 +169,18 @@ fun AudioSpectrogramVisualizer(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Header Row with Analysis Summary
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.GraphicEq,
                     contentDescription = null,
@@ -186,7 +191,9 @@ fun AudioSpectrogramVisualizer(
                     text = "Acoustic Frequency & Cut-off Analysis",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -194,12 +201,12 @@ fun AudioSpectrogramVisualizer(
                 val diffKhz = profileA.cutoffKhz - profileB.cutoffKhz
                 if (kotlin.math.abs(diffKhz) > 1.5f) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = Warning.copy(alpha = 0.18f),
                         border = BorderStroke(1.dp, Warning.copy(alpha = 0.5f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -208,13 +215,15 @@ fun AudioSpectrogramVisualizer(
                                 text = "High Frequency Roll-off Gap",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Warning
+                                color = Warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 } else {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = Success.copy(alpha = 0.18f),
                         border = BorderStroke(1.dp, Success.copy(alpha = 0.5f))
                     ) {
@@ -223,7 +232,9 @@ fun AudioSpectrogramVisualizer(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Success,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -266,78 +277,81 @@ fun AudioSpectrogramVisualizer(
                     )
                 }
 
-                // If dual tracks: Draw Track B (magenta / purple) underlay, Track A (teal) foreground
-                if (profileB != null) {
-                    // Track B spectral bars or curve
+                val labelPadPx = 20.dp.toPx()
+                val drawAreaH = (h - 22.dp.toPx()).coerceAtLeast(0f)
+                if (drawAreaH > 0f && w > 0f) {
+                    // If dual tracks: Draw Track B (magenta / purple) underlay, Track A (teal) foreground
+                    if (profileB != null) {
+                        for (i in 0 until bands) {
+                            val baseE = profileB.bandEnergies[i]
+                            val dynamicE = if (isPlaying && activeTrackIndex == 1) {
+                                (baseE * if (i % 2 == 0) pulsePhase else (2f - pulsePhase)).coerceIn(0.05f, 1f)
+                            } else baseE
+
+                            val barH = (dynamicE * drawAreaH).coerceAtLeast(1f)
+                            val x = i * bandW + 4.dp.toPx()
+                            val y = (h - labelPadPx - barH).coerceAtLeast(0f)
+                            val bWidth = (bandW * 0.42f).coerceAtLeast(3.dp.toPx())
+
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(CatAudio, CatAudio.copy(alpha = 0.25f)),
+                                    startY = y,
+                                    endY = y + barH
+                                ),
+                                topLeft = Offset(x + bWidth + 2.dp.toPx(), y),
+                                size = Size(bWidth, barH),
+                                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                            )
+                        }
+
+                        // Track B Cut-off indicator line
+                        val cutoffRatioB = (profileB.cutoffKhz / 22.05f).coerceIn(0f, 1f)
+                        val cutoffXB = cutoffRatioB * w
+                        drawLine(
+                            color = CatAudio.copy(alpha = 0.7f),
+                            start = Offset(cutoffXB, 0f),
+                            end = Offset(cutoffXB, (h - labelPadPx).coerceAtLeast(0f)),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                        )
+                    }
+
+                    // Track A (Teal) bars
                     for (i in 0 until bands) {
-                        val baseE = profileB.bandEnergies[i]
-                        val dynamicE = if (isPlaying && activeTrackIndex == 1) {
+                        val baseE = profileA.bandEnergies[i]
+                        val dynamicE = if (isPlaying && activeTrackIndex == 0) {
                             (baseE * if (i % 2 == 0) pulsePhase else (2f - pulsePhase)).coerceIn(0.05f, 1f)
                         } else baseE
 
-                        val barH = dynamicE * (h - 22.dp.toPx())
+                        val barH = (dynamicE * drawAreaH).coerceAtLeast(1f)
                         val x = i * bandW + 4.dp.toPx()
-                        val y = h - 20.dp.toPx() - barH
-                        val bWidth = (bandW * 0.42f).coerceAtLeast(3.dp.toPx())
+                        val y = (h - labelPadPx - barH).coerceAtLeast(0f)
+                        val bWidth = if (profileB != null) (bandW * 0.42f).coerceAtLeast(3.dp.toPx()) else (bandW * 0.85f).coerceAtLeast(1f)
 
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                colors = listOf(CatAudio, CatAudio.copy(alpha = 0.25f)),
+                                colors = listOf(primaryColor, primaryColor.copy(alpha = 0.25f)),
                                 startY = y,
                                 endY = y + barH
                             ),
-                            topLeft = Offset(x + bWidth + 2.dp.toPx(), y),
+                            topLeft = Offset(x, y),
                             size = Size(bWidth, barH),
                             cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                         )
                     }
 
-                    // Track B Cut-off indicator line
-                    val cutoffRatioB = (profileB.cutoffKhz / 22.05f).coerceIn(0f, 1f)
-                    val cutoffXB = cutoffRatioB * w
+                    // Track A Cut-off indicator line
+                    val cutoffRatioA = (profileA.cutoffKhz / 22.05f).coerceIn(0f, 1f)
+                    val cutoffXA = cutoffRatioA * w
                     drawLine(
-                        color = CatAudio.copy(alpha = 0.7f),
-                        start = Offset(cutoffXB, 0f),
-                        end = Offset(cutoffXB, h - 20.dp.toPx()),
-                        strokeWidth = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                        color = primaryColor,
+                        start = Offset(cutoffXA, 0f),
+                        end = Offset(cutoffXA, (h - labelPadPx).coerceAtLeast(0f)),
+                        strokeWidth = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)
                     )
                 }
-
-                // Track A (Teal) bars
-                for (i in 0 until bands) {
-                    val baseE = profileA.bandEnergies[i]
-                    val dynamicE = if (isPlaying && activeTrackIndex == 0) {
-                        (baseE * if (i % 2 == 0) pulsePhase else (2f - pulsePhase)).coerceIn(0.05f, 1f)
-                    } else baseE
-
-                    val barH = dynamicE * (h - 22.dp.toPx())
-                    val x = i * bandW + 4.dp.toPx()
-                    val y = h - 20.dp.toPx() - barH
-                    val bWidth = if (profileB != null) (bandW * 0.42f).coerceAtLeast(3.dp.toPx()) else (bandW * 0.85f)
-
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(primaryColor, primaryColor.copy(alpha = 0.25f)),
-                            startY = y,
-                            endY = y + barH
-                        ),
-                        topLeft = Offset(x, y),
-                        size = Size(bWidth, barH),
-                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                    )
-                }
-
-                // Track A Cut-off indicator line
-                val cutoffRatioA = (profileA.cutoffKhz / 22.05f).coerceIn(0f, 1f)
-                val cutoffXA = cutoffRatioA * w
-                drawLine(
-                    color = primaryColor,
-                    start = Offset(cutoffXA, 0f),
-                    end = Offset(cutoffXA, h - 20.dp.toPx()),
-                    strokeWidth = 2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)
-                )
             }
 
             // Frequency scale labels at the bottom of canvas
@@ -362,48 +376,58 @@ fun AudioSpectrogramVisualizer(
 
         // Legend & Explanations Card
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(modifier = Modifier.size(8.dp).background(primaryColor, CircleShape))
                     Text(
                         text = "Track A (${fileA.extension.uppercase()} · ${fileA.bitrateKbps ?: 128} kbps)",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = primaryColor
+                        color = primaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text(
                     text = profileA.cutoffLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (profileA.isLossless) Success else primaryColor,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
             }
 
             if (profileB != null && fileB != null) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(modifier = Modifier.size(8.dp).background(CatAudio, CircleShape))
                         Text(
                             text = "Track B (${fileB.extension.uppercase()} · ${fileB.bitrateKbps ?: 128} kbps)",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = CatAudio
+                            color = CatAudio,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = profileB.cutoffLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (profileB.isLossless) Success else CatAudio,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                 }
 

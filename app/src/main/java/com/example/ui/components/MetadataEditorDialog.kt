@@ -9,8 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +51,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Violet400
 
@@ -85,24 +87,27 @@ fun MetadataEditorDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 520.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(24.dp)),
+                .imePadding()
+                .navigationBarsPadding()
+                .clip(RoundedCornerShape(GlassTokens.CardCornerRadius))
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(GlassTokens.CardCornerRadius)),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(Spacing.lg)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
@@ -120,12 +125,14 @@ fun MetadataEditorDialog(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Edit Track Metadata",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = mediaFile.name,
@@ -137,7 +144,7 @@ fun MetadataEditorDialog(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close")
                     }
                 }
@@ -146,8 +153,10 @@ fun MetadataEditorDialog(
                 Button(
                     onClick = { autoDetectFromFilename() },
                     colors = ButtonDefaults.buttonColors(containerColor = Violet400.copy(alpha = 0.15f)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AutoFixHigh,
@@ -160,7 +169,9 @@ fun MetadataEditorDialog(
                         text = "Auto-Fill Tags from Filename",
                         color = Violet400,
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -215,9 +226,9 @@ fun MetadataEditorDialog(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
-                        Text("Cancel")
+                        Text("Cancel", maxLines = 1)
                     }
 
                     Button(
@@ -229,7 +240,7 @@ fun MetadataEditorDialog(
                             .weight(1.4f)
                             .heightIn(min = 48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Save,
@@ -240,7 +251,8 @@ fun MetadataEditorDialog(
                         Text(
                             text = "Save Tags",
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1
                         )
                     }
                 }

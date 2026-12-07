@@ -24,6 +24,8 @@ enum class GlassSurfaceLevel {
     Chrome,
     /** Standard frosted dashboard & tool cards. */
     Card,
+    /** Tonal frosted secondary cards without pill-shaped corner distortion. */
+    TonalCard,
     /** Segmented pills, chips, badges, search pills. */
     Pill,
     /** Modal bottom sheets & dialogs. */
@@ -78,6 +80,7 @@ object GlassTokens {
         val baseSurface = tintOverride ?: when (level) {
             GlassSurfaceLevel.Chrome -> scheme.surfaceContainerLow
             GlassSurfaceLevel.Card -> scheme.surfaceContainer
+            GlassSurfaceLevel.TonalCard -> scheme.surfaceContainerHigh
             GlassSurfaceLevel.Pill -> scheme.surfaceContainerHigh
             GlassSurfaceLevel.Sheet -> scheme.surfaceContainerLow
             GlassSurfaceLevel.Recessed -> scheme.surfaceContainerHighest
@@ -88,6 +91,7 @@ object GlassTokens {
             level == GlassSurfaceLevel.Chrome -> if (isDark) 0.84f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.86f
             level == GlassSurfaceLevel.Sheet -> if (isDark) 0.92f else 0.94f
             level == GlassSurfaceLevel.Card -> if (isDark) 0.78f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.86f
+            level == GlassSurfaceLevel.TonalCard -> if (isDark) 0.82f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.93f else 0.89f
             level == GlassSurfaceLevel.Pill -> if (isDark) 0.82f else 0.88f
             else -> if (isDark) 0.70f else 0.80f
         }
@@ -113,7 +117,7 @@ object GlassTokens {
 
         val cornerRadius = when (level) {
             GlassSurfaceLevel.Chrome -> ChromeCornerRadius
-            GlassSurfaceLevel.Card -> CardCornerRadius
+            GlassSurfaceLevel.Card, GlassSurfaceLevel.TonalCard -> CardCornerRadius
             GlassSurfaceLevel.Pill -> PillCornerRadius
             GlassSurfaceLevel.Sheet -> SheetCornerRadius
             GlassSurfaceLevel.Recessed -> RecessedCornerRadius
@@ -129,7 +133,7 @@ object GlassTokens {
             highContrast -> 0.dp
             level == GlassSurfaceLevel.Chrome -> 8.dp
             level == GlassSurfaceLevel.Sheet -> 12.dp
-            level == GlassSurfaceLevel.Card -> 2.dp
+            level == GlassSurfaceLevel.Card || level == GlassSurfaceLevel.TonalCard -> 2.dp
             else -> 0.dp
         }
 

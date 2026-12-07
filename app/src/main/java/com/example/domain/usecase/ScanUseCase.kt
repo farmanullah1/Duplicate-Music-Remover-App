@@ -241,7 +241,11 @@ class ScanUseCase(
                 val merged = LinkedHashMap<String, MediaFile>(cache.size + msDelta.files.size)
                 for (c in cache.values) {
                     val f = File(c.path)
-                    if (f.exists() && f.length() == c.sizeBytes) {
+                    val directMatch = f.exists() && f.length() == c.sizeBytes
+                    val uriAccessible = !directMatch && !c.uri.isNullOrBlank() && runCatching {
+                        context.contentResolver.openAssetFileDescriptor(Uri.parse(c.uri), "r")?.use { true } ?: false
+                    }.getOrDefault(false)
+                    if (directMatch || uriAccessible) {
                         merged[c.path] = c.toMediaFile()
                     }
                 }
@@ -280,11 +284,9 @@ class ScanUseCase(
             processedCount++
 
             val cached = cache[file.path]
-            val canReuse = cached != null && cached.sizeBytes == file.sizeBytes && cached.modifiedMs == file.modifiedMs
-
             val entity: ScannedFileEntity
-            if (canReuse) {
-                entity = cached!!.copy(lastSeenScanId = scanId)
+            if (cached != null && cached.sizeBytes == file.sizeBytes && cached.modifiedMs == file.modifiedMs) {
+                entity = cached.copy(lastSeenScanId = scanId)
                 unchangedPaths.add(entity.path)
             } else {
                 var audioMeta: AudioMeta? = null
@@ -294,21 +296,21 @@ class ScanUseCase(
                 withContext(metadataDispatcher) {
                     when (file.category) {
                         MediaCategory.AUDIO -> {
-                            audioMeta = metadataReader.audio(file.path, file.sizeBytes, file.modifiedMs)
+                            audioMeta = metadataReader.audio(file.path, file.sizeBytes, file.modifiedMs, file.uri)
                             if (audioMeta == null) {
                                 unreadableCount++
                                 unreadablePaths.add(file.path)
                             }
                         }
                         MediaCategory.VIDEO -> {
-                            videoMeta = metadataReader.video(file.path, file.sizeBytes, file.modifiedMs)
+                            videoMeta = metadataReader.video(file.path, file.sizeBytes, file.modifiedMs, file.uri)
                             if (videoMeta == null) {
                                 unreadableCount++
                                 unreadablePaths.add(file.path)
                             }
                         }
                         MediaCategory.IMAGE -> {
-                            imgSize = metadataReader.imageSize(file.path)
+                            imgSize = metadataReader.imageSize(file.path, file.uri)
                             if (imgSize == null) {
                                 unreadableCount++
                                 unreadablePaths.add(file.path)
@@ -528,7 +530,7 @@ class ScanUseCase(
                             hashSemaphore.withPermit {
                                 currentCoroutineContext().ensureActive()
                                 runCatching {
-                                    PerceptualHash.dHash(img.path)
+                                    PerceptualHash.dHash(img.path, context, img.uri)
                                 }.onSuccess { pHash ->
                                     if (pHash != null) pHashResults[img.path] = pHash
                                 }.onFailure { err ->
@@ -574,7 +576,7 @@ class ScanUseCase(
                         hashSemaphore.withPermit {
                             currentCoroutineContext().ensureActive()
                             runCatching {
-                                DocumentSimilarity.computeSimHash(doc.path, doc.extension)
+                                DocumentSimilarity.computeSimHash(doc.path, doc.extension, context, doc.uri)
                             }.onSuccess { sh ->
                                 if (sh != null) docHashes[doc.path] = sh
                             }
@@ -620,7 +622,7 @@ class ScanUseCase(
                                     hashSemaphore.withPermit {
                                         currentCoroutineContext().ensureActive()
                                         runCatching {
-                                            VideoSimilarityMatcher.computeSignature(video.path, video.durationMs)
+                                            VideoSimilarityMatcher.computeSignature(video.path, video.durationMs, context, video.uri)
                                         }.onSuccess { sig ->
                                             if (!sig.isNullOrBlank()) vHashes[video.path] = sig
                                         }
@@ -692,8 +694,10 @@ class ScanUseCase(
         val edges = ArrayList<Edge>()
 
         // A. Exact duplicates (score 1.0f)
-        val byFullHash = allMedia.filter { !it.fullHash.isNullOrBlank() }
-            .groupBy { it.fullHash!! }
+        val byFullHash = allMedia.mapNotNull { file ->
+            file.fullHash?.takeIf { it.isNotBlank() }?.let { hash -> hash to file }
+        }
+            .groupBy({ it.first }, { it.second })
             .filter { it.value.size >= 2 }
 
         for ((_, group) in byFullHash) {
@@ -718,8 +722,10 @@ class ScanUseCase(
                 val pB = imgB.pHash ?: return
                 val dist = PerceptualHash.distance(pA, pB)
                 if (dist <= maxDist) {
-                    val arA = if ((imgA.height ?: 0) > 0) (imgA.width ?: 1).toFloat() / imgA.height!! else 1f
-                    val arB = if ((imgB.height ?: 0) > 0) (imgB.width ?: 1).toFloat() / imgB.height!! else 1f
+                    val hA = imgA.height ?: 0
+                    val hB = imgB.height ?: 0
+                    val arA = if (hA > 0) (imgA.width ?: 1).toFloat() / hA else 1f
+                    val arB = if (hB > 0) (imgB.width ?: 1).toFloat() / hB else 1f
                     if (abs(arA - arB) <= 0.03f * arA) {
                         val aIdx = indexByPath[imgA.path] ?: return
                         val bIdx = indexByPath[imgB.path] ?: return
@@ -815,7 +821,7 @@ class ScanUseCase(
                             async(ioDispatcher) {
                                 hashSemaphore.withPermit {
                                     currentCoroutineContext().ensureActive()
-                                    val fp = AudioFingerprint.compute(track.path, track.durationMs)
+                                    val fp = AudioFingerprint.compute(track.path, track.durationMs, context, track.uri)
                                     if (fp != null) fingerprints[track.path] = fp
                                 }
                             }
@@ -912,7 +918,10 @@ class ScanUseCase(
                                     docA.path,
                                     docA.extension,
                                     docB.path,
-                                    docB.extension
+                                    docB.extension,
+                                    context,
+                                    docA.uri,
+                                    docB.uri
                                 )
                                 if (jaccard >= 0.72f) {
                                     val aIdx = indexByPath[docA.path] ?: continue
@@ -1035,10 +1044,9 @@ class ScanUseCase(
                 }
             }
             val finishedNow = System.currentTimeMillis()
-            val (deviceTotalBytes, deviceFreeBytes) = runCatching {
-                val statFs = StatFs(Environment.getExternalStorageDirectory().path)
-                statFs.totalBytes to statFs.availableBytes
-            }.getOrDefault(0L to 0L)
+            val volume = com.example.core.StorageVolumeStats.readExternalOrFallback(context.filesDir)
+            val deviceTotalBytes = volume.totalBytes
+            val deviceFreeBytes = volume.freeBytes
             val computedHealthScore = if (deviceTotalBytes > 0L) {
                 val catTotals = allMedia.groupBy { it.category }.mapValues { (cat, list) ->
                     CategoryTotal(

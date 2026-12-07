@@ -15,13 +15,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -98,6 +102,7 @@ import com.example.data.compress.VideoCompressionPreset
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatVideo
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.rememberSafaiHaptics
 import com.example.ui.theme.LocalAccentPalette
 import com.example.ui.theme.LocalIsDarkTheme
@@ -215,7 +220,7 @@ fun MediaCompressorScreen(
                         onClick = { showConfirmCompressDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
+                            .heightIn(min = 54.dp)
                             .testTag("compress_now_btn")
                     )
                 }
@@ -293,7 +298,10 @@ fun MediaCompressorScreen(
                         onTick = { haptics.tap() }
                     ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                contentPadding = PaddingValues(bottom = Spacing.xl, top = Spacing.xs)
+                contentPadding = PaddingValues(
+                    bottom = if (uiState.totalSelectedCount > 0 && !uiState.isCompressing) 96.dp else Spacing.xxl,
+                    top = Spacing.xs
+                )
             ) {
                 if (includeHeader) {
                     item { summaryAndPresetsBlock() }
@@ -322,25 +330,30 @@ fun MediaCompressorScreen(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             Text(
                                 text = "${uiState.filteredItems.size} items shown",
                                 style = MonoMetricStyle.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            Row {
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                                 TextButton(
                                     onClick = { viewModel.selectAll() },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Select All", style = MaterialTheme.typography.labelMedium)
+                                    Text("Select All", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
                                 TextButton(
                                     onClick = { viewModel.deselectAll() },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Clear", style = MaterialTheme.typography.labelMedium)
+                                    Text("Clear", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
                             }
                         }
@@ -367,7 +380,7 @@ fun MediaCompressorScreen(
                         val isSelected = item.file.path in uiState.selectedPaths
                         val isPreviewed = uiState.inspectingItem?.file?.path == item.file.path
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(
                                 1.dp,
@@ -379,7 +392,7 @@ fun MediaCompressorScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                                 .clickable { viewModel.toggleSelection(item.file.path) }
                         ) {
                             Row(
@@ -440,7 +453,7 @@ fun MediaCompressorScreen(
                                 }
 
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                     color = Success.copy(alpha = 0.15f),
                                     border = BorderStroke(1.dp, Success.copy(alpha = 0.4f))
                                 ) {
@@ -480,7 +493,7 @@ fun MediaCompressorScreen(
                                 uiState = uiState,
                                 onClear = { viewModel.clearPreview() },
                                 onOpenFile = { file ->
-                                    val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                                    val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
                                     if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
                                 }
                             )
@@ -499,7 +512,7 @@ fun MediaCompressorScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
                             color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier
                                 .fillMaxWidth(0.85f)
@@ -539,7 +552,10 @@ fun MediaCompressorScreen(
                                 )
                                 OutlinedButton(
                                     onClick = { viewModel.cancelCompression() },
-                                    modifier = Modifier.testTag("compress_cancel_btn")
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("compress_cancel_btn")
                                 ) {
                                     Text("Cancel")
                                 }
@@ -559,6 +575,8 @@ fun MediaCompressorScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = Spacing.md)
                     .padding(bottom = Spacing.lg)
             ) {
@@ -566,7 +584,7 @@ fun MediaCompressorScreen(
                     uiState = uiState,
                     onClear = { viewModel.clearPreview() },
                     onOpenFile = { file ->
-                        val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                        val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
                         if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
                     }
                 )
@@ -593,13 +611,19 @@ fun MediaCompressorScreen(
                         viewModel.compressSelected { count, freed ->
                             onShowSnackbar("Successfully compressed $count files and freed ${Formatters.formatBytes(freed)}")
                         }
-                    }
+                    },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Compress Now")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmCompressDialog = false }) {
+                TextButton(
+                    onClick = { showConfirmCompressDialog = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -618,7 +642,11 @@ fun MediaCompressorScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = { viewModel.dismissSuccessDialog() }) {
+                Button(
+                    onClick = { viewModel.dismissSuccessDialog() },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Done")
                 }
             }
@@ -720,12 +748,16 @@ private fun CompressionPreviewPane(
             } else if (preview != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "${Formatters.formatBytes(preview.originalSizeBytes)} -> ${Formatters.formatBytes(preview.previewSizeBytes)}",
                         style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     val pct = if (preview.originalSizeBytes > 0) {
                         ((preview.estimatedSavingsBytes.toFloat() / preview.originalSizeBytes) * 100f).toInt().coerceIn(0, 99)
@@ -733,7 +765,9 @@ private fun CompressionPreviewPane(
                     Text(
                         text = "Saves ${Formatters.formatBytes(preview.estimatedSavingsBytes)} ($pct%)",
                         style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                        color = Success
+                        color = Success,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 ImageCurtainComparison(
@@ -782,10 +816,11 @@ internal fun MediaCompressorPresetCard(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .clickable { onSelectImageQuality(q) }
                         .testTag("photo_preset_$q"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -797,13 +832,17 @@ internal fun MediaCompressorPresetCard(
                             text = title,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -828,10 +867,11 @@ internal fun MediaCompressorPresetCard(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .clickable { onSelectVideoPreset(preset) }
                         .testTag("video_preset_${preset.name}"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                 ) {

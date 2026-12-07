@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -75,6 +76,7 @@ import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatOther
 import com.example.ui.theme.CatVideo
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import kotlin.math.max
@@ -343,10 +345,11 @@ fun TreemapStorageHeatmap(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -359,7 +362,9 @@ fun TreemapStorageHeatmap(
                     Text(
                         text = "Interactive Treemap Heatmap",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -386,11 +391,13 @@ fun TreemapStorageHeatmap(
                     FilterChip(
                         selected = selected,
                         onClick = { selectedFilter = filter },
-                        label = { Text(filter.label) },
+                        label = { Text(filter.label, maxLines = 1) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(selected),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("treemap_filter_${filter.name.lowercase()}")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("treemap_filter_${filter.name.lowercase()}")
                     )
                 }
             }
@@ -403,19 +410,22 @@ fun TreemapStorageHeatmap(
             ) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = if (pathStack.isEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .clickable { pathStack.clear() }
                             .testTag("treemap_root_chip")
                     ) {
-                        Text(
-                            text = "Root",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (pathStack.isEmpty()) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text(
+                                text = "Root",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (pathStack.isEmpty()) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
 
@@ -423,23 +433,27 @@ fun TreemapStorageHeatmap(
                     Text("/", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val label = stepPath.substringAfterLast('/').ifEmpty { stepPath }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = if (indexStep == pathStack.lastIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.clickable {
-                            while (pathStack.size > indexStep + 1) {
-                                pathStack.removeAt(pathStack.lastIndex)
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
+                            .clickable {
+                                while (pathStack.size > indexStep + 1) {
+                                    pathStack.removeAt(pathStack.lastIndex)
+                                }
                             }
-                        }
                     ) {
-                        Text(
-                            text = label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (indexStep == pathStack.lastIndex) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (indexStep == pathStack.lastIndex) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -582,10 +596,11 @@ fun TreemapStorageHeatmap(
                                     .padding(2.dp)
                                     .testTag("treemap_tile_${item.node.name}")
                             ) {
+                                val tileTextColor = if (item.color.luminance() > 0.55f) Color(0xFF0F172A) else Color.White
                                 Column {
                                     Text(
                                         text = item.node.name,
-                                        color = tileLabelColor,
+                                        color = tileTextColor,
                                         fontSize = if (wDp > 80.dp) 11.sp else 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -594,7 +609,7 @@ fun TreemapStorageHeatmap(
                                     Text(
                                         text = Formatters.formatBytes(item.node.bytes),
                                         style = MonoMetricStyle.copy(fontSize = 9.sp),
-                                        color = tileLabelColor.copy(alpha = 0.9f),
+                                        color = tileTextColor.copy(alpha = 0.88f),
                                         maxLines = 1
                                     )
                                 }
@@ -614,8 +629,7 @@ fun TreemapStorageHeatmap(
     }
 
     // Node Inspector Dialog
-    if (inspectingNode != null) {
-        val target = inspectingNode!!
+    inspectingNode?.let { target ->
         GlassDialog(
             onDismissRequest = { inspectingNode = null },
             icon = if (target.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
@@ -633,6 +647,7 @@ fun TreemapStorageHeatmap(
                                 inspectingNode = null
                                 onArchiveFolder(node)
                             },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -652,25 +667,39 @@ fun TreemapStorageHeatmap(
                         inspectingNode = null
                         onDeleteFile(node)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger),
-                    modifier = Modifier.testTag("treemap_recycle_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Danger,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("treemap_recycle_btn")
                 ) {
-                    Text("Move to Trash")
+                    Text("Move to Trash", maxLines = 1)
                 }
             },
             dismissButton = {
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     if (!target.isDir) {
-                        TextButton(onClick = {
-                            val node = target
-                            inspectingNode = null
-                            onOpenFile(node)
-                        }) {
-                            Text("Preview")
+                        TextButton(
+                            onClick = {
+                                val node = target
+                                inspectingNode = null
+                                onOpenFile(node)
+                            },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Preview", maxLines = 1)
                         }
                     }
-                    TextButton(onClick = { inspectingNode = null }) {
-                        Text("Close")
+                    TextButton(
+                        onClick = { inspectingNode = null },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Close", maxLines = 1)
                     }
                 }
             }

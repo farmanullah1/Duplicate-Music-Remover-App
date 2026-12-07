@@ -1,17 +1,21 @@
 package com.example.data.settings
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, SCHEDULE }
 
@@ -167,7 +171,10 @@ data class AppSettings(
     val dismissedUpgradePromptScanAtMs: Long = 0L
 )
 
-private val Context.dataStore by preferencesDataStore(name = "safai_settings")
+private val Context.dataStore by preferencesDataStore(
+    name = "safai_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 class SettingsRepository(
     private val context: Context
@@ -258,7 +265,15 @@ class SettingsRepository(
         val DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS = longPreferencesKey("dismissed_upgrade_prompt_scan_at_ms")
     }
 
-    val flow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+    val flow: Flow<AppSettings> = context.dataStore.data
+        .catch { err ->
+            if (err is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw err
+            }
+        }
+        .map { prefs ->
         AppSettings(
             scanAudio = prefs[Keys.SCAN_AUDIO] ?: true,
             scanImages = prefs[Keys.SCAN_IMAGES] ?: true,

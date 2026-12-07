@@ -31,15 +31,17 @@ class FileScanner(
     fun roots(): List<File> {
         val out = mutableListOf<File>()
         if (Build.VERSION.SDK_INT >= 30) {
-            val sm = ctx.getSystemService(StorageManager::class.java)
-            sm?.storageVolumes?.forEach { v ->
-                v.directory?.let { out += it }
+            runCatching {
+                val sm = ctx.getSystemService(StorageManager::class.java)
+                sm?.storageVolumes?.forEach { v ->
+                    v.directory?.let { out += it }
+                }
             }
         }
         if (out.isEmpty()) {
-            out += Environment.getExternalStorageDirectory()
+            StorageAccess.primaryExternalRoot(ctx)?.let { out += it }
         }
-        return out.filter { it.canRead() }.distinctBy { it.absolutePath }
+        return out.filter { runCatching { it.canRead() }.getOrDefault(false) }.distinctBy { it.absolutePath }
     }
 
     suspend fun enumerate(

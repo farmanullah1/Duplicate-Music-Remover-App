@@ -1,7 +1,9 @@
 package com.example.data.scan
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import com.example.domain.model.MediaFile
 import java.io.File
@@ -20,12 +22,26 @@ data class VideoSimilarityMatch(
  */
 object VideoSimilarityMatcher {
 
-    fun computeSignature(path: String, durationMsHint: Long? = null): String? {
+    fun computeSignature(
+        path: String,
+        durationMsHint: Long? = null,
+        context: Context? = null,
+        uri: String? = null
+    ): String? {
         val file = File(path)
-        if (!file.exists() || !file.isFile || file.length() <= 0L) return null
+        val hasDirectFile = file.exists() && file.isFile && file.length() > 0L
+        val contentUri = if (!hasDirectFile && context != null) {
+            parseContentUri(uri) ?: parseContentUri(path)
+        } else null
+        if (!hasDirectFile && contentUri == null) return null
+
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(file.absolutePath)
+            if (hasDirectFile) {
+                retriever.setDataSource(file.absolutePath)
+            } else {
+                retriever.setDataSource(context!!, contentUri!!)
+            }
             val durationMs = durationMsHint?.takeIf { it > 0L }
                 ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 ?: 0L
@@ -134,5 +150,12 @@ object VideoSimilarityMatcher {
             }
         }
         return matches
+    }
+
+    private fun parseContentUri(raw: String?): Uri? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("content://", ignoreCase = true)) return null
+        return runCatching { Uri.parse(trimmed) }.getOrNull()
     }
 }

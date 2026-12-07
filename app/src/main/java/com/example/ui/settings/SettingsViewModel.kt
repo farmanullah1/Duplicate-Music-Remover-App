@@ -26,6 +26,7 @@ import com.example.data.vault.VaultPinCrypto
 import com.example.service.AutoCleanWorker
 import com.example.ui.duplicates.DuplicatesViewModel
 import com.example.ui.duplicates.RulePresetPreview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +34,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 class SettingsViewModel(
     private val context: Context,
@@ -281,8 +284,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             try {
                 val csvData = fileRepository.exportCsv()
-                context.contentResolver.openOutputStream(uri)?.use { stream ->
-                    stream.write(csvData.toByteArray(Charsets.UTF_8))
+                withContext(Dispatchers.IO) {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: throw IOException("Unable to open destination file for CSV export")
+                    stream.use { it.write(csvData.toByteArray(Charsets.UTF_8)) }
                 }
                 onResult(true)
             } catch (e: Exception) {

@@ -109,75 +109,76 @@ class MediaStoreScanner(
             arrayOf(minSize.toString())
         }
 
-        ctx.contentResolver.query(
-            collection,
-            projection.toTypedArray(),
-            selection,
-            selectionArgs,
-            null
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-            val modCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
-            val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
-            val dataCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
+        try {
+            ctx.contentResolver.query(
+                collection,
+                projection.toTypedArray(),
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val modCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                if (idCol < 0 || sizeCol < 0) return
 
-            val durCol = if (cursor.columnNames.contains(MediaStore.MediaColumns.DURATION)) {
-                cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
-            } else -1
+                val durCol = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
+                val widthCol = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
+                val heightCol = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
 
-            val widthCol = if (cursor.columnNames.contains(MediaStore.MediaColumns.WIDTH)) {
-                cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
-            } else -1
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val path = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                    val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
+                        ?: File(path).name.ifBlank { "media_$id" }
+                    val size = cursor.getLong(sizeCol)
+                    val modSec = if (modCol >= 0 && !cursor.isNull(modCol)) cursor.getLong(modCol) else 0L
+                    if (modSec > maxSecHolder[0]) maxSecHolder[0] = modSec
+                    val mod = modSec * 1000L
+                    val mime = if (mimeCol >= 0 && !cursor.isNull(mimeCol)) cursor.getString(mimeCol) else null
+                    val ext = name.substringAfterLast('.', "")
+                    val uri = ContentUris.withAppendedId(collection, id).toString()
+                    val effectivePath = path.ifBlank { uri }
 
-            val heightCol = if (cursor.columnNames.contains(MediaStore.MediaColumns.HEIGHT)) {
-                cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
-            } else -1
+                    if (size <= 0L) continue
 
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                val path = cursor.getString(dataCol) ?: ""
-                val name = cursor.getString(nameCol) ?: File(path).name
-                val size = cursor.getLong(sizeCol)
-                val modSec = cursor.getLong(modCol)
-                if (modSec > maxSecHolder[0]) maxSecHolder[0] = modSec
-                val mod = modSec * 1000L
-                val mime = cursor.getString(mimeCol)
-                val ext = name.substringAfterLast('.', "")
+                    if (path.isNotBlank()) {
+                        if (settings.excludedFolders.any { path == it || path.startsWith("$it/") }) continue
+                        if (settings.skipHiddenFolders && path.contains("/.")) continue
+                    }
 
-                if (path.isBlank() || size <= 0) continue
+                    val dur = if (durCol >= 0 && !cursor.isNull(durCol)) cursor.getLong(durCol) else null
+                    val width = if (widthCol >= 0 && !cursor.isNull(widthCol)) cursor.getInt(widthCol) else null
+                    val height = if (heightCol >= 0 && !cursor.isNull(heightCol)) cursor.getInt(heightCol) else null
 
-                // Check excluded folders
-                if (settings.excludedFolders.any { path == it || path.startsWith("$it/") }) continue
-                if (settings.skipHiddenFolders && path.contains("/.")) continue
-
-                val dur = if (durCol != -1 && !cursor.isNull(durCol)) cursor.getLong(durCol) else null
-                val width = if (widthCol != -1 && !cursor.isNull(widthCol)) cursor.getInt(widthCol) else null
-                val height = if (heightCol != -1 && !cursor.isNull(heightCol)) cursor.getInt(heightCol) else null
-
-                val uri = ContentUris.withAppendedId(collection, id).toString()
-
-                out.add(
-                    MediaFile(
-                        path = path,
-                        name = name,
-                        sizeBytes = size,
-                        modifiedMs = mod,
-                        category = category,
-                        mime = mime,
-                        extension = ext,
-                        durationMs = dur,
-                        width = width,
-                        height = height,
-                        uri = uri
+                    out.add(
+                        MediaFile(
+                            path = effectivePath,
+                            name = name,
+                            sizeBytes = size,
+                            modifiedMs = mod,
+                            category = category,
+                            mime = mime,
+                            extension = ext,
+                            durationMs = dur,
+                            width = width,
+                            height = height,
+                            uri = uri
+                        )
                     )
-                )
 
-                if (out.size % 200 == 0) {
-                    onTick(out.size, path.substringBeforeLast('/', ""))
+                    if (out.size % 200 == 0) {
+                        onTick(out.size, effectivePath.substringBeforeLast('/', ""))
+                    }
                 }
             }
+        } catch (se: SecurityException) {
+            android.util.Log.w("MediaStoreScanner", "Permission denied querying $collection", se)
+        } catch (e: Exception) {
+            android.util.Log.w("MediaStoreScanner", "Query failed for $collection", e)
         }
     }
 }

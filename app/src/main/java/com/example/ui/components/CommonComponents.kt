@@ -65,7 +65,7 @@ fun SafaiCard(
 ) = GlassCard(
     modifier = modifier,
     onClick = onClick,
-    level = if (tonal) GlassSurfaceLevel.Pill else GlassSurfaceLevel.Card,
+    level = if (tonal) GlassSurfaceLevel.TonalCard else GlassSurfaceLevel.Card,
     brush = brush,
     content = content
 )
@@ -115,13 +115,16 @@ fun SectionHeader(
             .fillMaxWidth()
             .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
         action?.invoke()
     }
@@ -184,7 +187,7 @@ fun PrimaryButton(
     val isDark = LocalIsDarkTheme.current
     val haptics = rememberSafaiHaptics()
     val activeBrush = brandGradientFor(palette, isDark)
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
     val contentTint = if (!enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
@@ -192,7 +195,7 @@ fun PrimaryButton(
     }
     Surface(
         modifier = modifier
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(shape)
             .then(if (enabled) Modifier.pressScaleClickable(onClick = {
                 haptics.tap()
@@ -200,15 +203,18 @@ fun PrimaryButton(
             }) else Modifier),
         shape = shape,
         color = if (enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = if (enabled && palette == AccentPalette.MONOCHROME && isDark) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        } else null
+        border = when {
+            !enabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            palette == AccentPalette.MONOCHROME && isDark -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+        }
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
                 .then(if (enabled) Modifier.background(activeBrush) else Modifier)
-                .padding(horizontal = Spacing.lg),
+                .padding(horizontal = Spacing.lg, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -227,7 +233,9 @@ fun PrimaryButton(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
                     color = contentTint,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -243,24 +251,29 @@ fun DangerButton(
     enabled: Boolean = true
 ) {
     val haptics = rememberSafaiHaptics()
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
     val contentTint = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         modifier = modifier
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(shape)
             .then(if (enabled) Modifier.pressScaleClickable(onClick = {
                 haptics.warning()
                 onClick()
             }) else Modifier),
         shape = shape,
-        color = if (enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest
+        color = if (enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(
+            1.dp,
+            if (enabled) Color.White.copy(alpha = 0.24f) else MaterialTheme.colorScheme.outlineVariant
+        )
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
                 .then(if (enabled) Modifier.background(DangerGradient) else Modifier)
-                .padding(horizontal = Spacing.lg),
+                .padding(horizontal = Spacing.lg, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -279,7 +292,9 @@ fun DangerButton(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
                     color = contentTint,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -461,7 +476,7 @@ fun <T> FloatingFilterChipsBar(
                             enabled = true,
                             borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
                             .heightIn(min = 40.dp)
                             .minimumInteractiveComponentSize()
@@ -487,7 +502,7 @@ fun <T> FloatingFilterChipsBar(
                     },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(isSelected),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
                         .heightIn(min = 40.dp)
                         .minimumInteractiveComponentSize()
@@ -735,15 +750,29 @@ fun ThumbnailImage(
                 if (albumArt == null) {
                     val decoded = withContext(Dispatchers.IO) {
                         AudioAlbumArtCache.get(cacheKey) ?: run {
+                            val diskFile = File(file.path)
+                            val hasDisk = diskFile.exists() && diskFile.isFile
+                            val contentUri = if (!hasDisk) {
+                                val rawUri = file.uri?.takeIf { it.startsWith("content://", ignoreCase = true) }
+                                    ?: file.path.takeIf { it.startsWith("content://", ignoreCase = true) }
+                                rawUri?.let { runCatching { android.net.Uri.parse(it) }.getOrNull() }
+                            } else null
+                            if (!hasDisk && contentUri == null) return@run null
+
                             val r = MediaMetadataRetriever()
                             try {
-                                r.setDataSource(file.path)
+                                if (hasDisk) {
+                                    r.setDataSource(file.path)
+                                } else {
+                                    r.setDataSource(context, contentUri!!)
+                                }
                                 val pic = r.embeddedPicture
                                 pic?.let { AudioAlbumArtCache.decodeSampled(it, targetPx) }?.also {
                                     AudioAlbumArtCache.put(cacheKey, it)
                                 }
-                            } catch (e: Exception) {
-                                android.util.Log.d("ThumbnailImage", "Album art read skipped for ${file.name}", e)
+                            } catch (t: Throwable) {
+                                if (t is kotlinx.coroutines.CancellationException) throw t
+                                android.util.Log.d("ThumbnailImage", "Album art read skipped for ${file.name}", t)
                                 null
                             } finally {
                                 runCatching { r.release() }
@@ -754,9 +783,10 @@ fun ThumbnailImage(
                 }
             }
 
-            if (albumArt != null) {
+            val artBitmap = albumArt
+            if (artBitmap != null) {
                 androidx.compose.foundation.Image(
-                    bitmap = albumArt!!.asImageBitmap(),
+                    bitmap = artBitmap.asImageBitmap(),
                     contentDescription = file.name,
                     modifier = base,
                     contentScale = ContentScale.Crop

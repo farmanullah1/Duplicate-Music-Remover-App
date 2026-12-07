@@ -1,5 +1,6 @@
 package com.example.data.quality
 
+import android.content.Context
 import com.example.data.storage.ImageQuality
 import java.io.File
 import kotlin.math.log10
@@ -21,8 +22,8 @@ object PhotoQualityAnalyzer {
         return analyzePath(file.absolutePath)
     }
 
-    fun analyzePath(path: String): PhotoQualityScore? {
-        val raw = ImageQuality.analyze(path) ?: return null
+    fun analyzePath(path: String, context: Context? = null, uri: String? = null): PhotoQualityScore? {
+        val raw = ImageQuality.analyze(path, context = context, uri = uri) ?: return null
 
         // Sharpness: typical variance ranges from 10 (very blurry) to 2500+ (very sharp)
         val variance = raw.sharpness

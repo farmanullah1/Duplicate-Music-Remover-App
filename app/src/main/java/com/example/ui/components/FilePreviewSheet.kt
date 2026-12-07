@@ -6,7 +6,10 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import com.example.ui.theme.GlassTokens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
@@ -123,7 +126,10 @@ fun FilePreviewContent(
     var showShredConfirm by remember(file.path) { mutableStateOf(false) }
 
     Column(
-        modifier = modifier,
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         Row(
@@ -268,7 +274,7 @@ fun FilePreviewContent(
                         ) {
                             ocrTags.forEach { tag ->
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                     color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Text(
@@ -313,7 +319,11 @@ fun FilePreviewContent(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = { editingName = false }) {
+                    TextButton(
+                        onClick = { editingName = false },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("Cancel")
                     }
                     Spacer(Modifier.width(Spacing.xs))
@@ -330,7 +340,10 @@ fun FilePreviewContent(
                                 }
                             }
                         },
-                        modifier = Modifier.testTag("preview_rename_confirm")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("preview_rename_confirm")
                     ) {
                         Text("Save Name")
                     }
@@ -344,28 +357,34 @@ fun FilePreviewContent(
         ) {
             OutlinedButton(
                 onClick = onOpen,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("preview_open_btn")
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Open")
+                Spacer(Modifier.width(4.dp))
+                Text("Open", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
                 onClick = onShare,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("preview_share_btn")
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Share")
+                Spacer(Modifier.width(4.dp))
+                Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (onRename != null) {
                 OutlinedButton(
                     onClick = { editingName = !editingName },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("preview_rename_btn")
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Rename")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Rename", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -378,16 +397,20 @@ fun FilePreviewContent(
                 if (onLockInVault != null) {
                     FilledTonalButton(
                         onClick = onLockInVault,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("preview_vault_btn")
                     ) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Lock in Vault")
+                        Text("Lock in Vault", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (onMoveToTrash != null) {
                     Button(
                         onClick = onMoveToTrash,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
@@ -396,7 +419,7 @@ fun FilePreviewContent(
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Recycle Bin")
+                        Text("Recycle Bin", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -405,6 +428,7 @@ fun FilePreviewContent(
         if (onSecureShred != null) {
             OutlinedButton(
                 onClick = { showShredConfirm = true },
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier
@@ -414,7 +438,7 @@ fun FilePreviewContent(
             ) {
                 Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Secure Shred Forever (2-Pass Wipe)", fontWeight = FontWeight.SemiBold)
+                Text("Secure Shred Forever (2-Pass Wipe)", fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -437,11 +461,12 @@ fun FilePreviewContent(
                         showShredConfirm = false
                         onSecureShred()
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    modifier = Modifier.testTag("confirm_shred_btn")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_shred_btn")
                 ) {
                     Text("Shred Forever")
                 }
@@ -449,7 +474,8 @@ fun FilePreviewContent(
             dismissButton = {
                 TextButton(
                     onClick = { showShredConfirm = false },
-                    modifier = Modifier.testTag("cancel_shred_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("cancel_shred_btn")
                 ) {
                     Text("Cancel")
                 }

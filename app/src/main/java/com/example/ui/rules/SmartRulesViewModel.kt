@@ -2,10 +2,14 @@ package com.example.ui.rules
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.DiagnosticsLogger
+import com.example.core.DiagnosticsSubsystem
+import com.example.core.UiError
 import com.example.data.db.SmartRuleEntity
 import com.example.data.rules.RuleExecuteOutcome
 import com.example.data.rules.SmartRuleMatchResult
 import com.example.data.rules.SmartRulesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +20,8 @@ import kotlinx.coroutines.launch
 typealias SmartCleanRulesViewModel = SmartRulesViewModel
 
 class SmartRulesViewModel(
-    private val repository: SmartRulesRepository
+    private val repository: SmartRulesRepository,
+    private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
 
     val rules: StateFlow<List<SmartRuleEntity>> = repository.rulesFlow
@@ -31,10 +36,23 @@ class SmartRulesViewModel(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _errorState = MutableStateFlow<UiError?>(null)
+    val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    fun clearError() {
+        _errorState.value = null
+    }
+
     init {
         viewModelScope.launch {
-            repository.ensureDefaultsSeeded()
-            refreshPreviews()
+            try {
+                repository.ensureDefaultsSeeded()
+                refreshPreviews()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Failed loading Smart Rules", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Smart Rules Error", e.localizedMessage ?: "Failed to load rules")
+            }
         }
     }
 
@@ -47,6 +65,10 @@ class SmartRulesViewModel(
                     map[rule.id] = repository.previewRule(rule)
                 }
                 _previews.value = map
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not preview Smart Rules", e)
+                    ?: UiError(DiagnosticsSubsystem.SCAN, "Preview Failed", e.localizedMessage ?: "Failed to preview rules")
             } finally {
                 _isBusy.value = false
             }
@@ -55,36 +77,66 @@ class SmartRulesViewModel(
 
     fun previewDraft(rule: SmartRuleEntity) {
         viewModelScope.launch {
-            _draftPreview.value = repository.previewRule(rule)
+            try {
+                _draftPreview.value = repository.previewRule(rule)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not preview rule draft", e)
+                    ?: UiError(DiagnosticsSubsystem.SCAN, "Draft Preview Failed", e.localizedMessage ?: "Preview failed")
+            }
         }
     }
 
     fun saveRule(rule: SmartRuleEntity, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
-            val savedId = repository.saveRule(rule)
-            val saved = rule.copy(id = savedId)
-            val preview = repository.previewRule(saved)
-            _previews.value = _previews.value + (savedId to preview)
-            onSaved()
+            try {
+                val savedId = repository.saveRule(rule)
+                val saved = rule.copy(id = savedId)
+                val preview = repository.previewRule(saved)
+                _previews.value = _previews.value + (savedId to preview)
+                onSaved()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not save Smart Rule", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Save Rule Failed", e.localizedMessage ?: "Failed to save rule")
+            }
         }
     }
 
     fun toggleRule(id: Long, enabled: Boolean) {
         viewModelScope.launch {
-            repository.toggleRule(id, enabled)
+            try {
+                repository.toggleRule(id, enabled)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not update rule state", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Update Failed", e.localizedMessage ?: "Failed to toggle rule")
+            }
         }
     }
 
     fun setAutoCleanIncluded(id: Long, included: Boolean) {
         viewModelScope.launch {
-            repository.setAutoCleanIncluded(id, included)
+            try {
+                repository.setAutoCleanIncluded(id, included)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not update auto-clean rule setting", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Update Failed", e.localizedMessage ?: "Failed to update rule")
+            }
         }
     }
 
     fun deleteRule(id: Long) {
         viewModelScope.launch {
-            repository.deleteRule(id)
-            _previews.value = _previews.value - id
+            try {
+                repository.deleteRule(id)
+                _previews.value = _previews.value - id
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not delete Smart Rule", e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Delete Failed", e.localizedMessage ?: "Failed to delete rule")
+            }
         }
     }
 
@@ -96,6 +148,20 @@ class SmartRulesViewModel(
                 val updated = repository.previewRule(rule)
                 _previews.value = _previews.value + (rule.id to updated)
                 onDone(outcome)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Smart Rule execution failed", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Rule Execution Failed", e.localizedMessage ?: "Execution failed")
+                _errorState.value = err
+                onDone(
+                    RuleExecuteOutcome(
+                        matchedCount = 0,
+                        movedOrDeletedCount = 0,
+                        bytesProcessed = 0L,
+                        failedCount = 1,
+                        message = err.message
+                    )
+                )
             } finally {
                 _isBusy.value = false
             }

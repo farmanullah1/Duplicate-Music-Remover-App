@@ -234,9 +234,11 @@ class StorageViewModel(
                             mime = null,
                             extension = f.name.substringAfterLast('.', "")
                         )
-                        recycleBinManager.moveToTrash(mediaFile)
-                        moved++
+                        if (recycleBinManager.moveToTrash(mediaFile) is TrashOutcome.Ok) {
+                            moved++
+                        }
                     } else if (f.isDirectory) {
+                        var allChildrenMoved = true
                         f.walkBottomUp().forEach { child ->
                             if (child.isFile) {
                                 val mediaFile = MediaFile(
@@ -248,11 +250,20 @@ class StorageViewModel(
                                     mime = null,
                                     extension = child.name.substringAfterLast('.', "")
                                 )
-                                recycleBinManager.moveToTrash(mediaFile)
-                                moved++
+                                if (recycleBinManager.moveToTrash(mediaFile) is TrashOutcome.Ok) {
+                                    moved++
+                                } else {
+                                    allChildrenMoved = false
+                                }
                             }
                         }
-                        f.deleteRecursively()
+                        if (allChildrenMoved) {
+                            f.walkBottomUp().forEach { dir ->
+                                if (dir.isDirectory && dir.listFiles()?.isEmpty() == true) {
+                                    dir.delete()
+                                }
+                            }
+                        }
                     }
                 }
                 clearSelection()
@@ -300,6 +311,7 @@ class StorageViewModel(
                             moved++
                         }
                     } else if (f.isDirectory) {
+                        var allChildrenMoved = true
                         f.walkBottomUp().forEach { child ->
                             if (child.isFile) {
                                 val mediaFile = MediaFile(
@@ -315,10 +327,18 @@ class StorageViewModel(
                                 if (outcome is TrashOutcome.Ok) {
                                     ids.add(outcome.entity.id)
                                     moved++
+                                } else {
+                                    allChildrenMoved = false
                                 }
                             }
                         }
-                        f.deleteRecursively()
+                        if (allChildrenMoved) {
+                            f.walkBottomUp().forEach { dir ->
+                                if (dir.isDirectory && dir.listFiles()?.isEmpty() == true) {
+                                    dir.delete()
+                                }
+                            }
+                        }
                     }
                 }
                 statsRepository?.refresh()
@@ -441,8 +461,10 @@ class StorageViewModel(
                 if (res.archivedCount > 0) {
                     statsRepository?.refresh()
                     analyze()
-                } else if (res.error != null) {
-                    _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", res.error!!, canRetry = false)
+                } else {
+                    res.error?.let { errMsg ->
+                        _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", errMsg, canRetry = false)
+                    }
                 }
                 onFinished(res)
             } catch (t: Throwable) {

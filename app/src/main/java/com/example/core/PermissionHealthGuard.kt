@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
-import android.os.StatFs
 import androidx.core.content.ContextCompat
 
 enum class HealthGuardLevel { READY, ADVISORY, BLOCKED }
@@ -28,9 +26,7 @@ object PermissionHealthGuard {
     fun inspect(context: Context): HealthGuardReport {
         val mode = StorageAccess.mode(context)
         val partial = StorageAccess.isPartialMediaAccess(context)
-        val avail = runCatching {
-            StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-        }.getOrDefault(Long.MAX_VALUE)
+        val avail = StorageVolumeStats.availableBytes(context, defaultFreeBytes = Long.MAX_VALUE)
         val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,

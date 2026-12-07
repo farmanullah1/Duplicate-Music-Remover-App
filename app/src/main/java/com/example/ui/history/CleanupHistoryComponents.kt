@@ -92,16 +92,23 @@ fun MonthlyCleanupHeatmapCard(
                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month")
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
                     text = monthLabel,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "$activeDays active day(s) · ${Formatters.formatBytes(monthFreed)} freed",
                     style = MonoMetricStyle.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -242,6 +249,7 @@ fun MonthlyCleanupHeatmapCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CleanupHistoryEntryCard(
     entry: CleanupHistoryEntity,
@@ -254,7 +262,7 @@ internal fun CleanupHistoryEntryCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             1.dp,
@@ -318,10 +326,10 @@ internal fun CleanupHistoryEntryCard(
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 when {
                     entry.rolledBack -> SafetyBadgeChip(
@@ -355,6 +363,7 @@ internal fun CleanupHistoryEntryCard(
                     FilledTonalButton(
                         onClick = onRollback,
                         enabled = !isRollingBack,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("history_rollback_${entry.id}")
@@ -365,7 +374,7 @@ internal fun CleanupHistoryEntryCard(
                                 strokeWidth = 2.dp
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Restoring…")
+                            Text("Restoring…", maxLines = 1)
                         } else {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Undo,
@@ -373,7 +382,7 @@ internal fun CleanupHistoryEntryCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Undo Run")
+                            Text("Undo Run", maxLines = 1)
                         }
                     }
                 }

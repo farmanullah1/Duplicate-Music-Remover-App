@@ -2,7 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import com.example.ui.theme.GlassTokens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PrivacyTip
@@ -27,7 +30,10 @@ fun CloudAiConsentDialog(
         icon = Icons.Rounded.AutoAwesome,
         title = "Allow Optional Cloud AI?",
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
                 Text(
                     text = "Safai stays 100% offline by default. When you tap \"$featureTitle\", only the selected details below are sent to Gemini:",
                     style = MaterialTheme.typography.bodyMedium,
@@ -68,7 +74,10 @@ fun CloudAiConsentDialog(
         confirmButton = {
             Button(
                 onClick = onAllowAndContinue,
-                modifier = Modifier.testTag("cloud_ai_consent_allow_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("cloud_ai_consent_allow_btn")
             ) {
                 Text("Allow & Continue")
             }
@@ -76,7 +85,10 @@ fun CloudAiConsentDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.testTag("cloud_ai_consent_decline_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("cloud_ai_consent_decline_btn")
             ) {
                 Text("Not Now")
             }

@@ -11,16 +11,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -41,6 +46,15 @@ import com.example.ui.theme.*
 val LocalOpenGlobalSearch = staticCompositionLocalOf<(() -> Unit)?> { null }
 val LocalOpenSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+data class TopBarOverflowAction(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val isDestructive: Boolean = false,
+    val enabled: Boolean = true
+)
+
 @Composable
 fun GlassTopBar(
     title: String,
@@ -50,12 +64,15 @@ fun GlassTopBar(
     showQuickActionsButton: Boolean = true,
     showSearchButton: Boolean = true,
     showSettingsButton: Boolean = true,
+    overflowActions: List<TopBarOverflowAction> = emptyList(),
+    consolidateGlobalActionsToOverflow: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val openQuickActions = LocalOpenQuickActions.current
     val openGlobalSearch = LocalOpenGlobalSearch.current
     val openSettings = LocalOpenSettings.current
     val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = true)
+    var overflowExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxWidth()) {
         // Dedicated chrome backdrop layer for API 31+ RenderEffect blur without blurring foreground text
@@ -126,49 +143,142 @@ fun GlassTopBar(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     actions()
-                    if (showSearchButton && openGlobalSearch != null) {
-                        IconButton(
-                            onClick = openGlobalSearch,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .minimumInteractiveComponentSize()
-                                .testTag("top_bar_search_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Global Search",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+                    if (!consolidateGlobalActionsToOverflow) {
+                        if (showSearchButton && openGlobalSearch != null) {
+                            IconButton(
+                                onClick = openGlobalSearch,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_bar_search_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = "Global Search",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (showSettingsButton && openSettings != null) {
+                            IconButton(
+                                onClick = openSettings,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_bar_settings_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (showQuickActionsButton && openQuickActions != null) {
+                            IconButton(
+                                onClick = openQuickActions,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_bar_quick_actions")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.GridView,
+                                    contentDescription = "Quick Actions Hub",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
-                    if (showSettingsButton && openSettings != null) {
-                        IconButton(
-                            onClick = openSettings,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .minimumInteractiveComponentSize()
-                                .testTag("top_bar_settings_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    if (showQuickActionsButton && openQuickActions != null) {
-                        IconButton(
-                            onClick = openQuickActions,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .minimumInteractiveComponentSize()
-                                .testTag("top_bar_quick_actions")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.GridView,
-                                contentDescription = "Quick Actions Hub",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
+
+                    val hasGlobalOverflowItems = consolidateGlobalActionsToOverflow && (
+                        (showSearchButton && openGlobalSearch != null) ||
+                            (showQuickActionsButton && openQuickActions != null) ||
+                            (showSettingsButton && openSettings != null)
+                        )
+                    if (overflowActions.isNotEmpty() || hasGlobalOverflowItems) {
+                        Box {
+                            IconButton(
+                                onClick = { overflowExpanded = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("top_bar_overflow_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "More actions",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false },
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                overflowActions.forEach { item ->
+                                    val tint = if (item.isDestructive) Danger else MaterialTheme.colorScheme.onSurface
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = item.label,
+                                                color = if (item.enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = item.icon,
+                                                contentDescription = null,
+                                                tint = if (item.enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        enabled = item.enabled,
+                                        onClick = {
+                                            overflowExpanded = false
+                                            item.onClick()
+                                        },
+                                        modifier = Modifier.testTag("top_bar_overflow_${item.id}")
+                                    )
+                                }
+                                if (overflowActions.isNotEmpty() && hasGlobalOverflowItems) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                }
+                                if (consolidateGlobalActionsToOverflow) {
+                                    if (showSearchButton && openGlobalSearch != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Search Files & Tools") },
+                                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                openGlobalSearch()
+                                            },
+                                            modifier = Modifier.testTag("top_bar_search_btn")
+                                        )
+                                    }
+                                    if (showQuickActionsButton && openQuickActions != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Quick Actions Hub") },
+                                            leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                openQuickActions()
+                                            },
+                                            modifier = Modifier.testTag("top_bar_quick_actions")
+                                        )
+                                    }
+                                    if (showSettingsButton && openSettings != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Settings") },
+                                            leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                openSettings()
+                                            },
+                                            modifier = Modifier.testTag("top_bar_settings_btn")
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -235,7 +345,7 @@ fun GlassNavigationBar(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .background(pillColor)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -382,33 +492,38 @@ fun GlassSelectionBar(
             .padding(horizontal = Spacing.md, vertical = Spacing.xs),
         level = GlassSurfaceLevel.Chrome,
         allowBlur = true,
-        shape = RoundedCornerShape(22.dp)
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.md, vertical = Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "$count files · ${Formatters.formatBytes(size)}",
                     style = MonoMetricStyle.copy(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 TextButton(
                     onClick = onClear,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
                     Text(
                         text = "Clear selection",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

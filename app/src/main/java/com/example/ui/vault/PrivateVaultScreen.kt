@@ -9,9 +9,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,14 +64,17 @@ import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SafaiScreenScaffold
+import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.rememberIsWideLayout
 import com.example.ui.components.safaiKeyboardShortcuts
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.rememberSafaiHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PrivateVaultScreen(
     onNavigateBack: () -> Unit,
@@ -200,26 +206,32 @@ fun PrivateVaultScreen(
         title = scaffoldTitle,
         subtitle = scaffoldSubtitle,
         onNavigateBack = onNavigateBack,
+        overflowActions = buildList {
+            if (isUnlocked && !isDecoyMode) {
+                add(
+                    TopBarOverflowAction(
+                        id = "vault_import_archive",
+                        label = "Import .safai-vault Backup",
+                        icon = Icons.Rounded.FileUpload,
+                        enabled = !isBusy,
+                        onClick = { importArchiveLauncher.launch(arrayOf("*/*")) }
+                    )
+                )
+                if (items.isNotEmpty()) {
+                    add(
+                        TopBarOverflowAction(
+                            id = "vault_export_archive",
+                            label = "Export .safai-vault Backup",
+                            icon = Icons.Rounded.FileDownload,
+                            enabled = !isBusy,
+                            onClick = { exportArchiveLauncher.launch("safai_vault_${System.currentTimeMillis()}.safai-vault") }
+                        )
+                    )
+                }
+            }
+        },
         actions = {
             if (isUnlocked) {
-                if (!isDecoyMode) {
-                    IconButton(
-                        onClick = { importArchiveLauncher.launch(arrayOf("*/*")) },
-                        enabled = !isBusy,
-                        modifier = Modifier.size(48.dp).testTag("vault_import_archive_btn")
-                    ) {
-                        Icon(Icons.Rounded.FileUpload, contentDescription = "Import .safai-vault backup")
-                    }
-                    if (items.isNotEmpty()) {
-                        IconButton(
-                            onClick = { exportArchiveLauncher.launch("safai_vault_${System.currentTimeMillis()}.safai-vault") },
-                            enabled = !isBusy,
-                            modifier = Modifier.size(48.dp).testTag("vault_export_archive_btn")
-                        ) {
-                            Icon(Icons.Rounded.FileDownload, contentDescription = "Export .safai-vault backup")
-                        }
-                    }
-                }
                 IconButton(
                     onClick = {
                         haptics.tap()
@@ -242,35 +254,52 @@ fun PrivateVaultScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 4.dp,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    shape = RoundedCornerShape(
+                        topStart = GlassTokens.CardCornerRadius,
+                        topEnd = GlassTokens.CardCornerRadius
+                    ),
                     modifier = Modifier.fillMaxWidth().testTag("vault_batch_bar")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         Text(
                             text = "${selectedIds.size} selected",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
-                        TextButton(onClick = viewModel::clearSelection) { Text("Clear") }
-                        OutlinedButton(
-                            onClick = { viewModel.restoreSelected { onShowSnackbar(it) } },
-                            enabled = !isBusy,
-                            modifier = Modifier.testTag("vault_batch_restore_btn")
-                        ) { Text("Restore") }
-                        Button(
-                            onClick = { confirmBatchShred = true },
-                            enabled = !isBusy,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            modifier = Modifier.testTag("vault_batch_shred_btn")
-                        ) { Text("Shred") }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            TextButton(
+                                onClick = viewModel::clearSelection,
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { Text("Clear", maxLines = 1) }
+                            OutlinedButton(
+                                onClick = { viewModel.restoreSelected { onShowSnackbar(it) } },
+                                enabled = !isBusy,
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("vault_batch_restore_btn")
+                            ) { Text("Restore", maxLines = 1) }
+                            Button(
+                                onClick = { confirmBatchShred = true },
+                                enabled = !isBusy,
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("vault_batch_shred_btn")
+                            ) { Text("Shred", maxLines = 1) }
+                        }
                     }
                 }
             }
@@ -402,8 +431,8 @@ fun PrivateVaultScreen(
         }
     }
 
-    if (!isWide && inspectingItem != null) {
-        val item = inspectingItem!!
+    if (!isWide) {
+        inspectingItem?.let { item ->
         VaultMediaViewerDialog(
             item = item,
             loadDecryptedBytes = { viewModel.loadDecryptedBytes(item) },
@@ -429,6 +458,7 @@ fun PrivateVaultScreen(
             },
             onDismiss = { inspectingItem = null }
         )
+        }
     }
 
     itemToShred?.let { item ->

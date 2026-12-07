@@ -3,7 +3,9 @@ package com.example.ui.junk
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -13,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -23,6 +26,7 @@ import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.domain.model.MediaFile
 import com.example.ui.components.*
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import java.io.File
 
@@ -147,7 +151,7 @@ fun JunkScreen(
                         }
                     }
                 }
-                val selectedBytes = selectedLargeFiles.sumOf { p -> knownSizes[p] ?: File(p).length() }
+                val selectedBytes = selectedLargeFiles.sumOf { p -> knownSizes[p] ?: 0L }
                 SelectionBottomBar(
                     count = selectedLargeFiles.size,
                     size = selectedBytes,
@@ -250,11 +254,11 @@ fun JunkScreen(
             file = file,
             onDismiss = { previewingLargeFile = null },
             onOpen = {
-                val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                val res = com.example.core.SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onShare = {
-                val res = com.example.core.SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                val res = com.example.core.SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onRename = { newName ->
@@ -302,11 +306,17 @@ fun JunkScreen(
                             }
                         }
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) { Text("Move to Trash") }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmLargeFilesDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showConfirmLargeFilesDialog = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Cancel") }
             }
         )
     }
@@ -339,11 +349,17 @@ fun JunkScreen(
                             onShowSnackbar(msg)
                         }
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) { Text("Clean Now") }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { showConfirmDialog = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Cancel") }
             }
         )
     }

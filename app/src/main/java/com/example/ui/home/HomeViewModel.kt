@@ -546,10 +546,7 @@ class HomeViewModel(
     }
 
     fun cancelScan() {
-        val intent = Intent(context, ScanService::class.java).apply {
-            action = ScanService.ACTION_CANCEL
-        }
-        ContextCompat.startForegroundService(context, intent)
+        ScanService.cancel(context)
     }
 
     fun checkExternalChanges(lastScanAt: Long?) {

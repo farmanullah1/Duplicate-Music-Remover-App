@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.settings.AppSettings
@@ -273,7 +274,7 @@ fun NightScheduleHoursPicker(
         modifier = modifier
             .fillMaxWidth()
             .testTag("night_schedule_picker"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -283,10 +284,11 @@ fun NightScheduleHoursPicker(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
@@ -299,7 +301,9 @@ fun NightScheduleHoursPicker(
                     Text(
                         text = "Night Schedule Hours",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 SafetyBadgeChip(
@@ -343,9 +347,11 @@ fun NightScheduleHoursPicker(
                 )
             }
 
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 val presets = listOf(
                     Triple("8 PM – 7 AM", 20, 7),
@@ -363,12 +369,14 @@ fun NightScheduleHoursPicker(
                         label = {
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
                             )
                         },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(selected),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
             }

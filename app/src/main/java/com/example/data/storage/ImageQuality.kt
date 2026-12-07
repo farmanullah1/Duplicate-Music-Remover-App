@@ -1,18 +1,48 @@
 package com.example.data.storage
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
+import java.io.File
 
 object ImageQuality {
     data class Result(val sharpness: Float, val brightness: Float)
 
     /** Variance of the Laplacian on a ≤256 px grayscale copy. Low variance = few edges = blurry. */
-    fun analyze(path: String): Result? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(path, it) }
-        if (bounds.outWidth <= 0) return null
+    fun analyze(path: String, context: Context? = null, uri: String? = null): Result? {
+        val fileExists = File(path).let { it.exists() && it.isFile }
+        val contentUri = if (!fileExists && context != null) {
+            parseContentUri(uri) ?: parseContentUri(path)
+        } else null
+        if (!fileExists && contentUri == null) return null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val boundsOk = if (fileExists) {
+            runCatching { BitmapFactory.decodeFile(path, bounds) }.isSuccess && bounds.outWidth > 0
+        } else {
+            runCatching {
+                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                    BitmapFactory.decodeStream(inp, null, bounds)
+                }
+            }.isSuccess && bounds.outWidth > 0
+        }
+        if (!boundsOk || bounds.outWidth <= 0) return null
+
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= 256 && bounds.outHeight / (sample * 2) >= 256) sample *= 2
-        val bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp: Bitmap = if (fileExists) {
+            runCatching { BitmapFactory.decodeFile(path, decodeOpts) }.getOrNull()
+        } else {
+            runCatching {
+                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                    BitmapFactory.decodeStream(inp, null, decodeOpts)
+                }
+            }.getOrNull()
+        } ?: return null
+
         val w = bmp.width
         val h = bmp.height
         if (w < 8 || h < 8) {
@@ -49,5 +79,12 @@ object ImageQuality {
         val variance = (sumSq / n) - (mean * mean)
 
         return Result(variance.toFloat().coerceAtLeast(0f), (bright / n).toFloat())
+    }
+
+    private fun parseContentUri(raw: String?): Uri? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("content://", ignoreCase = true)) return null
+        return runCatching { Uri.parse(trimmed) }.getOrNull()
     }
 }

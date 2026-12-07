@@ -72,10 +72,13 @@ import com.example.ui.components.PreScanGuardDialog
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
+import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.rememberIsWideLayout
 import com.example.ui.components.safaiKeyboardShortcuts
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -107,7 +110,8 @@ fun PhotoAuditScreen(
                 screenshotOcrDao = c.database.screenshotOcrDao(),
                 cleanupHistoryRepository = c.cleanupHistoryRepository,
                 burstShotDetector = c.burstShotDetector,
-                safeCleanupUseCase = c.safeCleanupUseCase
+                safeCleanupUseCase = c.safeCleanupUseCase,
+                appContext = c.context
             )
         })
     }
@@ -168,53 +172,63 @@ fun PhotoAuditScreen(
         title = stringResource(R.string.photo_audit_title),
         subtitle = "${deck.size} left · $keptCount kept",
         onNavigateBack = onNavigateBack,
-        actions = {
+        overflowActions = buildList {
             if (burstClusters.isNotEmpty()) {
-                IconButton(
-                    onClick = { haptics.tap(); showBurstSheet = true },
-                    modifier = Modifier.size(48.dp).testTag("audit_burst_picker_btn")
-                ) {
-                    BadgedBox(badge = { Badge { Text("${burstClusters.size}") } }) {
-                        Icon(Icons.Rounded.BurstMode, contentDescription = "Burst Shot Auto-Picker")
+                add(
+                    TopBarOverflowAction(
+                        id = "audit_burst_picker",
+                        label = "Burst Auto-Picker (${burstClusters.size})",
+                        icon = Icons.Rounded.BurstMode,
+                        onClick = { haptics.tap(); showBurstSheet = true }
+                    )
+                )
+            }
+            add(
+                TopBarOverflowAction(
+                    id = "audit_ocr_search",
+                    label = if (showOcrSearch) "Hide OCR Search" else "Search OCR Text",
+                    icon = Icons.Rounded.Search,
+                    onClick = { haptics.tap(); showOcrSearch = !showOcrSearch }
+                )
+            )
+            add(
+                TopBarOverflowAction(
+                    id = "audit_ocr_index",
+                    label = "Index Screenshots Offline",
+                    icon = Icons.Rounded.DocumentScanner,
+                    enabled = !isLoading && ocrProgress == null,
+                    onClick = {
+                        haptics.tap()
+                        viewModel.runOfflineOcrIndex { indexed ->
+                            onShowSnackbar(
+                                if (indexed > 0) "Indexed offline text from $indexed screenshot(s)"
+                                else "All screenshots in queue are already OCR-indexed"
+                            )
+                        }
                     }
-                }
-            }
-            IconButton(
-                onClick = { haptics.tap(); showOcrSearch = !showOcrSearch },
-                modifier = Modifier.size(48.dp).testTag("audit_ocr_search_toggle")
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search OCR text")
-            }
-            IconButton(
-                onClick = {
-                    haptics.tap()
-                    viewModel.runOfflineOcrIndex { indexed ->
-                        onShowSnackbar(
-                            if (indexed > 0) "Indexed offline text from $indexed screenshot(s)"
-                            else "All screenshots in queue are already OCR-indexed"
-                        )
-                    }
-                },
-                enabled = !isLoading && ocrProgress == null,
-                modifier = Modifier.size(48.dp).testTag("audit_ocr_index_btn")
-            ) {
-                Icon(Icons.Rounded.DocumentScanner, contentDescription = "Index screenshot & receipt text offline")
-            }
-            IconButton(
-                onClick = { haptics.tap(); viewModel.inspectExifForDeck() },
-                enabled = !isLoading && !isExifBusy,
-                modifier = Modifier.size(48.dp).testTag("audit_exif_privacy_btn")
-            ) {
-                Icon(Icons.Rounded.PrivacyTip, contentDescription = "Inspect & strip EXIF/GPS")
-            }
+                )
+            )
+            add(
+                TopBarOverflowAction(
+                    id = "audit_exif_privacy",
+                    label = "Inspect & Strip EXIF/GPS",
+                    icon = Icons.Rounded.PrivacyTip,
+                    enabled = !isLoading && !isExifBusy,
+                    onClick = { haptics.tap(); viewModel.inspectExifForDeck() }
+                )
+            )
             if (deck.size >= 2 && !isWide) {
-                IconButton(
-                    onClick = { haptics.tap(); showCompareSheet = true },
-                    modifier = Modifier.size(48.dp).testTag("audit_compare_btn")
-                ) {
-                    Icon(Icons.Rounded.Compare, contentDescription = "Compare current & next photo")
-                }
+                add(
+                    TopBarOverflowAction(
+                        id = "audit_compare",
+                        label = "Compare Next Photo",
+                        icon = Icons.Rounded.Compare,
+                        onClick = { haptics.tap(); showCompareSheet = true }
+                    )
+                )
             }
+        },
+        actions = {
             if (canUndo) {
                 IconButton(
                     onClick = { haptics.tap(); viewModel.undoLast() },
@@ -304,17 +318,31 @@ fun PhotoAuditScreen(
                     }
                     if (top != null) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.md),
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = Spacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            OutlinedButton(onClick = { viewModel.swipeTop(SwipeDecision.TRASH) { onShowSnackbar(it) } }) {
-                                Text("Trash")
+                            OutlinedButton(
+                                onClick = { viewModel.swipeTop(SwipeDecision.TRASH) { onShowSnackbar(it) } },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Trash", maxLines = 1)
                             }
-                            FilledTonalButton(onClick = { viewModel.swipeTop(SwipeDecision.VAULT) { onShowSnackbar(it) } }) {
-                                Text("Vault")
+                            FilledTonalButton(
+                                onClick = { viewModel.swipeTop(SwipeDecision.VAULT) { onShowSnackbar(it) } },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Vault", maxLines = 1)
                             }
-                            Button(onClick = { viewModel.swipeTop(SwipeDecision.KEEP) { onShowSnackbar(it) } }) {
-                                Text("Keep")
+                            Button(
+                                onClick = { viewModel.swipeTop(SwipeDecision.KEEP) { onShowSnackbar(it) } },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Keep", maxLines = 1)
                             }
                         }
                     }
@@ -330,7 +358,7 @@ fun PhotoAuditScreen(
                             fileA = top.file,
                             fileB = next.file,
                             onOpenFile = { f ->
-                                val res = SafeFileActions.openFile(context, File(f.path), f.mime, appContainer.diagnosticsLogger)
+                                val res = SafeFileActions.openFile(context, File(f.path), f.mime, appContainer.diagnosticsLogger, uriString = f.uri)
                                 if (!res.success && res.message != null) onShowSnackbar(res.message)
                             }
                         )
@@ -463,7 +491,7 @@ fun PhotoAuditScreen(
                     if (stagedTrash.isNotEmpty()) {
                         val stagedBytes = stagedTrash.sumOf { it.file.sizeBytes }
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm)
@@ -471,26 +499,30 @@ fun PhotoAuditScreen(
                             Row(
                                 modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "${stagedTrash.size} staged for Trash",
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = Formatters.formatBytes(stagedBytes),
                                         style = MonoMetricStyle.copy(fontSize = 12.sp),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Button(
                                     onClick = commitWithUndo,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("audit_commit_btn")
                                 ) {
-                                    Text("Trash Selected")
+                                    Text("Trash Selected", maxLines = 1)
                                 }
                             }
                         }
@@ -595,11 +627,11 @@ fun PhotoAuditScreen(
             corruptReason = cand.corruptReason?.label,
             onDismiss = { previewCandidate = null },
             onOpen = {
-                val res = SafeFileActions.openFile(context, File(cand.file.path), cand.file.mime, appContainer.diagnosticsLogger)
+                val res = SafeFileActions.openFile(context, File(cand.file.path), cand.file.mime, appContainer.diagnosticsLogger, uriString = cand.file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onShare = {
-                val res = SafeFileActions.shareFiles(context, listOf(File(cand.file.path)), appContainer.diagnosticsLogger)
+                val res = SafeFileActions.shareFile(context, File(cand.file.path), cand.file.mime, appContainer.diagnosticsLogger, uriString = cand.file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onLockInVault = {

@@ -1,8 +1,6 @@
 package com.example.ui.storage
 
 import android.content.Context
-import android.os.Environment
-import android.os.StatFs
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -36,6 +34,8 @@ import com.example.core.Formatters
 import com.example.core.PersistedSafGrant
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
+import com.example.core.StorageVolumeSnapshot
+import com.example.core.StorageVolumeStats
 import com.example.data.storage.StorageNode
 import com.example.data.storage.listing
 import com.example.di.AppContainer
@@ -113,9 +113,13 @@ internal fun StorageExplorerTabContent(
         )
     } else {
         val index = uiState.index
-        val statFs = StatFs(Environment.getExternalStorageDirectory().path)
-        val totalBytes = statFs.totalBytes
-        val freeBytes = statFs.availableBytes
+        val volume by produceState(initialValue = StorageVolumeSnapshot(0L, 0L), key1 = uiState.currentPath) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                StorageVolumeStats.readExternalOrFallback(fallbackDir = context.filesDir)
+            }
+        }
+        val totalBytes = volume.totalBytes
+        val freeBytes = volume.freeBytes
         val nodes = index.listing(uiState.currentPath, uiState.sort)
 
         val internalSummaryCard: @Composable () -> Unit = {
@@ -159,11 +163,12 @@ internal fun StorageExplorerTabContent(
                         val isCurrent = path == uiState.currentPath
                         AssistChip(
                             onClick = { onNavigateToBreadcrumb(path) },
-                            label = { Text(label, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal) },
-                            shape = RoundedCornerShape(12.dp),
+                            label = { Text(label, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             colors = AssistChipDefaults.assistChipColors(
                                 containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
+                            ),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
@@ -206,7 +211,7 @@ internal fun StorageExplorerTabContent(
                                 onTick = { haptics.tap() }
                             ),
                         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        contentPadding = PaddingValues(bottom = if (uiState.isSelectionMode) 80.dp else Spacing.md)
+                        contentPadding = PaddingValues(bottom = if (uiState.isSelectionMode) 128.dp else Spacing.xxl)
                     ) {
                         if (folders.isNotEmpty()) {
                             stickyHeader(key = "hdr_folders") {
@@ -270,7 +275,7 @@ internal fun StorageExplorerTabContent(
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
@@ -290,9 +295,10 @@ internal fun StorageExplorerTabContent(
                                         }
                                         OutlinedButton(
                                             onClick = onLaunchSafPicker,
-                                            shape = RoundedCornerShape(10.dp)
+                                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
-                                            Text("Authorize Folder")
+                                            Text("Authorize Folder", maxLines = 1)
                                         }
                                     }
                                     Spacer(Modifier.height(Spacing.xxs))
@@ -351,7 +357,7 @@ internal fun StorageExplorerTabContent(
                                 Text("Quick Preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 IconButton(
                                     onClick = { onSetPreviewingFile(null) },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(Icons.Rounded.Close, contentDescription = "Close preview")
                                 }
@@ -359,11 +365,11 @@ internal fun StorageExplorerTabContent(
                             FilePreviewContent(
                                 file = previewingFile,
                                 onOpen = {
-                                    val res = SafeFileActions.openFile(context, File(previewingFile.path), previewingFile.mime, appContainer.diagnosticsLogger)
+                                    val res = SafeFileActions.openFile(context, File(previewingFile.path), previewingFile.mime, appContainer.diagnosticsLogger, uriString = previewingFile.uri)
                                     if (!res.success && res.message != null) onShowSnackbar(res.message)
                                 },
                                 onShare = {
-                                    val res = SafeFileActions.shareFile(context, File(previewingFile.path), previewingFile.mime, appContainer.diagnosticsLogger)
+                                    val res = SafeFileActions.shareFile(context, File(previewingFile.path), previewingFile.mime, appContainer.diagnosticsLogger, uriString = previewingFile.uri)
                                     if (!res.success && res.message != null) onShowSnackbar(res.message)
                                 },
                                 onRename = { newName ->
@@ -435,12 +441,12 @@ private fun StorageNodeRow(
     )
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column(modifier = Modifier.padding(Spacing.sm)) {

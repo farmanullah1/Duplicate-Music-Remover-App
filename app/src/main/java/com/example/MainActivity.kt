@@ -5,7 +5,10 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.SnackbarHostState
@@ -40,14 +43,17 @@ class MainActivity : FragmentActivity() {
 
         fun extractRouteFromIntent(intent: Intent?): String? {
             if (intent == null) return null
-            return intent.getStringExtra(EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
-                ?: intent.getStringExtra(LEGACY_EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
+            return runCatching {
+                intent.getStringExtra(EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
+                    ?: intent.getStringExtra(LEGACY_EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
+            }.getOrNull()
         }
     }
 
     private var pendingRouteState by mutableStateOf<String?>(null)
     private var pendingShareUrisState by mutableStateOf<List<Uri>>(emptyList())
     private var autoOpenSmartCleanState by mutableStateOf(false)
+    private var autoStartScanState by mutableStateOf(false)
     private var autoFocusSearchState by mutableStateOf(false)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -81,7 +87,8 @@ class MainActivity : FragmentActivity() {
         consumeIncomingIntent(intent)
 
         setContent {
-            val settings by settingsRepository.flow.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val loadedSettings by settingsRepository.flow.collectAsStateWithLifecycle(initialValue = null)
+            val settings = loadedSettings ?: AppSettings()
             val windowSizeClass = calculateWindowSizeClass(this)
             val navController = rememberNavController()
             val snackbarHostState = remember { SnackbarHostState() }
@@ -102,14 +109,21 @@ class MainActivity : FragmentActivity() {
                 )
             }
 
-            val startDest = if (!settings.onboardingDone) Route.Onboarding.path else Route.Home.path
+            if (loadedSettings == null) {
+                SafaiTheme(settings = settings) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+                return@setContent
+            }
+
+            val startDest = remember {
+                if (!settings.onboardingDone) Route.Onboarding.path else Route.Home.path
+            }
 
             LaunchedEffect(pendingRouteState, pendingShareUrisState, settings.onboardingDone) {
                 if (!settings.onboardingDone) return@LaunchedEffect
                 if (pendingShareUrisState.isNotEmpty()) {
-                    navController.navigate(Route.PrivateVault.path) {
-                        launchSingleTop = true
-                    }
+                    navController.navigateSafely(Route.PrivateVault.path, popToHomeIfPresent = false)
                     pendingRouteState = null
                     return@LaunchedEffect
                 }
@@ -118,27 +132,25 @@ class MainActivity : FragmentActivity() {
                     when (route) {
                         "smart_clean" -> {
                             autoOpenSmartCleanState = true
-                            navController.navigate(Route.Home.path) {
-                                launchSingleTop = true
-                            }
+                            navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true, restore = true)
                         }
-                        "home", "scan" -> navController.navigate(Route.Home.path)
-                        "clean" -> navController.navigate(Route.Clean.path)
-                        "tools" -> navController.navigate(Route.Tools.path)
-                        "duplicates" -> navController.navigate(Route.Duplicates.path)
-                        "junk" -> navController.navigate(Route.Junk.path)
-                        "storage" -> navController.navigate(Route.Storage.path)
-                        "recycle_bin" -> navController.navigate(Route.RecycleBin.path)
-                        "studio", "sound_studio", "ai_music_studio" -> navController.navigate(Route.AiMusicStudio.path)
-                        "social_cleaner" -> navController.navigate(Route.SocialCleaner.path)
-                        "compressor" -> navController.navigate(Route.Compressor.path)
-                        "photo_audit" -> navController.navigate(Route.PhotoAudit.path)
-                        "private_vault", "vault" -> navController.navigate(Route.PrivateVault.path)
-                        "apk_inspector" -> navController.navigate(Route.ApkInspector.path)
-                        "quick_folders" -> navController.navigate(Route.QuickFolders.path)
-                        "cleanup_history" -> navController.navigate(Route.CleanupHistory.path)
-                        "smart_rules" -> navController.navigate(Route.SmartRules.path)
-                        "settings" -> navController.navigate(Route.Settings.path)
+                        "home", "scan" -> navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true, restore = true)
+                        "clean" -> navController.navigateSafely(Route.Clean.path)
+                        "tools" -> navController.navigateSafely(Route.Tools.path)
+                        "duplicates" -> navController.navigateSafely(Route.Duplicates.path)
+                        "junk" -> navController.navigateSafely(Route.Junk.path)
+                        "storage" -> navController.navigateSafely(Route.Storage.path)
+                        "recycle_bin" -> navController.navigateSafely(Route.RecycleBin.path)
+                        "studio", "sound_studio", "ai_music_studio" -> navController.navigateSafely(Route.AiMusicStudio.path)
+                        "social_cleaner" -> navController.navigateSafely(Route.SocialCleaner.path)
+                        "compressor" -> navController.navigateSafely(Route.Compressor.path)
+                        "photo_audit" -> navController.navigateSafely(Route.PhotoAudit.path)
+                        "private_vault", "vault" -> navController.navigateSafely(Route.PrivateVault.path)
+                        "apk_inspector" -> navController.navigateSafely(Route.ApkInspector.path)
+                        "quick_folders" -> navController.navigateSafely(Route.QuickFolders.path)
+                        "cleanup_history" -> navController.navigateSafely(Route.CleanupHistory.path)
+                        "smart_rules" -> navController.navigateSafely(Route.SmartRules.path)
+                        "settings" -> navController.navigateSafely(Route.Settings.path)
                     }
                     pendingRouteState = null
                 }
@@ -153,20 +165,12 @@ class MainActivity : FragmentActivity() {
                 LocalOpenGlobalSearch provides if (settings.onboardingDone) {
                     {
                         autoFocusSearchState = true
-                        navController.navigate(Route.Home.path) {
-                            popUpTo(Route.Home.path) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true, restore = true)
                     }
                 } else null,
                 LocalOpenSettings provides if (settings.onboardingDone) {
                     {
-                        navController.navigate(Route.Settings.path) {
-                            popUpTo(Route.Home.path) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navController.navigateSafely(Route.Settings.path, popToHomeIfPresent = true, restore = true)
                     }
                 } else null
             ) {
@@ -177,15 +181,11 @@ class MainActivity : FragmentActivity() {
                     AdaptiveScaffold(
                         currentRoute = currentRoute,
                         onNavigateToDestination = { destRoute ->
-                            navController.navigate(destRoute) {
-                                popUpTo(Route.Home.path) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.navigateSafely(destRoute, popToHomeIfPresent = true, restore = true)
                         },
                         snackbarHostState = snackbarHostState
                     ) { innerPadding ->
-                        Column {
+                        Column(modifier = Modifier.fillMaxSize()) {
                             crashRecoveryBanner?.let { err ->
                                 ErrorBanner(
                                     error = err,
@@ -193,10 +193,7 @@ class MainActivity : FragmentActivity() {
                                     onDismiss = { crashRecoveryBanner = null },
                                     onOpenDiagnostics = {
                                         crashRecoveryBanner = null
-                                        navController.navigate(Route.Settings.path) {
-                                            popUpTo(Route.Home.path) { saveState = true }
-                                            launchSingleTop = true
-                                        }
+                                        navController.navigateSafely(Route.Settings.path, popToHomeIfPresent = true)
                                     },
                                     modifier = Modifier
                                         .statusBarsPadding()
@@ -208,15 +205,17 @@ class MainActivity : FragmentActivity() {
                                 startDestination = startDest,
                                 snackbarHostState = snackbarHostState,
                                 innerPadding = innerPadding,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
                                 autoOpenSmartClean = autoOpenSmartCleanState,
                                 onConsumeAutoSmartClean = { autoOpenSmartCleanState = false },
+                                autoStartScan = autoStartScanState,
+                                onConsumeAutoStartScan = { autoStartScanState = false },
+                                onTriggerAutoScan = { autoStartScanState = true },
                                 onTriggerSmartClean = {
                                     autoOpenSmartCleanState = true
-                                    navController.navigate(Route.Home.path) {
-                                        popUpTo(Route.Home.path) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+                                    navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true, restore = true)
                                 },
                                 autoFocusSearch = autoFocusSearchState,
                                 onConsumeAutoFocusSearch = { autoFocusSearchState = false },
@@ -231,10 +230,7 @@ class MainActivity : FragmentActivity() {
                             settings = settings,
                             onDismiss = { showQuickActionsSheet = false },
                             onNavigateRoute = { dest ->
-                                navController.navigate(dest) {
-                                    popUpTo(Route.Home.path) { saveState = true }
-                                    launchSingleTop = true
-                                }
+                                navController.navigateSafely(dest, popToHomeIfPresent = true)
                             },
                             onChangeThemeMode = { mode ->
                                 coroutineScope.launch {
@@ -247,10 +243,7 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                             onOpenSettings = {
-                                navController.navigate(Route.Settings.path) {
-                                    popUpTo(Route.Home.path) { saveState = true }
-                                    launchSingleTop = true
-                                }
+                                navController.navigateSafely(Route.Settings.path, popToHomeIfPresent = true)
                             }
                         )
                     }
@@ -267,19 +260,29 @@ class MainActivity : FragmentActivity() {
 
     private fun consumeIncomingIntent(intent: Intent?) {
         if (intent == null) return
-        val extractedUris: List<Uri> = when (intent.action) {
-            Intent.ACTION_SEND -> {
-                listOfNotNull(
-                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        val extractedUris: List<Uri> = runCatching {
+            when (intent.action) {
+                Intent.ACTION_SEND -> {
+                    listOfNotNull(
+                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    )
+                }
+                Intent.ACTION_SEND_MULTIPLE -> {
+                    IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                        ?.filterNotNull()
+                        .orEmpty()
+                }
+                else -> emptyList()
+            }
+        }.onFailure { err ->
+            runCatching {
+                (application as? SafaiApp)?.container?.diagnosticsLogger?.logWarning(
+                    DiagnosticsSubsystem.INTENT,
+                    "Ignored malformed incoming share intent",
+                    err.localizedMessage
                 )
             }
-            Intent.ACTION_SEND_MULTIPLE -> {
-                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    ?.filterNotNull()
-                    .orEmpty()
-            }
-            else -> emptyList()
-        }
+        }.getOrDefault(emptyList())
         if (extractedUris.isNotEmpty()) {
             pendingShareUrisState = extractedUris
         } else {

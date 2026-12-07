@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.calculateSpectralProfile
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -158,6 +159,8 @@ internal fun CompareConfirmCleanDialog(
         confirmButton = {
             Button(
                 onClick = onConfirmClean,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
@@ -167,7 +170,11 @@ internal fun CompareConfirmCleanDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Cancel")
             }
         }

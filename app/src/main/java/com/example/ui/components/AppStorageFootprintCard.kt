@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.core.Formatters
 import com.example.core.SafeFileActions
 import com.example.ui.theme.CatApk
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
@@ -103,6 +104,7 @@ object AppStorageScanner {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
                 ?: return false
             val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                @Suppress("DEPRECATION")
                 appOps.unsafeCheckOpNoThrow(
                     AppOpsManager.OPSTR_GET_USAGE_STATS,
                     Process.myUid(),
@@ -284,7 +286,7 @@ fun AppStorageFootprintCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -301,14 +303,16 @@ fun AppStorageFootprintCard(
                     Text(
                         text = "App Storage & Cache Inspector",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 if (!isLoading && filteredSortedApps.isNotEmpty()) {
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
                         val badgeText = if (hasUsageStats && totalCacheBytes > 0L) {
                             "${filteredSortedApps.size} Apps · ${Formatters.formatBytes(totalCacheBytes)} cache"
@@ -320,7 +324,9 @@ fun AppStorageFootprintCard(
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
                 }
@@ -366,12 +372,12 @@ fun AppStorageFootprintCard(
                                     Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("app_usage_access_btn")
                         ) {
-                            Text("Grant Usage Access")
+                            Text("Grant Usage Access", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -386,7 +392,7 @@ fun AppStorageFootprintCard(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Filter installed apps...") },
+                placeholder = { Text("Filter installed apps...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -399,7 +405,7 @@ fun AppStorageFootprintCard(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("app_footprint_search")
@@ -415,11 +421,13 @@ fun AppStorageFootprintCard(
                     FilterChip(
                         selected = selected,
                         onClick = { sortOption = option },
-                        label = { Text("Sort: ${option.label}") },
+                        label = { Text("Sort: ${option.label}", maxLines = 1) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(selected),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("app_sort_${option.name.lowercase()}")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("app_sort_${option.name.lowercase()}")
                     )
                 }
             }
@@ -486,7 +494,7 @@ fun AppStorageFootprintCard(
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .testTag("app_footprint_expand_btn"),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
                         Icon(
                             imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,

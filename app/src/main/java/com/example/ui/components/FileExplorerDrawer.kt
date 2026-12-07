@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import com.example.ui.theme.GlassTokens
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,27 +47,32 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.Formatters
+import com.example.core.StorageAccess
 import com.example.ui.theme.CatArchive
 import com.example.ui.theme.CatDocument
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FileExplorerDrawer(
-    initialDirectory: File = Environment.getExternalStorageDirectory(),
+    initialDirectory: File? = null,
     preselectedPaths: Set<String> = emptySet(),
     initialMoveMode: Boolean = false,
     onDismiss: () -> Unit,
@@ -73,8 +81,11 @@ fun FileExplorerDrawer(
     onTrashPaths: (List<String>) -> Unit,
     onOpenFile: (File) -> Unit = {}
 ) {
-    val root = remember { Environment.getExternalStorageDirectory() }
-    var currentDir by remember { mutableStateOf(initialDirectory.takeIf { it.exists() && it.isDirectory } ?: root) }
+    val context = LocalContext.current
+    val root = remember(context) { StorageAccess.primaryExternalRoot(context) ?: context.filesDir }
+    var currentDir by remember {
+        mutableStateOf(initialDirectory?.takeIf { it.exists() && it.isDirectory } ?: root)
+    }
     var selectedPaths by remember { mutableStateOf(preselectedPaths) }
     var pickingDestination by remember { mutableStateOf(initialMoveMode && preselectedPaths.isNotEmpty()) }
     var pathsToMove by remember { mutableStateOf(if (initialMoveMode) preselectedPaths.toList() else emptyList()) }
@@ -82,10 +93,19 @@ fun FileExplorerDrawer(
     var newFolderName by remember { mutableStateOf("") }
     var refreshTick by remember { mutableStateOf(0) }
 
-    val children = remember(currentDir.absolutePath, pickingDestination, refreshTick) {
-        val all = currentDir.listFiles()?.toList().orEmpty()
-        all.filter { !it.name.startsWith(".") && (!pickingDestination || it.isDirectory) }
-            .sortedWith(compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
+    val children by produceState(
+        initialValue = emptyList<File>(),
+        key1 = currentDir.absolutePath,
+        key2 = pickingDestination,
+        key3 = refreshTick
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val all = currentDir.listFiles()?.toList().orEmpty()
+                all.filter { !it.name.startsWith(".") && (!pickingDestination || it.isDirectory) }
+                    .sortedWith(compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
+            }.getOrDefault(emptyList())
+        }
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -98,6 +118,8 @@ fun FileExplorerDrawer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = Spacing.md)
                 .padding(bottom = Spacing.xl),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -164,29 +186,39 @@ fun FileExplorerDrawer(
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         Text(
                             text = "Moving ${pathsToMove.size} file(s) here",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            TextButton(onClick = {
-                                pickingDestination = false
-                                pathsToMove = emptyList()
-                            }) {
-                                Text("Cancel")
+                            TextButton(
+                                onClick = {
+                                    pickingDestination = false
+                                    pathsToMove = emptyList()
+                                },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Cancel", maxLines = 1)
                             }
                             Button(
                                 onClick = {
                                     onMoveFiles(pathsToMove, currentDir)
                                     onDismiss()
                                 },
-                                modifier = Modifier.testTag("explorer_confirm_move_btn")
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("explorer_confirm_move_btn")
                             ) {
-                                Text("Move Here")
+                                Text("Move Here", maxLines = 1)
                             }
                         }
                     }
@@ -294,22 +326,26 @@ fun FileExplorerDrawer(
                                 pickingDestination = true
                             },
                             enabled = selectedFiles.isNotEmpty(),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("explorer_batch_move_btn")
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Move")
+                            Text("Move", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = {
                                 onShareFiles(selectedFiles)
                             },
                             enabled = selectedFiles.isNotEmpty(),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("explorer_batch_share_btn")
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Share")
+                            Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = {
@@ -317,6 +353,8 @@ fun FileExplorerDrawer(
                                 selectedPaths = emptySet()
                                 onDismiss()
                             },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError
@@ -325,7 +363,7 @@ fun FileExplorerDrawer(
                         ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Trash")
+                            Text("Trash", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -358,13 +396,19 @@ fun FileExplorerDrawer(
                         }
                         newFolderName = ""
                         showNewFolderDialog = false
-                    }
+                    },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Create")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showNewFolderDialog = false }) {
+                TextButton(
+                    onClick = { showNewFolderDialog = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }

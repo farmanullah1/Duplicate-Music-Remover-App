@@ -593,9 +593,8 @@ class SafeCleanupUseCase(
         }
     }
 
-    private fun readAvailableStorageBytes(): Long = runCatching {
-        StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-    }.getOrDefault(0L)
+    private fun readAvailableStorageBytes(): Long =
+        com.example.core.StorageVolumeStats.availableBytes(defaultFreeBytes = 0L)
 
     companion object {
         fun defaultOperationKey(action: CleanupAction, toolSource: String, paths: List<String>): String {

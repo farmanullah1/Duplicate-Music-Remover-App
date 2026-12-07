@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -14,19 +13,23 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.core.UiError
 import com.example.ui.theme.*
 
@@ -51,14 +54,25 @@ fun GlassEmptyState(
             verticalArrangement = Arrangement.Center
         ) {
             if (illustrationRes != null) {
+                val context = LocalContext.current
+                val density = LocalDensity.current
+                val req = remember(illustrationRes, density.density, context) {
+                    val wPx = with(density) { 180.dp.roundToPx().coerceAtLeast(180) }
+                    val hPx = with(density) { 132.dp.roundToPx().coerceAtLeast(132) }
+                    ImageRequest.Builder(context)
+                        .data(illustrationRes)
+                        .size(wPx, hPx)
+                        .crossfade(true)
+                        .build()
+                }
                 Surface(
                     modifier = Modifier.size(width = 180.dp, height = 132.dp),
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     tonalElevation = 2.dp
                 ) {
-                    Image(
-                        painter = painterResource(id = illustrationRes),
+                    AsyncImage(
+                        model = req,
                         contentDescription = title,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -111,7 +125,7 @@ fun GlassErrorState(
         modifier = modifier
             .fillMaxWidth()
             .testTag("global_error_banner"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
     ) {
@@ -171,23 +185,25 @@ fun GlassErrorState(
                     if (onRetry != null && error.canRetry) {
                         FilledTonalButton(
                             onClick = onRetry,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("error_banner_retry")
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Retry")
+                            Text("Retry", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (onOpenDiagnostics != null) {
                         TextButton(
                             onClick = onOpenDiagnostics,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("error_banner_diagnostics")
                         ) {
-                            Text("View Log")
+                            Text("View Log", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

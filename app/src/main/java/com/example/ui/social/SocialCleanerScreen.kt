@@ -101,6 +101,7 @@ import com.example.ui.theme.CatDocument
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatVideo
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -165,22 +166,41 @@ fun SocialCleanerScreen(
     }
 
     fun toggleVoicePlayback(file: File) {
-        val player = voicePlayer
-        if (player == null) {
-            SafeFileActions.openFile(context, file, "audio/*", appContainer.diagnosticsLogger)
+        if (!file.exists() || !file.isFile) {
+            onShowSnackbar("Voice note no longer exists on storage: ${file.name}")
+            if (playingVoicePath == file.absolutePath) {
+                playingVoicePath = null
+                isVoicePlaying = false
+            }
             return
         }
-        if (playingVoicePath == file.absolutePath) {
-            if (player.isPlaying) {
-                player.pause()
+        val player = voicePlayer
+        if (player == null) {
+            val outcome = SafeFileActions.openFile(context, file, "audio/*", appContainer.diagnosticsLogger)
+            if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
+            return
+        }
+        runCatching {
+            if (playingVoicePath == file.absolutePath) {
+                if (player.isPlaying) {
+                    player.pause()
+                } else {
+                    player.play()
+                }
             } else {
+                playingVoicePath = file.absolutePath
+                player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)))
+                player.prepare()
                 player.play()
             }
-        } else {
-            playingVoicePath = file.absolutePath
-            player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(file)))
-            player.prepare()
-            player.play()
+        }.onFailure { err ->
+            playingVoicePath = null
+            isVoicePlaying = false
+            appContainer.diagnosticsLogger.logError(com.example.core.DiagnosticsSubsystem.INTENT, "Voice note playback failed", err)
+            val outcome = SafeFileActions.openFile(context, file, "audio/*", appContainer.diagnosticsLogger)
+            if (!outcome.success) {
+                onShowSnackbar(outcome.message ?: "Unable to play ${file.name}")
+            }
         }
     }
 
@@ -369,17 +389,22 @@ fun SocialCleanerScreen(
                                     val s = viewModel.filteredSummaryFor(cat)
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = cat.title,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
                                         Text(
                                             text = "${s.itemCount} · ${Formatters.formatBytes(s.totalBytes)}",
                                             style = MonoMetricStyle.copy(fontSize = 11.sp),
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -545,8 +570,8 @@ fun SocialCleanerScreen(
     }
 
     // Confirmation dialog before purging category
-    if (categoryToPurge != null) {
-        val cat = categoryToPurge!!
+    val cat = categoryToPurge
+    if (cat != null) {
         val summary = viewModel.filteredSummaryFor(cat)
         val count = summary.itemCount
         val bytes = summary.totalBytes
@@ -578,16 +603,22 @@ fun SocialCleanerScreen(
                             }
                         }
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Clean to Recycle Bin")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { categoryToPurge = null }) {
+                TextButton(
+                    onClick = { categoryToPurge = null },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -623,7 +654,7 @@ private fun SocialCategoryCard(
                     .fillMaxWidth()
                     .clickable { onToggleExpand() },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Row(
                     modifier = Modifier.weight(1f),
@@ -644,12 +675,16 @@ private fun SocialCategoryCard(
                         Text(
                             text = summary.category.title,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${summary.itemCount} files · ${Formatters.formatBytes(summary.totalBytes)}",
                             style = MonoMetricStyle.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -658,13 +693,11 @@ private fun SocialCategoryCard(
                     if (summary.itemCount > 0) {
                         OutlinedButton(
                             onClick = onPurge,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .heightIn(min = 40.dp)
-                                .minimumInteractiveComponentSize()
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Clean", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Danger)
+                            Text("Clean", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Danger, maxLines = 1)
                         }
                         Spacer(Modifier.width(4.dp))
                     }
@@ -684,7 +717,7 @@ private fun SocialCategoryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     if (summary.items.isEmpty()) {
@@ -749,7 +782,7 @@ private fun SocialFileItemRow(
             .clickable { if (isAudioMemo) onTogglePlay() else onOpen() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         if (isAudioMemo) {
             IconButton(

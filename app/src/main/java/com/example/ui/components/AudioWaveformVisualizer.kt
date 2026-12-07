@@ -37,11 +37,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
@@ -205,12 +207,12 @@ fun WaveformDifferenceBadge(
 
     Surface(
         color = if (hasSignificantDiff) Warning.copy(alpha = 0.15f) else Success.copy(alpha = 0.15f),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
         border = BorderStroke(1.dp, if (hasSignificantDiff) Warning.copy(alpha = 0.4f) else Success.copy(alpha = 0.4f)),
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -226,7 +228,9 @@ fun WaveformDifferenceBadge(
                 text = if (hasSignificantDiff) "Fidelity Variance Detected ($diffCount peaks)" else "Identical Waveform Signature",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (hasSignificantDiff) Warning else Success
+                color = if (hasSignificantDiff) Warning else Success,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -265,7 +269,7 @@ fun DualSynchronizedWaveformScrubber(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(12.dp)
     ) {
@@ -275,10 +279,11 @@ fun DualSynchronizedWaveformScrubber(
                 .fillMaxWidth()
                 .padding(bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.weight(1f, fill = false),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 color = if (activeTrackIndex == 0) primaryColor.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(1.dp, if (activeTrackIndex == 0) primaryColor else MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -287,15 +292,19 @@ fun DualSynchronizedWaveformScrubber(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (activeTrackIndex == 0) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
             if (activeTrackIndex == 0) {
+                Spacer(Modifier.weight(1f))
                 Text(
                     text = "ACTIVE AUDITION",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = primaryColor
+                    color = primaryColor,
+                    maxLines = 1
                 )
             }
         }
@@ -418,10 +427,11 @@ fun DualSynchronizedWaveformScrubber(
                 .fillMaxWidth()
                 .padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier.weight(1f, fill = false),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 color = if (activeTrackIndex == 1) CatAudio.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(1.dp, if (activeTrackIndex == 1) CatAudio else MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -430,15 +440,19 @@ fun DualSynchronizedWaveformScrubber(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (activeTrackIndex == 1) CatAudio else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
             if (activeTrackIndex == 1) {
+                Spacer(Modifier.weight(1f))
                 Text(
                     text = "ACTIVE AUDITION",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = CatAudio
+                    color = CatAudio,
+                    maxLines = 1
                 )
             }
         }

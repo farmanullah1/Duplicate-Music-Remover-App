@@ -370,8 +370,10 @@ class QuickFolderCleanerViewModel(
                         selectedPaths = emptySet()
                     )
                 }
-                if (result.archivedCount == 0 && result.error != null) {
-                    _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", result.error!!, canRetry = false)
+                if (result.archivedCount == 0) {
+                    result.error?.let { errMsg ->
+                        _errorState.value = UiError(DiagnosticsSubsystem.STORAGE, "Archive Failed", errMsg, canRetry = false)
+                    }
                 }
                 onDone(result)
             } catch (e: Exception) {

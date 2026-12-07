@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,12 +75,16 @@ import com.example.ui.components.UnifiedFilterBar
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.components.selectPathRange
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
 import java.io.File
+
+@OptIn(ExperimentalLayoutApi::class)
 
 internal fun LazyListScope.addDuplicatesControlsSection(
     context: Context,
@@ -162,13 +168,13 @@ internal fun LazyListScope.addDuplicatesControlsSection(
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
                 if (uiState.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
+                    IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -197,19 +203,19 @@ internal fun LazyListScope.addDuplicatesControlsSection(
 
     item {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 listOf("Certain" to Success, "Likely" to Warning, "Review" to Danger).forEach { (conf, color) ->
                     val selected = conf in uiState.confidenceFilter
                     Surface(
                         modifier = Modifier
-                            .heightIn(min = 36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .clickable { onToggleConfidence(conf) },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = if (selected) color.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, if (selected) color else MaterialTheme.colorScheme.outlineVariant)
                     ) {
@@ -218,7 +224,9 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                                 text = conf,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -247,60 +255,73 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${uiState.filteredGroups.size} Duplicate Sets Found",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Selected: ${uiState.totalSelectedCount} files (${Formatters.formatBytes(uiState.totalSelectedBytes)})",
                             style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        TextButton(onClick = onSelectRecommendedForCertain) {
-                            Text("Auto Pick", style = MaterialTheme.typography.labelSmall)
+                        TextButton(
+                            onClick = onSelectRecommendedForCertain,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Auto Pick", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                         Button(
                             onClick = onOpenReviewSheet,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             enabled = uiState.totalSelectedCount > 0,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Review", style = MaterialTheme.typography.labelSmall)
+                            Text("Review", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }
                 Spacer(Modifier.height(Spacing.xs))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     FilterChip(
                         selected = !groupByFolder,
                         onClick = { onSetGroupByFolder(false) },
-                        label = { Text("By Category", fontSize = 11.sp) },
+                        label = { Text("By Category", fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(!groupByFolder),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("dup_group_category_chip")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("dup_group_category_chip")
                     )
                     FilterChip(
                         selected = groupByFolder,
                         onClick = { onSetGroupByFolder(true) },
-                        label = { Text("By Folder", fontSize = 11.sp) },
+                        label = { Text("By Folder", fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(groupByFolder),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("dup_group_folder_chip")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("dup_group_folder_chip")
                     )
                 }
             }
@@ -357,7 +378,7 @@ internal fun LazyListScope.addDuplicateGroupListItems(
     showEmptyStateInList: Boolean,
     currentlyPlayingPath: String?,
     auditionProgressMs: Long,
-    exoPlayer: ExoPlayer,
+    exoPlayer: ExoPlayer?,
     onSetCurrentlyPlayingPath: (String?) -> Unit,
     onToggleKeep: (DuplicateGroupUi, String) -> Unit,
     onCompare: (Long) -> Unit,
@@ -401,15 +422,25 @@ internal fun LazyListScope.addDuplicateGroupListItems(
             onBatchEditTags = onBatchEditTags,
             currentlyPlayingPath = currentlyPlayingPath,
             onTogglePlayAudio = { audioFile ->
+                val player = exoPlayer
+                if (player == null) {
+                    onShowMessage("Audio preview player is unavailable on this device.")
+                    return@DuplicateGroupCard
+                }
                 if (currentlyPlayingPath == audioFile.path) {
-                    exoPlayer.stop()
+                    runCatching { player.stop() }
                     onSetCurrentlyPlayingPath(null)
                 } else {
-                    onSetCurrentlyPlayingPath(audioFile.path)
-                    val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(File(audioFile.path))
-                    exoPlayer.setMediaItem(MediaItem.fromUri(uri))
-                    exoPlayer.prepare()
-                    exoPlayer.playWhenReady = true
+                    runCatching {
+                        val uri = if (audioFile.uri != null) Uri.parse(audioFile.uri) else Uri.fromFile(File(audioFile.path))
+                        player.setMediaItem(MediaItem.fromUri(uri))
+                        player.prepare()
+                        player.playWhenReady = true
+                        onSetCurrentlyPlayingPath(audioFile.path)
+                    }.onFailure {
+                        onSetCurrentlyPlayingPath(null)
+                        onShowMessage("Unable to play ${audioFile.name}")
+                    }
                 }
             },
             playingProgressMs = auditionProgressMs,
@@ -468,8 +499,10 @@ internal fun LazyListScope.addDuplicateGroupListItems(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                     .clickable(onClick = onLoadMore),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Box(modifier = Modifier.padding(Spacing.md), contentAlignment = Alignment.Center) {

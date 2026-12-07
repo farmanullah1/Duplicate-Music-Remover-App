@@ -1,10 +1,14 @@
 package com.example.service
 
+import android.Manifest
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.MainActivity
@@ -196,7 +200,15 @@ class AutoCleanWorker(
                     "Weekly auto-clean completed: $removedCount items (${Formatters.formatBytes(freedBytes)} freed, ${Formatters.formatBytes(stagedBytes)} staged to Trash)",
                     if (failedCount > 0) "$failedCount items skipped due to access restrictions" else null
                 )
-                WidgetUpdater.updateAll(applicationContext)
+                runCatching {
+                    WidgetUpdater.updateAll(applicationContext)
+                }.onFailure { err ->
+                    diagnostics.logWarning(
+                        DiagnosticsSubsystem.WORKER,
+                        "Widget refresh after auto-clean skipped",
+                        err.localizedMessage
+                    )
+                }
             }
 
             val updatedSettings = settingsRepo.flow.first()
@@ -252,7 +264,14 @@ class AutoCleanWorker(
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .build()
-                nm?.notify(2002, notif)
+                val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(
+                        applicationContext,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                if (canNotify) {
+                    runCatching { nm?.notify(2002, notif) }
+                }
             }
 
             Result.success()

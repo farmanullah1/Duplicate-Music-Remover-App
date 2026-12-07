@@ -105,22 +105,26 @@ internal fun JunkLargeFilesTabContent(
                     FilterChip(
                         selected = groupLargeByFolder,
                         onClick = { groupLargeByFolder = true },
-                        label = { Text("By Folder", fontSize = 11.sp) },
+                        label = { Text("By Folder", fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(groupLargeByFolder),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("junk_large_group_folder_chip")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("junk_large_group_folder_chip")
                     )
                     FilterChip(
                         selected = !groupLargeByFolder,
                         onClick = { groupLargeByFolder = false },
-                        label = { Text("By Size", fontSize = 11.sp) },
+                        label = { Text("By Size", fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(!groupLargeByFolder),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("junk_large_group_size_chip")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("junk_large_group_size_chip")
                     )
                 }
 
@@ -172,7 +176,7 @@ internal fun JunkLargeFilesTabContent(
                                 onTick = { haptics.tap() }
                             ),
                         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        contentPadding = PaddingValues(bottom = Spacing.lg)
+                        contentPadding = PaddingValues(bottom = if (selectedLargeFiles.isNotEmpty()) 96.dp else Spacing.xxl)
                     ) {
                         if (usePaged) {
                             val pagedPaths = (0 until pagedLargeFiles.itemCount).mapNotNull { pagedLargeFiles.peek(it)?.path }
@@ -350,7 +354,7 @@ private fun LargeFileItemCard(
     onInspect: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier

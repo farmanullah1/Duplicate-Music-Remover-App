@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +78,7 @@ import com.example.ui.theme.CatDocument
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatOther
 import com.example.ui.theme.CatVideo
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
 import kotlin.math.PI
@@ -242,10 +245,14 @@ fun StorageVisualizationDashboard(
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(32.dp)
@@ -259,23 +266,27 @@ fun StorageVisualizationDashboard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Storage Breakdown",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${Formatters.formatBytes(usedBytes)} used of ${Formatters.formatBytes(totalBytes)}",
                             style = MonoMetricStyle.copy(fontSize = 11.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                 ) {
@@ -283,7 +294,8 @@ fun StorageVisualizationDashboard(
                         text = "${(usedFraction * 100).toInt()}% Used",
                         style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -321,7 +333,7 @@ fun StorageVisualizationDashboard(
             ) {
                 if (selectedSlice != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         border = BorderStroke(1.dp, selectedSlice.color.copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth()
@@ -330,10 +342,14 @@ fun StorageVisualizationDashboard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
@@ -347,39 +363,53 @@ fun StorageVisualizationDashboard(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                Column {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
                                         Text(
                                             text = selectedSlice.label,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         Text(
                                             text = String.format(java.util.Locale.US, "%.1f%% of disk", selectedSlice.fractionOfTotal * 100),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = selectedSlice.color
+                                            color = selectedSlice.color,
+                                            maxLines = 1
                                         )
                                     }
                                     Text(
                                         text = "${Formatters.formatBytes(selectedSlice.bytes)} · ${if (selectedSlice.count > 0) "${selectedSlice.count} files" else "System Partition"}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
 
                             if (selectedSlice.category != null && onInspectCategory != null) {
+                                val btnContentColor = if (selectedSlice.color.luminance() > 0.55f) Color(0xFF0F172A) else Color.White
                                 Button(
                                     onClick = { onInspectCategory(selectedSlice.category) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = selectedSlice.color),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = selectedSlice.color,
+                                        contentColor = btnContentColor
+                                    ),
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Duplicates", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                    Text("Duplicates", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     Spacer(Modifier.width(4.dp))
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color.White)
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
@@ -473,6 +503,7 @@ private fun RechartsDonutChart(
             val strokeWidthPx = 28.dp.toPx()
             val canvasSize = size.minDimension
             val radius = (canvasSize - strokeWidthPx) / 2f
+            if (radius <= 0f) return@Canvas
             val arcSize = Size(radius * 2, radius * 2)
             val topLeft = Offset((size.width - radius * 2) / 2f, (size.height - radius * 2) / 2f)
 
@@ -658,11 +689,15 @@ private fun StorageMetricsGrid(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(10.dp)
@@ -673,13 +708,16 @@ private fun StorageMetricsGrid(
                         text = "Free Storage Available",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text(
                     text = "${Formatters.formatBytes(freeBytes)} (${String.format(java.util.Locale.US, "%.1f%%", (freeBytes.toFloat() / totalBytes.coerceAtLeast(1L)) * 100)})",
                     style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
                 )
             }
         }
@@ -694,13 +732,16 @@ private fun StorageMetricCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (isSelected) slice.color.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             1.dp,
             if (isSelected) slice.color else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         ),
-        modifier = modifier.clickable { onClick() }
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
+            .clickable { onClick() }
     ) {
         Row(
             modifier = Modifier
@@ -712,7 +753,7 @@ private fun StorageMetricCard(
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .background(slice.color.copy(alpha = 0.2f), RoundedCornerShape(6.dp)),
+                    .background(slice.color.copy(alpha = 0.2f), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -726,7 +767,7 @@ private fun StorageMetricCard(
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -735,20 +776,24 @@ private fun StorageMetricCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = String.format(java.util.Locale.US, "%.1f%%", slice.fractionOfTotal * 100),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = slice.color,
-                        fontSize = 10.sp
+                        fontSize = 10.sp,
+                        maxLines = 1
                     )
                 }
                 Text(
                     text = Formatters.formatBytes(slice.bytes),
                     style = MonoMetricStyle.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

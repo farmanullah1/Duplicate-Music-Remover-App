@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.core.DiagnosticsSeverity
+import com.example.core.PersistedSafGrant
 import com.example.core.StorageAccess
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
@@ -65,7 +67,7 @@ fun SettingsScreen(
     var showVaultPinSetupDialog by remember { mutableStateOf(false) }
     var showSafetyTourModal by remember { mutableStateOf(false) }
     var diagSeverityFilter by remember { mutableStateOf<DiagnosticsSeverity?>(null) }
-    var hasCrashLog by remember { mutableStateOf(viewModel.hasCrashLog()) }
+    var hasCrashLog by remember { mutableStateOf(false) }
 
     var scanningExpanded by rememberSaveable { mutableStateOf(false) }
     var cleaningExpanded by rememberSaveable { mutableStateOf(true) }
@@ -73,7 +75,14 @@ fun SettingsScreen(
     var vaultSecurityExpanded by rememberSaveable { mutableStateOf(false) }
     var matchingExpanded by rememberSaveable { mutableStateOf(false) }
     var privacyCenterExpanded by rememberSaveable { mutableStateOf(true) }
-    var safGrants by remember { mutableStateOf(StorageAccess.persistedSafGrants(context)) }
+    var safGrants by remember { mutableStateOf<List<PersistedSafGrant>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            hasCrashLog = viewModel.hasCrashLog()
+            safGrants = StorageAccess.persistedSafGrants(context)
+        }
+    }
 
     val safTreeLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -271,7 +280,7 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                 ) {
                     item { permissionsCard() }
                     item { privacyCenterCard() }
@@ -285,7 +294,7 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                 ) {
                     item { vaultDisguiseCard() }
                     item { quickTileCard() }
@@ -300,7 +309,7 @@ fun SettingsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                 ) {
                     item { permissionsCard() }
                     item { privacyCenterCard() }

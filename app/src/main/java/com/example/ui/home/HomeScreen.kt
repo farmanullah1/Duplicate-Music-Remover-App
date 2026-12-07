@@ -28,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,7 @@ import com.example.ui.components.PreScanGuardDialog
 import com.example.ui.components.QuickAppearanceSheet
 import com.example.ui.components.SafaiScreenScaffold
 import com.example.ui.components.SafetyTourSheet
+import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.safaiKeyboardShortcuts
 import com.example.ui.nav.Route
@@ -98,6 +100,8 @@ fun HomeScreen(
     onOpenDiagnostics: () -> Unit = {},
     autoOpenSmartClean: Boolean = false,
     onConsumeAutoSmartClean: () -> Unit = {},
+    autoStartScan: Boolean = false,
+    onConsumeAutoStartScan: () -> Unit = {},
     autoFocusSearch: Boolean = false,
     onConsumeAutoFocusSearch: () -> Unit = {},
     onShowSnackbar: (String) -> Unit,
@@ -152,7 +156,9 @@ fun HomeScreen(
     val ocrSearchMatches by viewModel.ocrSearchMatches.collectAsStateWithLifecycle()
     val simulationReport by viewModel.simulationReport.collectAsStateWithLifecycle()
     val previewOcrEntry by viewModel.previewOcrEntry.collectAsStateWithLifecycle()
-    val pagedSearchResults = viewModel.pagedSearchResults.collectAsLazyPagingItems()
+    val pagedSearchResults = if (searchActive || searchQuery.isNotEmpty()) {
+        viewModel.pagedSearchResults.collectAsLazyPagingItems()
+    } else null
 
     val isDark = LocalIsDarkTheme.current
     val palette = LocalAccentPalette.current
@@ -167,6 +173,7 @@ fun HomeScreen(
     var explorerStartPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var explorerMoveMode by remember { mutableStateOf(false) }
     var categoriesExpanded by rememberSaveable { mutableStateOf(false) }
+    var insightsExpanded by rememberSaveable { mutableStateOf(false) }
     var pendingGuardAction by remember { mutableStateOf<Pair<HealthGuardReport, () -> Unit>?>(null) }
     var previewingFile by remember { mutableStateOf<MediaFile?>(null) }
     var showToolCustomizerSheet by remember { mutableStateOf(false) }
@@ -217,6 +224,13 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(autoStartScan) {
+        if (autoStartScan) {
+            onConsumeAutoStartScan()
+            runWithGuard { triggerScan() }
+        }
+    }
+
     LaunchedEffect(autoFocusSearch) {
         if (autoFocusSearch) {
             onConsumeAutoFocusSearch()
@@ -232,33 +246,21 @@ fun HomeScreen(
     SafaiScreenScaffold(
         title = stringResource(R.string.app_name),
         subtitle = todaySubtitle,
+        overflowActions = listOf(
+            TopBarOverflowAction(
+                id = "toggle_theme",
+                label = if (isDark) "Switch to Light Mode" else "Switch to Dark Mode",
+                icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                onClick = { viewModel.toggleDarkLight(isDark) }
+            ),
+            TopBarOverflowAction(
+                id = "appearance",
+                label = "Appearance & Colors",
+                icon = Icons.Rounded.Palette,
+                onClick = { showAppearanceSheet = true }
+            )
+        ),
         actions = {
-            IconButton(
-                onClick = { viewModel.toggleDarkLight(isDark) },
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .testTag("toggle_theme_btn")
-            ) {
-                Icon(
-                    imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = if (isDark) "Switch to Light Mode" else "Switch to Dark Mode",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            IconButton(
-                onClick = { showAppearanceSheet = true },
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .testTag("open_appearance_sheet_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Palette,
-                    contentDescription = "Customize theme & colors",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
             IconButton(
                 onClick = onNavigateToRecycleBin,
                 modifier = Modifier
@@ -380,6 +382,8 @@ fun HomeScreen(
                 showScanMenu = showScanMenu,
                 isDark = isDark,
                 palette = palette,
+                insightsExpanded = insightsExpanded,
+                onToggleInsights = { insightsExpanded = !insightsExpanded },
                 onSetShowScanMenu = { showScanMenu = it },
                 onSelectScanProfile = viewModel::selectScanProfile,
                 onDismissPermissionUpgradeBanner = {
@@ -412,6 +416,8 @@ fun HomeScreen(
                             triggerScan()
                         } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                             notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            triggerScan()
                         }
                     }
                 },
@@ -479,7 +485,7 @@ fun HomeScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.lg),
+                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl),
                     content = addOverviewPrimary
                 )
             },
@@ -487,7 +493,7 @@ fun HomeScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.sm),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.lg)
+                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
                 ) {
                     addSearchAndBanners()
                     addToolsAndHistorySecondary()
@@ -497,7 +503,7 @@ fun HomeScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.lg)
+                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
                 ) {
                     addSearchAndBanners()
                     addOverviewPrimary()
@@ -565,8 +571,13 @@ fun HomeScreen(
     }
 
     if (showUnreadableDialog) {
+        val issues by produceState<List<String>>(initialValue = emptyList()) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                viewModel.readScanIssues()
+            }
+        }
         UnreadableFilesDialog(
-            issues = remember { viewModel.readScanIssues() },
+            issues = issues,
             onDismiss = { showUnreadableDialog = false }
         )
     }
@@ -636,11 +647,11 @@ fun HomeScreen(
             ocrTextSnippet = matchedOcr?.extractedText,
             ocrTags = ocrTags,
             onOpen = {
-                val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, file.uri)
                 if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
             },
             onShare = {
-                val outcome = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                val outcome = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, file.uri)
                 if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
             },
             onRename = matchedEntity?.let { entity ->

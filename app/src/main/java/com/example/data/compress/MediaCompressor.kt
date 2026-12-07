@@ -231,7 +231,7 @@ class MediaCompressor(
                 ?: return@withContext CompressionResult(file.path, originalSize, originalSize, 0L, false, "Decoding failed")
 
             // 4. Compress to temporary file
-            val tempFile = File(originalFile.parentFile, "comp_${System.currentTimeMillis()}_${originalFile.name}")
+            val tempFile = File(originalFile.parentFile ?: context.cacheDir, "comp_${System.currentTimeMillis()}_${originalFile.name}")
             val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Bitmap.CompressFormat.WEBP_LOSSY
             } else {
@@ -482,9 +482,11 @@ class MediaCompressor(
                 withContext(Dispatchers.Main) {
                     val t = transformerRef
                     if (t != null) {
-                        val state = t.getProgress(holder)
-                        if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
-                            onProgress((holder.progress / 100f).coerceIn(0f, 0.99f))
+                        runCatching {
+                            val state = t.getProgress(holder)
+                            if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                                onProgress((holder.progress / 100f).coerceIn(0f, 0.99f))
+                            }
                         }
                     }
                 }

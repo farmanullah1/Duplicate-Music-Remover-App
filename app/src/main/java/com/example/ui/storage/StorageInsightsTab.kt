@@ -1,7 +1,6 @@
 package com.example.ui.storage
 
 import android.os.Environment
-import android.os.StatFs
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,11 +8,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.StorageAccess
+import com.example.core.StorageVolumeSnapshot
+import com.example.core.StorageVolumeStats
 import com.example.data.cleaner.ZipArchiveResult
 import com.example.data.db.ScanSessionEntity
 import com.example.data.repository.HomeStats
@@ -28,6 +32,8 @@ import com.example.ui.components.StorageGrowthDiffCard
 import com.example.ui.components.StorageVisualizationDashboard
 import com.example.ui.components.TreemapStorageHeatmap
 import com.example.ui.components.TwoPaneSplitLayout
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import java.io.File
 
@@ -41,9 +47,18 @@ internal fun StorageDashboardTabContent(
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val statFs = remember { StatFs(Environment.getExternalStorageDirectory().path) }
-    val totalBytes = stats?.totalBytes ?: statFs.totalBytes
-    val freeBytes = stats?.freeBytes ?: statFs.availableBytes
+    val fallbackVolume by produceState(
+        initialValue = StorageVolumeSnapshot(0L, 0L),
+        key1 = stats == null
+    ) {
+        if (stats == null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                StorageVolumeStats.readExternalOrFallback()
+            }
+        }
+    }
+    val totalBytes = stats?.totalBytes ?: fallbackVolume.totalBytes
+    val freeBytes = stats?.freeBytes ?: fallbackVolume.freeBytes
     val categoryTotals = stats?.categoryTotals ?: emptyMap()
 
     val explorerQuickCard: @Composable () -> Unit = {
@@ -51,30 +66,38 @@ internal fun StorageDashboardTabContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Folder-by-Folder Explorer",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Examine disk usage folder-by-folder to locate large hidden files and app caches.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.width(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Button(
                         onClick = onSwitchToExplorer,
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Explore")
+                        Text("Explore", maxLines = 1)
                     }
-                    TextButton(onClick = onOpenDrawer) {
-                        Text("Drawer")
+                    TextButton(
+                        onClick = onOpenDrawer,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Drawer", maxLines = 1)
                     }
                 }
             }
@@ -166,6 +189,7 @@ internal fun StorageTreemapTabContent(
     onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     if (uiState.isAnalyzing) {
         Column(
             modifier = modifier
@@ -231,7 +255,7 @@ internal fun StorageTreemapTabContent(
                     },
                     onArchiveFolder = { node ->
                         val outDir = File(
-                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                            StorageAccess.downloadsDirectory(context) ?: context.filesDir,
                             "Safai_Archives"
                         )
                         onArchiveFolder(node.path, outDir) { res ->

@@ -2,8 +2,8 @@ package com.example.data.vault
 
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import android.provider.OpenableColumns
+import com.example.core.StorageAccess
 import com.example.data.db.DuplicateDao
 import com.example.data.db.ScannedFileDao
 import com.example.data.db.VaultDao
@@ -317,7 +317,7 @@ class VaultRepository(
                 return uniqueFile(parent, safeName)
             }
         }
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val downloads = StorageAccess.downloadsDirectory(context) ?: context.filesDir
         val restoredFolder = File(downloads, "SafaiRestored").apply { mkdirs() }
         return uniqueFile(restoredFolder, safeName)
     }

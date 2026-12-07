@@ -5,7 +5,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
-import android.os.Environment
+import com.example.core.StorageAccess
 import com.example.data.db.ScannedFileDao
 import com.example.data.scan.Names
 import com.example.data.settings.AppSettings
@@ -69,10 +69,12 @@ class ApkAndDownloadInspector(
             }
         }
         // 2. Direct inspection of Downloads & external storage root if readable
-        val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (downloadsDir.exists() && downloadsDir.isDirectory) {
-            downloadsDir.walkTopDown().maxDepth(3).forEach { f ->
-                if (f.isFile) candidates[f.absolutePath] = f
+        val downloadsDir = StorageAccess.downloadsDirectory(context)
+        if (downloadsDir != null && downloadsDir.exists() && downloadsDir.isDirectory) {
+            runCatching {
+                downloadsDir.walkTopDown().maxDepth(3).forEach { f ->
+                    if (f.isFile) candidates[f.absolutePath] = f
+                }
             }
         }
 
@@ -171,7 +173,7 @@ class ApkAndDownloadInspector(
         // Flag superseded duplicate APK versions per packageName
         val maxVersionByPackage = rawApks
             .filter { !it.packageName.isNullOrBlank() && !it.isCorrupt }
-            .groupBy { it.packageName!! }
+            .groupBy { it.packageName.orEmpty() }
             .mapValues { (_, list) ->
                 if (list.size > 1) list.maxOf { it.versionCode } else Long.MIN_VALUE
             }

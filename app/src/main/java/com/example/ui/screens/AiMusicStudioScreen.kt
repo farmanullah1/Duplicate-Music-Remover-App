@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,6 +66,7 @@ import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalAccentPalette
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.Spacing
@@ -89,9 +92,11 @@ fun AiMusicStudioScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_OFF
-        }
+        runCatching {
+            ExoPlayer.Builder(context).build().apply {
+                repeatMode = Player.REPEAT_MODE_OFF
+            }
+        }.getOrNull()
     }
 
     var isPlaying by remember { mutableStateOf(false) }
@@ -99,31 +104,33 @@ fun AiMusicStudioScreen(
     var durationMs by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(exoPlayer) {
+        val player = exoPlayer
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                if (state == Player.STATE_READY && player != null) {
+                    durationMs = player.duration.coerceAtLeast(0L)
                 } else if (state == Player.STATE_ENDED) {
                     isPlaying = false
                     playbackPositionMs = 0L
                 }
             }
         }
-        exoPlayer.addListener(listener)
+        player?.addListener(listener)
         onDispose {
-            exoPlayer.removeListener(listener)
-            exoPlayer.release()
+            player?.removeListener(listener)
+            runCatching { player?.release() }
         }
     }
 
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(exoPlayer, isPlaying) {
+        val player = exoPlayer ?: return@LaunchedEffect
         while (isActive && isPlaying) {
-            playbackPositionMs = exoPlayer.currentPosition
-            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            playbackPositionMs = player.currentPosition
+            durationMs = player.duration.coerceAtLeast(0L)
             delay(150)
         }
     }
@@ -192,7 +199,7 @@ fun AiMusicStudioScreen(
                         .fillMaxWidth()
                         .heightIn(min = 84.dp)
                         .testTag("sound_studio_prompt_input"),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     placeholder = { Text("Describe mood, waveform, dark/bright scale, no drums, 128 bpm...") },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -217,7 +224,7 @@ fun AiMusicStudioScreen(
                 ) {
                     uiState.liveSynthParams.summaryTags().forEach { tag ->
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             color = CatAudio.copy(alpha = 0.14f),
                             border = BorderStroke(1.dp, CatAudio.copy(alpha = 0.35f))
                         ) {
@@ -225,25 +232,35 @@ fun AiMusicStudioScreen(
                                 text = tag,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
                     uiState.liveSynthParams.explicitPromptBpm?.takeIf { it != uiState.bpm }?.let { promptBpm ->
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                                 .clickable { viewModel.setBpm(promptBpm) },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
-                            Text(
-                                text = "Use $promptBpm BPM",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Use $promptBpm BPM",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -266,19 +283,27 @@ fun AiMusicStudioScreen(
                         val genre = SOUND_STUDIO_GENRES.getOrElse(index) { "Lo-Fi Chill" }
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                                 .clickable { viewModel.applyPreset(prompt, genre) },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
-                            Text(
-                                text = genre,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = genre,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -304,10 +329,11 @@ fun AiMusicStudioScreen(
                         FilterChip(
                             selected = isSelected,
                             onClick = { viewModel.selectGenre(genre) },
-                            label = { Text(genre) },
+                            label = { Text(genre, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(isSelected),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
@@ -317,14 +343,21 @@ fun AiMusicStudioScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         Icon(Icons.Rounded.Speed, contentDescription = null, tint = CatAudio, modifier = Modifier.size(18.dp))
-                        Text(text = "Tempo: ${uiState.bpm} BPM", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Tempo: ${uiState.bpm} BPM",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Text(
                         text = when {
@@ -333,7 +366,9 @@ fun AiMusicStudioScreen(
                             else -> "High Energy"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -350,30 +385,45 @@ fun AiMusicStudioScreen(
 
                 Spacer(Modifier.height(Spacing.xs))
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    Text(text = "Duration", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Text(
+                        text = "Duration",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
                         listOf(15, 20, 30, 45).forEach { dur ->
                             val selected = uiState.durationSeconds == dur
                             Surface(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                                     .clickable { viewModel.setDurationSeconds(dur) },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                 color = if (selected) CatAudio.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 border = BorderStroke(1.dp, if (selected) CatAudio else MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Text(
-                                    text = "${dur}s",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) CatAudio else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${dur}s",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) CatAudio else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -384,15 +434,17 @@ fun AiMusicStudioScreen(
                 PrimaryButton(
                     text = if (uiState.isGenerating) "Synthesizing Audio..." else "Synthesize Audio Loop",
                     onClick = {
-                        exoPlayer.stop()
+                        runCatching { exoPlayer?.stop() }
                         isPlaying = false
                         viewModel.generateTrack(
                             onTrackReady = { track ->
                                 playbackPositionMs = 0L
                                 durationMs = track.durationSeconds * 1000L
-                                exoPlayer.setMediaItem(MediaItem.fromUri(track.uri))
-                                exoPlayer.prepare()
-                                exoPlayer.playWhenReady = true
+                                runCatching {
+                                    exoPlayer?.setMediaItem(MediaItem.fromUri(track.uri))
+                                    exoPlayer?.prepare()
+                                    exoPlayer?.playWhenReady = true
+                                }
                             },
                             onShowSnackbar = onShowSnackbar
                         )
@@ -413,12 +465,15 @@ fun AiMusicStudioScreen(
                 onSeekRatio = { frac ->
                     if (durationMs > 0L) {
                         val target = (frac.coerceIn(0f, 1f) * durationMs).toLong()
-                        exoPlayer.seekTo(target)
+                        runCatching { exoPlayer?.seekTo(target) }
                         playbackPositionMs = target
                     }
                 },
                 onTogglePlayPause = {
-                    if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+                    val p = exoPlayer ?: return@SoundTrackPreviewCard
+                    runCatching {
+                        if (isPlaying) p.pause() else p.play()
+                    }
                 },
                 onSaveToDevice = {
                     viewModel.saveToDeviceLibrary(onShowSnackbar)
@@ -432,9 +487,9 @@ fun AiMusicStudioScreen(
             secondaryWeight = 0.55f,
             primaryPane = {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                    modifier = Modifier.fillMaxSize().imePadding().padding(end = Spacing.sm),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                 ) {
                     item { heroCard() }
                     item { promptCard() }
@@ -442,9 +497,9 @@ fun AiMusicStudioScreen(
             },
             secondaryPane = {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().imePadding(),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                 ) {
                     item { controlsCard() }
                     uiState.generatedTrack?.let { track -> item { trackPreviewCard(track) } }
@@ -452,9 +507,9 @@ fun AiMusicStudioScreen(
             },
             compactContent = {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().imePadding(),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = 32.dp)
+                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                 ) {
                     item { heroCard() }
                     item { promptCard() }

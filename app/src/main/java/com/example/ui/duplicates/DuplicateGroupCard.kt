@@ -34,7 +34,7 @@ import com.example.domain.model.MemberUi
 import com.example.ui.components.*
 import com.example.ui.theme.*
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DuplicateGroupCard(
     group: DuplicateGroupUi,
@@ -77,7 +77,7 @@ fun DuplicateGroupCard(
                     .semantics(mergeDescendants = true) {}
             ) {
                 CategoryBadge(group.category)
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = keeperMember.file.name,
                         style = MaterialTheme.typography.titleMedium,
@@ -101,7 +101,10 @@ fun DuplicateGroupCard(
                                 MatchType.NAME_VARIATION -> "Name variation"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                     }
                 }
@@ -116,7 +119,7 @@ fun DuplicateGroupCard(
                 if (onSelectStrategy != null) {
                     var showStrategyMenu by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { showStrategyMenu = true }) {
+                        IconButton(onClick = { showStrategyMenu = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = "Selection helpers")
                         }
                         DropdownMenu(
@@ -247,14 +250,19 @@ fun DuplicateGroupCard(
         // Footer Actions
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
                 OutlinedButton(
                     onClick = onCompare,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Compare,
@@ -262,14 +270,27 @@ fun DuplicateGroupCard(
                         modifier = Modifier.size(Sizes.iconSm)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.dup_compare), style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = stringResource(R.string.dup_compare),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 TextButton(
                     onClick = onNotDuplicate,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text(stringResource(R.string.dup_not_duplicate), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = stringResource(R.string.dup_not_duplicate),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 if (group.category == MediaCategory.AUDIO && onBatchEditTags != null) {
@@ -290,9 +311,11 @@ fun DuplicateGroupCard(
                     OutlinedButton(
                         onClick = onAiPickBest,
                         enabled = !isAiPicking,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("dup_ai_pick_best_${group.id}")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("dup_ai_pick_best_${group.id}")
                     ) {
                         if (isAiPicking) {
                             CircularProgressIndicator(
@@ -310,7 +333,9 @@ fun DuplicateGroupCard(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (isAiPicking) "Picking…" else "AI Pick Best",
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -319,10 +344,17 @@ fun DuplicateGroupCard(
             Button(
                 onClick = onCleanGroup,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text(stringResource(R.string.dup_clean_group), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                Text(
+                    text = stringResource(R.string.dup_clean_group),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -406,7 +438,9 @@ private fun DuplicateMemberRow(
                     Text(
                         text = metaDetail,
                         style = MonoMetricStyle.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (file.category == MediaCategory.IMAGE) {
                         Spacer(Modifier.height(3.dp))
@@ -418,18 +452,22 @@ private fun DuplicateMemberRow(
                 if (file.category == MediaCategory.AUDIO && onTogglePlayAudio != null) {
                     IconButton(
                         onClick = onTogglePlayAudio,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(if (isPlayingAudio) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(
-                            imageVector = if (isPlayingAudio) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlayingAudio) "Pause" else "Audition track",
-                            tint = if (isPlayingAudio) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (isPlayingAudio) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isPlayingAudio) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlayingAudio) "Pause" else "Audition track",
+                                tint = if (isPlayingAudio) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -513,7 +551,7 @@ private fun DuplicateMemberRow(
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
                 onClick = {
                     showContextMenu = false
-                    val res = com.example.core.SafeFileActions.openFile(context, java.io.File(file.path), file.mime, diagnostics)
+                    val res = com.example.core.SafeFileActions.openFile(context, java.io.File(file.path), file.mime, diagnostics, uriString = file.uri)
                     if (!res.success) {
                         val msg = res.message ?: "Cannot open file"
                         onShowMessage?.invoke(msg)
@@ -537,7 +575,7 @@ private fun DuplicateMemberRow(
                 leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                 onClick = {
                     showContextMenu = false
-                    val res = com.example.core.SafeFileActions.shareFile(context, java.io.File(file.path), file.mime, diagnostics)
+                    val res = com.example.core.SafeFileActions.shareFile(context, java.io.File(file.path), file.mime, diagnostics, uriString = file.uri)
                     if (!res.success) {
                         val msg = res.message ?: "Cannot share file"
                         onShowMessage?.invoke(msg)
@@ -608,8 +646,8 @@ private fun DuplicateMemberRow(
                     if (!file.album.isNullOrBlank()) {
                         Text("Album: ${file.album}", style = MaterialTheme.typography.bodySmall)
                     }
-                    if ((file.durationMs ?: 0L) > 0L) {
-                        Text("Duration: ${Formatters.formatDuration(file.durationMs!!)}", style = MaterialTheme.typography.bodySmall)
+                    file.durationMs?.takeIf { it > 0L }?.let { dur ->
+                        Text("Duration: ${Formatters.formatDuration(dur)}", style = MaterialTheme.typography.bodySmall)
                     }
                     if ((file.bitrateKbps ?: 0) > 0) {
                         Text("Bitrate: ${file.bitrateKbps} kbps", style = MaterialTheme.typography.bodySmall)
@@ -617,7 +655,11 @@ private fun DuplicateMemberRow(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showDetailsDialog = false }) {
+                TextButton(
+                    onClick = { showDetailsDialog = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Close")
                 }
             }
@@ -646,9 +688,10 @@ fun KeepRemoveToggle(
 
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
             .clickable { onToggle() },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor)
     ) {

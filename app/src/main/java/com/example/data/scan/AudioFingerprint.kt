@@ -1,8 +1,12 @@
 package com.example.data.scan
 
+import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.Uri
+import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.CancellationException
 import kotlin.math.abs
 
 /**
@@ -12,10 +16,27 @@ import kotlin.math.abs
  */
 object AudioFingerprint {
 
-    fun compute(path: String, durationMs: Long?): Long? {
+    fun compute(
+        path: String,
+        durationMs: Long?,
+        context: Context? = null,
+        uri: String? = null
+    ): Long? {
+        val file = File(path)
+        val hasDirectFile = file.exists() && file.isFile && file.length() > 0L
+        val contentUri = if (!hasDirectFile && context != null) {
+            val raw = uri ?: path
+            if (raw.startsWith("content://", ignoreCase = true)) runCatching { Uri.parse(raw) }.getOrNull() else null
+        } else null
+        if (!hasDirectFile && contentUri == null) return null
+
         val extractor = MediaExtractor()
         return try {
-            extractor.setDataSource(path)
+            if (hasDirectFile) {
+                extractor.setDataSource(path)
+            } else {
+                extractor.setDataSource(context!!, contentUri!!, null)
+            }
             var audioTrack = -1
             for (i in 0 until extractor.trackCount) {
                 val fmt = extractor.getTrackFormat(i)
@@ -86,7 +107,8 @@ object AudioFingerprint {
                 sig = sig or (above shl (32 + i))
             }
             sig
-        } catch (_: Exception) {
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             null
         } finally {
             runCatching { extractor.release() }

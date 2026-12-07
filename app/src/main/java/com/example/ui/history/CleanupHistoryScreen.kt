@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -129,6 +130,7 @@ fun CleanupHistoryScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CleanupHistoryContent(
     entries: List<CleanupHistoryEntity>,
@@ -219,41 +221,39 @@ fun CleanupHistoryContent(
 
                 if (onExportPdf != null || onExportCsv != null || onShareReport != null) {
                     Spacer(Modifier.height(Spacing.sm))
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         if (onExportPdf != null) {
                             FilledTonalButton(
                                 onClick = onExportPdf,
                                 enabled = !isExporting,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("history_export_pdf_btn")
                             ) {
                                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Export PDF", maxLines = 1, fontSize = 12.sp)
+                                Text("Export PDF", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                             }
                         }
                         if (onExportCsv != null) {
                             OutlinedButton(
                                 onClick = onExportCsv,
                                 enabled = !isExporting,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("history_export_csv_btn")
                             ) {
                                 Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Export CSV", maxLines = 1, fontSize = 12.sp)
+                                Text("Export CSV", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                             }
                         }
                         if (onShareReport != null) {
@@ -299,7 +299,7 @@ fun CleanupHistoryContent(
                     .fillMaxSize()
                     .testTag("history_list"),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                contentPadding = PaddingValues(bottom = Spacing.xl)
+                contentPadding = PaddingValues(bottom = Spacing.xxl)
             ) {
                 items(filtered, key = { it.id }) { entry ->
                     CleanupHistoryEntryCard(
@@ -341,7 +341,7 @@ fun CleanupHistoryContent(
                     .padding(top = Spacing.xs)
                     .testTag("history_list"),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                contentPadding = PaddingValues(bottom = Spacing.xl)
+                contentPadding = PaddingValues(bottom = Spacing.xxl)
             ) {
                 item(key = "history_summary_header") {
                     summaryPane()

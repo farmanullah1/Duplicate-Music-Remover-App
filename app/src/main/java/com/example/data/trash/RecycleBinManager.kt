@@ -4,9 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import com.example.core.IoDispatcher
+import com.example.core.StorageAccess
 import com.example.data.db.RecycleBinDao
 import com.example.data.db.RecycleBinEntity
 import com.example.domain.model.MediaCategory
@@ -117,7 +116,7 @@ class RecycleBinManager(
         conflictPolicy: RestoreConflictPolicy = RestoreConflictPolicy.KEEP_BOTH_RENAME
     ): RestoreResult = withContext(io) {
         if (ids.isEmpty()) return@withContext RestoreResult(0, 0)
-        val items = dao.byIds(ids)
+        val items = ids.chunked(500).flatMap { dao.byIds(it) }
         var restored = 0
         var failed = 0
         var skippedConflicts = 0
@@ -159,7 +158,7 @@ class RecycleBinManager(
                 }
             }
 
-            val parent = targetFile.parentFile ?: Environment.getExternalStorageDirectory()
+            val parent = targetFile.parentFile ?: StorageAccess.primaryExternalRoot(ctx) ?: ctx.filesDir
             if (!parent.exists() && !parent.mkdirs()) {
                 failed++
                 continue
@@ -256,7 +255,13 @@ class RecycleBinManager(
     }
 
     suspend fun purgeDetailed(ids: List<Long>? = null): PurgeResult = withContext(io) {
-        val items = if (ids == null) dao.all() else if (ids.isEmpty()) emptyList() else dao.byIds(ids)
+        val items = if (ids == null) {
+            dao.all()
+        } else if (ids.isEmpty()) {
+            emptyList()
+        } else {
+            ids.chunked(500).flatMap { dao.byIds(it) }
+        }
         if (items.isEmpty()) {
             return@withContext PurgeResult(0, 0L, 0, emptyList(), emptyList())
         }
@@ -284,7 +289,7 @@ class RecycleBinManager(
             }
         }
         if (purgedIds.isNotEmpty()) {
-            dao.delete(purgedIds)
+            purgedIds.chunked(500).forEach { dao.delete(it) }
         }
         PurgeResult(
             purgedCount = purgedCount,
@@ -310,7 +315,7 @@ class RecycleBinManager(
     suspend fun emptyBin(): Int = emptyTrash()
 
     suspend fun exportToZip(destUri: Uri, ids: List<Long>? = null): Pair<Int, Long> = withContext(io) {
-        val items = if (ids.isNullOrEmpty()) dao.all() else dao.byIds(ids)
+        val items = if (ids.isNullOrEmpty()) dao.all() else ids.chunked(500).flatMap { dao.byIds(it) }
         if (items.isEmpty()) return@withContext (0 to 0L)
 
         var exportedCount = 0
@@ -358,7 +363,7 @@ class RecycleBinManager(
         val target = File(item.originalPath)
         if (!target.exists()) return target
 
-        val dir = target.parentFile ?: Environment.getExternalStorageDirectory()
+        val dir = target.parentFile ?: StorageAccess.primaryExternalRoot(ctx) ?: ctx.filesDir
         val nameWithoutExt = item.name.substringBeforeLast('.')
         val ext = item.name.substringAfterLast('.', "")
         val dotExt = if (ext.isNotEmpty()) ".$ext" else ""

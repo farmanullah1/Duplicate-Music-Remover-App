@@ -1,6 +1,6 @@
 package com.example.data.cleaner
 
-import android.os.Environment
+import com.example.core.StorageAccess
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,7 +31,8 @@ class QuickFolderScanner(
     private val io: CoroutineDispatcher = Dispatchers.IO
 ) {
     suspend fun scan(rootOverride: File? = null): QuickFolderScanResult = withContext(io) {
-        val root = rootOverride ?: Environment.getExternalStorageDirectory()
+        val root = rootOverride ?: StorageAccess.primaryExternalRoot()
+            ?: return@withContext QuickFolderScanResult(emptyList(), 0L, emptyMap())
         val now = System.currentTimeMillis()
         val items = mutableListOf<QuickFolderItem>()
         val seenPaths = HashSet<String>()

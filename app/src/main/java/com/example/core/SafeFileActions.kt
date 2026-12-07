@@ -17,16 +17,25 @@ object SafeFileActions {
         context: Context,
         file: File,
         mime: String? = null,
-        diagnostics: DiagnosticsLogger? = null
+        diagnostics: DiagnosticsLogger? = null,
+        uriString: String? = null
     ): ActionOutcome {
-        if (!file.exists()) {
+        val contentUri = if (!file.exists()) {
+            (parseContentUri(uriString) ?: parseContentUri(file.path))
+                ?.takeIf { isContentUriReadable(context, it) }
+        } else {
+            null
+        }
+        if (!file.exists() && contentUri == null) {
             val msg = "File no longer exists on storage: ${file.name}"
             diagnostics?.logWarning(DiagnosticsSubsystem.INTENT, msg, file.absolutePath)
             return ActionOutcome(false, msg)
         }
         return try {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val resolvedMime = mime?.takeIf { it.isNotBlank() } ?: guessMime(file.extension)
+            val uri = contentUri ?: FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val resolvedMime = mime?.takeIf { it.isNotBlank() }
+                ?: contentUri?.let { context.contentResolver.getType(it) }?.takeIf { it.isNotBlank() }
+                ?: guessMime(file.extension)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, resolvedMime)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -34,7 +43,12 @@ object SafeFileActions {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
-            context.startActivity(Intent.createChooser(intent, "Open ${file.name}"))
+            val chooser = Intent.createChooser(intent, "Open ${file.name}").apply {
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(chooser)
             ActionOutcome(true)
         } catch (e: ActivityNotFoundException) {
             val msg = "No installed app can open .${file.extension.ifBlank { "file" }} files"
@@ -55,16 +69,25 @@ object SafeFileActions {
         context: Context,
         file: File,
         mime: String? = null,
-        diagnostics: DiagnosticsLogger? = null
+        diagnostics: DiagnosticsLogger? = null,
+        uriString: String? = null
     ): ActionOutcome {
-        if (!file.exists()) {
+        val contentUri = if (!file.exists()) {
+            (parseContentUri(uriString) ?: parseContentUri(file.path))
+                ?.takeIf { isContentUriReadable(context, it) }
+        } else {
+            null
+        }
+        if (!file.exists() && contentUri == null) {
             val msg = "File not found to share: ${file.name}"
             diagnostics?.logWarning(DiagnosticsSubsystem.INTENT, msg, file.absolutePath)
             return ActionOutcome(false, msg)
         }
         return try {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val resolvedMime = mime?.takeIf { it.isNotBlank() } ?: guessMime(file.extension)
+            val uri = contentUri ?: FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val resolvedMime = mime?.takeIf { it.isNotBlank() }
+                ?: contentUri?.let { context.contentResolver.getType(it) }?.takeIf { it.isNotBlank() }
+                ?: guessMime(file.extension)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = resolvedMime
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -74,7 +97,12 @@ object SafeFileActions {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
-            context.startActivity(Intent.createChooser(intent, "Share ${file.name}"))
+            val chooser = Intent.createChooser(intent, "Share ${file.name}").apply {
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(chooser)
             ActionOutcome(true)
         } catch (e: ActivityNotFoundException) {
             val msg = "No app available to share this file"
@@ -86,6 +114,18 @@ object SafeFileActions {
             ActionOutcome(false, msg)
         }
     }
+
+    private fun parseContentUri(raw: String?): android.net.Uri? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("content://", ignoreCase = true)) return null
+        return runCatching { android.net.Uri.parse(trimmed) }.getOrNull()
+    }
+
+    private fun isContentUriReadable(context: Context, uri: android.net.Uri): Boolean =
+        runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
 
     fun shareFiles(
         context: Context,
@@ -115,7 +155,12 @@ object SafeFileActions {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
-            context.startActivity(Intent.createChooser(intent, "Share ${existing.size} files"))
+            val chooser = Intent.createChooser(intent, "Share ${existing.size} files").apply {
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(chooser)
             ActionOutcome(true)
         } catch (e: ActivityNotFoundException) {
             val msg = "No app available to share multiple files"

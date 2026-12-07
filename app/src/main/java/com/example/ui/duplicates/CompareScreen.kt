@@ -52,7 +52,8 @@ fun CompareScreen(
                 fileRepository = c.fileRepository,
                 trashUseCase = c.trashUseCase,
                 targetGroupId = groupId,
-                diagnostics = c.diagnosticsLogger
+                diagnostics = c.diagnosticsLogger,
+                settingsRepository = c.settingsRepository
             )
         })
     }
@@ -127,7 +128,7 @@ fun CompareScreen(
                     coordinator = coordinator,
                     onEditTags = { fileForTagEdit = it },
                     onOpenFile = { file ->
-                        val res = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                        val res = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
                         if (!res.success && res.message != null) onShowSnackbar(res.message)
                     }
                 )
@@ -151,7 +152,7 @@ fun CompareScreen(
                     cloudAiEnabled = settings.cloudAiEnabled,
                     onToggleFileKeep = { path ->
                         val ok = viewModel.toggleFileKeep(path)
-                        if (!ok) onShowSnackbar("At least one file must be kept")
+                        if (!ok) onShowSnackbar("Protected folder files and at least one keeper copy must stay protected")
                     },
                     onShowBatchAudioTags = { showBatchAudioMetadataDialog = true },
                     onPickBestShot = {
@@ -227,12 +228,12 @@ fun CompareScreen(
         )
     }
 
-    if (fileForTagEdit != null) {
+    fileForTagEdit?.let { tagTarget ->
         MetadataEditorDialog(
-            mediaFile = fileForTagEdit!!,
+            mediaFile = tagTarget,
             onSave = { path, title, artist, album ->
                 viewModel.updateMetadata(path, title, artist, album) {
-                    onShowSnackbar("Updated tags for ${fileForTagEdit!!.name}")
+                    onShowSnackbar("Updated tags for ${tagTarget.name}")
                 }
                 fileForTagEdit = null
             },
@@ -291,11 +292,15 @@ private fun CompareGroupPreviewSection(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
                 CategoryBadge(group.category)
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when (group.matchType) {
                             MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
@@ -307,12 +312,16 @@ private fun CompareGroupPreviewSection(
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${group.files.size} copies · ${Formatters.formatBytes(group.reclaimableBytes)} can be freed",
                         style = MonoMetricStyle.copy(fontSize = 12.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -370,7 +379,8 @@ private fun CompareDecisionActionsCard(
         Spacer(Modifier.height(Spacing.sm))
 
         group.files.forEach { member ->
-            val isKeep = uiState.fileKeepOverrides[member.file.path] ?: member.recommendedKeep
+            val isProtected = DuplicatesViewModel.isPathProtected(member.file.path, uiState.protectedFolders)
+            val isKeep = uiState.fileKeepOverrides[member.file.path] ?: if (isProtected) true else member.recommendedKeep
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -393,18 +403,19 @@ private fun CompareDecisionActionsCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 AssistChip(
                     onClick = onShowBatchAudioTags,
-                    label = { Text("Batch ID3 Tags (All Copies)") },
+                    label = { Text("Batch ID3 Tags (All Copies)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null, tint = CatAudio, modifier = Modifier.size(16.dp)) },
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
 
         if (group.category == MediaCategory.IMAGE && group.files.size >= 2) {
-            if (!uiState.aiRationale.isNullOrBlank()) {
+            uiState.aiRationale?.takeIf { it.isNotBlank() }?.let { rationale ->
                 Spacer(Modifier.height(Spacing.xs))
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
@@ -415,7 +426,7 @@ private fun CompareDecisionActionsCard(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                        Text(uiState.aiRationale!!, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(rationale, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -424,7 +435,7 @@ private fun CompareDecisionActionsCard(
                 AssistChip(
                     onClick = onPickBestShot,
                     enabled = !uiState.aiPicking,
-                    label = { Text(if (uiState.aiPicking) "Analyzing…" else "AI Pick Best Shot") },
+                    label = { Text(if (uiState.aiPicking) "Analyzing…" else "AI Pick Best Shot", maxLines = 1) },
                     leadingIcon = {
                         if (uiState.aiPicking) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -432,8 +443,10 @@ private fun CompareDecisionActionsCard(
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.testTag("compare_ai_pick_best_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("compare_ai_pick_best_btn")
                 )
             }
         }
@@ -442,9 +455,17 @@ private fun CompareDecisionActionsCard(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedButton(
                 onClick = onMarkNotDuplicate,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
-            ) { Text("Not a duplicate") }
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
+            ) {
+                Text(
+                    text = "Not a duplicate",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             DangerButton(text = "Clean REMOVE", onClick = onCleanRemove, modifier = Modifier.weight(1f))
         }

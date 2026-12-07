@@ -100,6 +100,7 @@ class Phase4AppleGlassNavUiTest {
         var quickActionsClicked = false
         var backClicked = false
         var showSettingsBtn by mutableStateOf(true)
+        var consolidateToOverflow by mutableStateOf(true)
 
         composeTestRule.setContent {
             SafaiTheme(settings = AppSettings(reduceMotion = true)) {
@@ -112,26 +113,47 @@ class Phase4AppleGlassNavUiTest {
                         title = "Safai",
                         subtitle = "42.0 GB free",
                         onNavigateBack = { backClicked = true },
-                        showSettingsButton = showSettingsBtn
+                        showSettingsButton = showSettingsBtn,
+                        consolidateGlobalActionsToOverflow = consolidateToOverflow
                     )
                 }
             }
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("top_bar_search_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("top_bar_settings_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("top_bar_quick_actions").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("top_bar_back").assertIsDisplayed().performClick()
+        assertTrue(backClicked)
+
+        // Default consolidated overflow menu holds Search, Quick Actions, and Settings
+        composeTestRule.onNodeWithTag("top_bar_overflow_btn").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_bar_search_btn").assertIsDisplayed().performClick()
+
+        composeTestRule.onNodeWithTag("top_bar_overflow_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_bar_settings_btn").assertIsDisplayed().performClick()
+
+        composeTestRule.onNodeWithTag("top_bar_overflow_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_bar_quick_actions").assertIsDisplayed().performClick()
 
         assertTrue(searchClicked)
         assertTrue(settingsClicked)
         assertTrue(quickActionsClicked)
-        assertTrue(backClicked)
 
         showSettingsBtn = false
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_bar_overflow_btn").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("top_bar_settings_btn").assertDoesNotExist()
+
+        // Inline fallback when consolidateGlobalActionsToOverflow = false
+        showSettingsBtn = true
+        consolidateToOverflow = false
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_bar_search_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("top_bar_settings_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("top_bar_quick_actions").assertIsDisplayed()
     }
 
     @Test

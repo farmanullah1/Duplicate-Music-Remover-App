@@ -57,7 +57,9 @@ import com.example.ui.theme.WarmPaperSurface
 import com.example.ui.theme.WarmPaperSurface2
 import com.example.ui.theme.WarmPaperText
 import com.example.ui.theme.WarmPaperTextDim
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 data class WidgetPaletteColors(
@@ -160,15 +162,17 @@ class SafaiGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val theme = resolveWidgetColors(context)
+        val volume = withContext(Dispatchers.IO) {
+            com.example.core.StorageVolumeStats.readExternalOrFallback(
+                fallbackDir = context.filesDir,
+                defaultTotalBytes = 64_000_000_000L,
+                defaultFreeBytes = 16_000_000_000L
+            )
+        }
         provideContent {
-            val statFs = try {
-                StatFs(Environment.getExternalStorageDirectory().path)
-            } catch (e: Exception) {
-                null
-            }
-            val totalBytes = statFs?.totalBytes ?: 64_000_000_000L
-            val freeBytes = statFs?.availableBytes ?: 16_000_000_000L
-            val usedBytes = (totalBytes - freeBytes).coerceAtLeast(0L)
+            val totalBytes = volume.totalBytes
+            val freeBytes = volume.freeBytes
+            val usedBytes = volume.usedBytes
             val usedPercent = if (totalBytes > 0) ((usedBytes.toFloat() / totalBytes) * 100f).toInt() else 0
 
             val scanIntent = Intent(context, MainActivity::class.java).apply {

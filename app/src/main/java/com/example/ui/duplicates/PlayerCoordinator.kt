@@ -11,9 +11,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 class PlayerCoordinator(context: Context) {
-    private val player = ExoPlayer.Builder(context).build().apply {
-        repeatMode = Player.REPEAT_MODE_OFF
-    }
+    private val player: ExoPlayer? = runCatching {
+        ExoPlayer.Builder(context).build().apply {
+            repeatMode = Player.REPEAT_MODE_OFF
+        }
+    }.getOrNull()
 
     data class UiState(
         val activeIndex: Int = 0,
@@ -46,15 +48,18 @@ class PlayerCoordinator(context: Context) {
 
     fun select(i: Int, keepPosition: Boolean = true) {
         if (i !in sources.indices) return
-        val pos = if (keepPosition) player.currentPosition else 0L
-        val wasPlaying = player.isPlaying
-        player.setMediaItem(MediaItem.fromUri(sources[i]))
-        player.prepare()
-        if (pos > 0) {
-            player.seekTo(pos)
+        val p = player ?: return
+        runCatching {
+            val pos = if (keepPosition) p.currentPosition else 0L
+            val wasPlaying = p.isPlaying
+            p.setMediaItem(MediaItem.fromUri(sources[i]))
+            p.prepare()
+            if (pos > 0) {
+                p.seekTo(pos)
+            }
+            p.playWhenReady = wasPlaying
+            _state.update { it.copy(activeIndex = i) }
         }
-        player.playWhenReady = wasPlaying
-        _state.update { it.copy(activeIndex = i) }
     }
 
     /**
@@ -62,26 +67,34 @@ class PlayerCoordinator(context: Context) {
      */
     fun switchTrack(newIndex: Int) {
         if (newIndex == _state.value.activeIndex || newIndex !in sources.indices) return
-        val currentPos = player.currentPosition
-        val wasPlaying = player.isPlaying
-        player.setMediaItem(MediaItem.fromUri(sources[newIndex]))
-        player.prepare()
-        player.seekTo(currentPos)
-        player.playWhenReady = wasPlaying
-        _state.update { it.copy(activeIndex = newIndex) }
+        val p = player ?: return
+        runCatching {
+            val currentPos = p.currentPosition
+            val wasPlaying = p.isPlaying
+            p.setMediaItem(MediaItem.fromUri(sources[newIndex]))
+            p.prepare()
+            p.seekTo(currentPos)
+            p.playWhenReady = wasPlaying
+            _state.update { it.copy(activeIndex = newIndex) }
+        }
     }
 
     fun toggle() {
-        player.playWhenReady = !player.playWhenReady
+        val p = player ?: return
+        runCatching { p.playWhenReady = !p.playWhenReady }
     }
 
     fun pause() {
-        player.playWhenReady = false
+        val p = player ?: return
+        runCatching { p.playWhenReady = false }
     }
 
     fun seek(ms: Long) {
-        player.seekTo(ms)
-        _state.update { it.copy(positionMs = ms) }
+        val p = player ?: return
+        runCatching {
+            p.seekTo(ms)
+            _state.update { it.copy(positionMs = ms) }
+        }
     }
 
     fun setLoop(enabled: Boolean, startMs: Long = 0L, endMs: Long = 0L) {
@@ -95,8 +108,9 @@ class PlayerCoordinator(context: Context) {
     }
 
     fun setLoopWindowFromCurrent(windowSeconds: Int) {
-        val cur = player.currentPosition
-        val dur = player.duration.coerceAtLeast(0L)
+        val p = player ?: return
+        val cur = p.currentPosition
+        val dur = p.duration.coerceAtLeast(0L)
         val windowMs = windowSeconds * 1000L
         val end = (cur + windowMs).coerceAtMost(if (dur > 0) dur else cur + windowMs)
         setLoop(enabled = true, startMs = cur, endMs = end)
@@ -108,20 +122,21 @@ class PlayerCoordinator(context: Context) {
 
     fun startTicker(scope: CoroutineScope) {
         job?.cancel()
+        val p = player ?: return
         job = scope.launch {
             while (isActive) {
-                val curPos = player.currentPosition
-                val dur = player.duration.coerceAtLeast(0)
+                val curPos = p.currentPosition
+                val dur = p.duration.coerceAtLeast(0)
                 val s = _state.value
 
                 if (s.loopEnabled && s.loopEndMs > s.loopStartMs && curPos >= s.loopEndMs) {
-                    player.seekTo(s.loopStartMs)
+                    p.seekTo(s.loopStartMs)
                 }
 
                 _state.update {
                     it.copy(
-                        isPlaying = player.isPlaying,
-                        positionMs = player.currentPosition,
+                        isPlaying = p.isPlaying,
+                        positionMs = p.currentPosition,
                         durationMs = dur
                     )
                 }
@@ -132,7 +147,7 @@ class PlayerCoordinator(context: Context) {
 
     fun release() {
         job?.cancel()
-        player.release()
+        runCatching { player?.release() }
     }
 }
 

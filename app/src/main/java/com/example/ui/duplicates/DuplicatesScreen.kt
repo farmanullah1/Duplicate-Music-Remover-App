@@ -76,6 +76,7 @@ import com.example.ui.components.MetadataEditorDialog
 import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafaiScreenScaffold
 import com.example.ui.components.SelectionBottomBar
+import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.rangeDragSelectable
 import com.example.ui.components.safaiKeyboardShortcuts
@@ -125,7 +126,6 @@ fun DuplicatesScreen(
     )
     val coroutineScope = rememberCoroutineScope()
 
-    var showSortMenu by remember { mutableStateOf(false) }
     var showBatchMenu by remember { mutableStateOf(false) }
     var previewingFile by remember { mutableStateOf<MediaFile?>(null) }
     var fileToEditMetadata by remember { mutableStateOf<MediaFile?>(null) }
@@ -138,14 +138,17 @@ fun DuplicatesScreen(
     var pendingAiGroupForConsent by remember { mutableStateOf<DuplicateGroupUi?>(null) }
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_OFF
-        }
+        runCatching {
+            ExoPlayer.Builder(context).build().apply {
+                repeatMode = Player.REPEAT_MODE_OFF
+            }
+        }.getOrNull()
     }
     var currentlyPlayingPath by remember { mutableStateOf<String?>(null) }
     var auditionProgressMs by remember { mutableLongStateOf(0L) }
 
     DisposableEffect(exoPlayer) {
+        val player = exoPlayer
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
@@ -154,16 +157,17 @@ fun DuplicatesScreen(
                 }
             }
         }
-        exoPlayer.addListener(listener)
+        player?.addListener(listener)
         onDispose {
-            exoPlayer.removeListener(listener)
-            exoPlayer.release()
+            player?.removeListener(listener)
+            runCatching { player?.release() }
         }
     }
 
-    LaunchedEffect(currentlyPlayingPath) {
+    LaunchedEffect(exoPlayer, currentlyPlayingPath) {
+        val player = exoPlayer ?: return@LaunchedEffect
         while (isActive && currentlyPlayingPath != null) {
-            auditionProgressMs = exoPlayer.currentPosition
+            auditionProgressMs = player.currentPosition
             delay(150)
         }
     }
@@ -180,6 +184,26 @@ fun DuplicatesScreen(
         subtitle = if (uiState.allGroups.isNotEmpty()) {
             "${uiState.filteredGroups.size} sets · ${Formatters.formatBytes(uiState.totalReclaimable)} reclaimable"
         } else null,
+        overflowActions = listOf(
+            TopBarOverflowAction(
+                id = "dup_sort_space",
+                label = "Sort: Most space reclaimable",
+                icon = Icons.AutoMirrored.Rounded.Sort,
+                onClick = { viewModel.setSort(DupSort.MOST_SPACE) }
+            ),
+            TopBarOverflowAction(
+                id = "dup_sort_files",
+                label = "Sort: Most duplicate files",
+                icon = Icons.AutoMirrored.Rounded.Sort,
+                onClick = { viewModel.setSort(DupSort.MOST_FILES) }
+            ),
+            TopBarOverflowAction(
+                id = "dup_sort_name",
+                label = "Sort: File name (A-Z)",
+                icon = Icons.AutoMirrored.Rounded.Sort,
+                onClick = { viewModel.setSort(DupSort.NAME) }
+            )
+        ),
         actions = {
             if (uiState.allGroups.isNotEmpty()) {
                 Box {
@@ -265,29 +289,6 @@ fun DuplicatesScreen(
                             }
                         )
                     }
-                }
-            }
-            Box {
-                IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort")
-                }
-                DropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Most space reclaimable") },
-                        onClick = { viewModel.setSort(DupSort.MOST_SPACE); showSortMenu = false }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Most duplicate files") },
-                        onClick = { viewModel.setSort(DupSort.MOST_FILES); showSortMenu = false }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("File name (A-Z)") },
-                        onClick = { viewModel.setSort(DupSort.NAME); showSortMenu = false }
-                    )
                 }
             }
         },
@@ -420,7 +421,7 @@ fun DuplicatesScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                     ) {
                         addDuplicatesControlsSection(
                             context = context,
@@ -503,7 +504,7 @@ fun DuplicatesScreen(
                                         onTick = { haptics.tap() }
                                     ),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                                contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                             ) {
                                 addDuplicateGroupListItems(
                                     headerPrefix = "dup_wide",
@@ -552,7 +553,7 @@ fun DuplicatesScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.lg)
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                     ) {
                         addDuplicatesControlsSection(
                             context = context,
@@ -636,11 +637,11 @@ fun DuplicatesScreen(
             file = file,
             onDismiss = { previewingFile = null },
             onOpen = {
-                val res = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                val res = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onShare = {
-                val res = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                val res = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onRename = { newName -> viewModel.renameFile(file.path, newName, onShowSnackbar) }
@@ -654,7 +655,7 @@ fun DuplicatesScreen(
             onConfirmClean = { target ->
                 groupToConfirmClean = null
                 if (currentlyPlayingPath != null) {
-                    runCatching { exoPlayer.stop() }.onFailure {
+                    runCatching { exoPlayer?.stop() }.onFailure {
                         appContainer.diagnosticsLogger.logWarning(DiagnosticsSubsystem.TRASH, "Audio player stop failed", it.message)
                     }
                     currentlyPlayingPath = null
@@ -681,7 +682,7 @@ fun DuplicatesScreen(
                 showConfirmDeleteForeverDialog = false
                 viewModel.setReviewSheetOpen(false)
                 if (currentlyPlayingPath != null) {
-                    exoPlayer.stop()
+                    runCatching { exoPlayer?.stop() }
                     currentlyPlayingPath = null
                 }
                 viewModel.cleanAllSelected(permanent = true) { batch ->
@@ -692,12 +693,12 @@ fun DuplicatesScreen(
         )
     }
 
-    if (fileToEditMetadata != null) {
+    fileToEditMetadata?.let { targetFile ->
         MetadataEditorDialog(
-            mediaFile = fileToEditMetadata!!,
+            mediaFile = targetFile,
             onSave = { path, title, artist, album ->
                 viewModel.updateMetadata(path, title, artist, album) {
-                    onShowSnackbar("Updated tags for ${fileToEditMetadata!!.name}")
+                    onShowSnackbar("Updated tags for ${targetFile.name}")
                 }
                 fileToEditMetadata = null
             },
@@ -711,7 +712,7 @@ fun DuplicatesScreen(
             selectedBytes = uiState.totalSelectedBytes,
             onMoveToRecycleBin = {
                 if (currentlyPlayingPath != null) {
-                    exoPlayer.stop()
+                    runCatching { exoPlayer?.stop() }
                     currentlyPlayingPath = null
                 }
                 viewModel.cleanAllSelected(permanent = false) { batch ->

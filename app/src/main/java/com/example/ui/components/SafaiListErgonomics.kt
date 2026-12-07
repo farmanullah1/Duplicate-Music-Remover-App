@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import java.io.File
@@ -100,12 +101,15 @@ fun SafaiStickyHeader(
                 if (!trailingActionLabel.isNullOrBlank() && onTrailingAction != null) {
                     TextButton(
                         onClick = onTrailingAction,
-                        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 2.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             text = trailingActionLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }
@@ -150,11 +154,12 @@ fun OneTapIgnoreFolderButton(
         }
     } else {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = modifier
-                .clip(RoundedCornerShape(10.dp))
+                .heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                 .clickable { onIgnoreFolder(folderPath) }
                 .semantics {
                     contentDescription = "Ignore folder $folderName"

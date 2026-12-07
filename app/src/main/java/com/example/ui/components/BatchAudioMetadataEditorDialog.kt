@@ -148,7 +148,7 @@ fun BatchAudioMetadataEditorDialog(
     }
 
     // Auto-prepopulate common artist / album if all or majority share it
-    remember(selectedFiles) {
+    LaunchedEffect(selectedFiles) {
         val commonArt = selectedFiles.mapNotNull { it.artist }.groupBy { it }.maxByOrNull { it.value.size }?.key
         val commonAlb = selectedFiles.mapNotNull { it.album }.groupBy { it }.maxByOrNull { it.value.size }?.key
         if (!commonArt.isNullOrBlank()) batchArtist = commonArt
@@ -324,7 +324,7 @@ fun BatchAudioMetadataEditorDialog(
                     }
                 }
 
-                if (aiError != null) {
+                aiError?.let { errMsg ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = Danger.copy(alpha = 0.14f),
@@ -332,7 +332,7 @@ fun BatchAudioMetadataEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = aiError!!,
+                            text = errMsg,
                             style = MaterialTheme.typography.labelSmall,
                             color = Danger,
                             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp)

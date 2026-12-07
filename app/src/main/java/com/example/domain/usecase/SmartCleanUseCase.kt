@@ -249,10 +249,9 @@ class SmartCleanUseCase(
         val totalReclaim = recoverableBytes + permanentJunkBytes
         val totalItems = buckets.sumOf { it.itemCount }
 
-        val (deviceTotal, currentFree) = runCatching {
-            val statFs = StatFs(Environment.getExternalStorageDirectory().path)
-            statFs.totalBytes to statFs.availableBytes
-        }.getOrDefault(0L to 0L)
+        val volume = com.example.core.StorageVolumeStats.readExternalOrFallback()
+        val deviceTotal = volume.totalBytes
+        val currentFree = volume.freeBytes
 
         return SmartSimulationReport(
             totalItems = totalItems,

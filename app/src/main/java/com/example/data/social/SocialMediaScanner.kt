@@ -1,7 +1,7 @@
 package com.example.data.social
 
 import android.graphics.BitmapFactory
-import android.os.Environment
+import com.example.core.StorageAccess
 import com.example.data.scan.PerceptualHash
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,7 +50,8 @@ class SocialMediaScanner {
     private val videoExtensions = setOf("mp4", "mkv", "mov", "3gp", "webm")
 
     suspend fun scan(rootOverride: File? = null): SocialScanResult = withContext(Dispatchers.IO) {
-        val root = rootOverride ?: Environment.getExternalStorageDirectory()
+        val root = rootOverride ?: StorageAccess.primaryExternalRoot()
+            ?: return@withContext SocialScanResult(emptyMap(), 0L, 0)
         val foundItems = mutableListOf<SocialMediaItem>()
         val seenPaths = HashSet<String>()
         val memeCandidateFiles = mutableListOf<Pair<SocialApp, File>>()

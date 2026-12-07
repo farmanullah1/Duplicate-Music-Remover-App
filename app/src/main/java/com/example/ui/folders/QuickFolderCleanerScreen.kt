@@ -1,6 +1,5 @@
 package com.example.ui.folders
 
-import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -85,10 +84,12 @@ import com.example.ui.components.SafaiStickyHeader
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.SelectionBottomBar
 import com.example.ui.components.ThumbnailImage
+import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.UnifiedFilterBar
 import com.example.ui.components.dragMultiselect
 import com.example.ui.components.safaiKeyboardShortcuts
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -183,6 +184,18 @@ fun QuickFolderCleanerScreen(
         title = "Quick Folder Cleaner",
         subtitle = if (uiState.hasScanned) "${uiState.visibleItems.size} items · ${Formatters.formatBytes(totalVisibleBytes)}" else null,
         onNavigateBack = onNavigateBack,
+        overflowActions = listOf(
+            TopBarOverflowAction(
+                id = "quick_folders_refresh",
+                label = "Rescan Folders",
+                icon = Icons.Rounded.Refresh,
+                enabled = !uiState.isScanning,
+                onClick = {
+                    haptics.tap()
+                    requestScan()
+                }
+            )
+        ),
         actions = {
             if (uiState.visibleItems.isNotEmpty()) {
                 IconButton(
@@ -198,16 +211,6 @@ fun QuickFolderCleanerScreen(
                 ) {
                     Icon(Icons.Rounded.DoneAll, contentDescription = "Select all")
                 }
-            }
-            IconButton(
-                onClick = {
-                    haptics.tap()
-                    requestScan()
-                },
-                enabled = !uiState.isScanning,
-                modifier = Modifier.size(48.dp).testTag("quick_folders_refresh_btn")
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Rescan folders")
             }
         },
         error = errorState,
@@ -235,13 +238,18 @@ fun QuickFolderCleanerScreen(
                                 archivePreview = viewModel.estimateArchiveForSelected()
                             },
                             enabled = !uiState.isCleaning,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("quick_folders_archive_zip_btn")
                         ) {
                             Icon(Icons.Rounded.FolderZip, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Archive ${uiState.selectedPaths.size} to ZIP")
+                            Text(
+                                text = "Archive ${uiState.selectedPaths.size} to ZIP",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     SelectionBottomBar(
@@ -301,7 +309,7 @@ fun QuickFolderCleanerScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -313,16 +321,20 @@ fun QuickFolderCleanerScreen(
                             tint = MaterialTheme.colorScheme.primary,
                             size = 44.dp
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = Formatters.formatBytes(totalVisibleBytes),
                                 style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${uiState.visibleItems.size} file(s) ready to review",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -388,7 +400,10 @@ fun QuickFolderCleanerScreen(
                                 onTick = { haptics.tap() }
                             ),
                         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        contentPadding = PaddingValues(top = Spacing.xxs, bottom = 100.dp)
+                        contentPadding = PaddingValues(
+                            top = Spacing.xxs,
+                            bottom = if (uiState.selectedPaths.isNotEmpty()) 136.dp else Spacing.xxl
+                        )
                     ) {
                         grouped.forEach { (src, list) ->
                             val headerTitle = when (src) {
@@ -514,16 +529,22 @@ fun QuickFolderCleanerScreen(
                         showConfirmDialog = false
                         triggerTrashSelected()
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Move to Trash")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmDialog = false }) {
+                TextButton(
+                    onClick = { showConfirmDialog = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -562,7 +583,7 @@ fun QuickFolderCleanerScreen(
                     onClick = {
                         archivePreview = null
                         val archiveDir = File(
-                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                            com.example.core.StorageAccess.downloadsDirectory(context) ?: context.filesDir,
                             "Safai_Archives"
                         )
                         viewModel.archiveSelectedToZip(archiveDir) { res ->
@@ -577,18 +598,25 @@ fun QuickFolderCleanerScreen(
                                 } else {
                                     onShowSnackbar(msg)
                                 }
-                            } else if (res.error != null) {
-                                onShowSnackbar(res.error!!)
+                            } else {
+                                res.error?.let { onShowSnackbar(it) }
                             }
                         }
                     },
-                    modifier = Modifier.testTag("quick_folders_archive_confirm_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("quick_folders_archive_confirm_btn")
                 ) {
                     Text("Create ZIP")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { archivePreview = null }) {
+                TextButton(
+                    onClick = { archivePreview = null },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -601,11 +629,11 @@ fun QuickFolderCleanerScreen(
             file = activePreview.file,
             onDismiss = { previewItem = null },
             onOpen = {
-                val res = SafeFileActions.openFile(context, File(activePreview.file.path), activePreview.file.mime, c.diagnosticsLogger)
+                val res = SafeFileActions.openFile(context, File(activePreview.file.path), activePreview.file.mime, c.diagnosticsLogger, uriString = activePreview.file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onShare = {
-                val res = SafeFileActions.shareFile(context, File(activePreview.file.path), activePreview.file.mime, c.diagnosticsLogger)
+                val res = SafeFileActions.shareFile(context, File(activePreview.file.path), activePreview.file.mime, c.diagnosticsLogger, uriString = activePreview.file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
             onRename = { newName ->
@@ -672,13 +700,13 @@ private fun QuickFolderItemRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .combinedClickable(
                 onClick = onPreview,
                 onLongClick = onToggleSelect
             )
             .semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             width = 1.dp,

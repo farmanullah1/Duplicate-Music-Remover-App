@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,10 +31,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.Formatters
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
@@ -48,7 +52,7 @@ fun LowSpaceAlertBanner(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
         color = Warning.copy(alpha = 0.14f),
         border = BorderStroke(1.dp, Warning.copy(alpha = 0.45f)),
         modifier = modifier
@@ -97,22 +101,31 @@ fun LowSpaceAlertBanner(
             ) {
                 Button(
                     onClick = onCleanNow,
-                    colors = ButtonDefaults.buttonColors(containerColor = Warning),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).testTag("home_low_space_clean_btn")
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Warning,
+                        contentColor = Color(0xFF0F172A)
+                    ),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("home_low_space_clean_btn")
                 ) {
                     Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Clean Now", fontWeight = FontWeight.Bold)
+                    Text("Clean Now", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onSmartRules,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).testTag("home_low_space_rules_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("home_low_space_rules_btn")
                 ) {
                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Smart Rules")
+                    Text("Smart Rules", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -129,7 +142,7 @@ fun ResumeScanBanner(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         modifier = modifier
@@ -166,18 +179,24 @@ fun ResumeScanBanner(
             ) {
                 Button(
                     onClick = onResume,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).testTag("home_resume_scan_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("home_resume_scan_btn")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Resume Scan")
+                    Text("Resume Scan", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(
                     onClick = onDiscard,
-                    modifier = Modifier.testTag("home_discard_checkpoint_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("home_discard_checkpoint_btn")
                 ) {
-                    Text("Dismiss")
+                    Text("Dismiss", maxLines = 1)
                 }
             }
         }

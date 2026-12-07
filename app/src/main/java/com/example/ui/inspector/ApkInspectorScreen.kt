@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
@@ -46,7 +48,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.*
 import java.io.File
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ApkInspectorScreen(
     onNavigateBack: () -> Unit,
@@ -181,11 +183,18 @@ fun ApkInspectorScreen(
                                 haptics.confirm()
                                 viewModel.lockSelectedInVault { onShowSnackbar(it) }
                             },
-                            modifier = Modifier.testTag("downloads_lock_vault_btn")
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("downloads_lock_vault_btn")
                         ) {
                             Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Move to Private Vault (${selectedPaths.size})")
+                            Text(
+                                text = "Move to Private Vault (${selectedPaths.size})",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     SelectionBottomBar(
@@ -255,7 +264,7 @@ fun ApkInspectorScreen(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -285,12 +294,14 @@ fun ApkInspectorScreen(
                                             viewModel.selectAllSupersededAndCorrupt()
                                             onShowSnackbar("Selected $autoCount duplicate/old installer & download items")
                                         },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.testTag("apk_auto_select_btn")
+                                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("apk_auto_select_btn")
                                     ) {
                                         Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Pick Safe ($autoCount)")
+                                        Text("Pick Safe ($autoCount)", maxLines = 1)
                                     }
                                 }
                             }
@@ -357,7 +368,9 @@ fun ApkInspectorScreen(
                                         onTick = { haptics.tap() }
                                     ),
                                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                contentPadding = PaddingValues(bottom = Spacing.lg)
+                                contentPadding = PaddingValues(
+                                    bottom = if (selectedPaths.isNotEmpty()) 136.dp else Spacing.xxl
+                                )
                             ) {
                                 if (visibleApks.isNotEmpty()) {
                                     stickyHeader(key = "header_apks") {
@@ -424,7 +437,10 @@ fun ApkInspectorScreen(
                     secondaryWeight = 0.60f,
                     primaryPane = {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(end = Spacing.sm, bottom = Spacing.xl),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             summaryHero()
@@ -447,7 +463,7 @@ fun ApkInspectorScreen(
                                     FilePreviewContent(
                                         file = file,
                                         onOpen = {
-                                            val outcome = SafeFileActions.openFile(context, File(file.path), file.mime ?: "*/*", appContainer.diagnosticsLogger)
+                                            val outcome = SafeFileActions.openFile(context, File(file.path), file.mime ?: "*/*", appContainer.diagnosticsLogger, uriString = file.uri)
                                             if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
                                         },
                                         onShare = {
@@ -524,16 +540,22 @@ fun ApkInspectorScreen(
                         showTrashConfirm = false
                         viewModel.trashSelected { onShowSnackbar(it) }
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Move to Recycle Bin")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTrashConfirm = false }) {
+                TextButton(
+                    onClick = { showTrashConfirm = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -573,13 +595,14 @@ fun ApkInspectorScreen(
         )
     }
 
-    if (showPreviewSheet && focusedFile != null) {
-        val file = focusedFile!!
+    val previewFile = focusedFile
+    if (showPreviewSheet && previewFile != null) {
+        val file = previewFile
         FilePreviewSheet(
             file = file,
             onDismiss = { showPreviewSheet = false },
             onOpen = {
-                val outcome = SafeFileActions.openFile(context, File(file.path), file.mime ?: "*/*", appContainer.diagnosticsLogger)
+                val outcome = SafeFileActions.openFile(context, File(file.path), file.mime ?: "*/*", appContainer.diagnosticsLogger, uriString = file.uri)
                 if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
             },
             onShare = {
@@ -598,6 +621,7 @@ fun ApkInspectorScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ApkInspectRow(
     item: ApkInspectItem,
@@ -611,7 +635,7 @@ private fun ApkInspectRow(
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
@@ -619,7 +643,7 @@ private fun ApkInspectRow(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .clickable(onClick = onToggle)
             .testTag("apk_item_${item.fileName}")
     ) {
@@ -664,7 +688,10 @@ private fun ApkInspectRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     when {
                         item.isCorrupt -> SafetyBadgeChip(
                             text = "Corrupt Archive",
@@ -697,6 +724,7 @@ private fun ApkInspectRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OldDownloadRow(
     item: OldDownloadItem,
@@ -706,7 +734,7 @@ private fun OldDownloadRow(
     onPreview: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
@@ -714,7 +742,7 @@ private fun OldDownloadRow(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .clickable(onClick = onToggle)
             .testTag("download_item_${item.fileName}")
     ) {
@@ -744,7 +772,10 @@ private fun OldDownloadRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (item.isArchive || item.isDuplicateDownload) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         if (item.isArchive) {
                             SafetyBadgeChip(
                                 text = "Archive",

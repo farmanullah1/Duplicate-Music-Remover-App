@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
@@ -32,6 +34,7 @@ import com.example.ui.components.IconBadge
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -58,10 +61,11 @@ fun WeeklySavingsGoalCard(
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
@@ -75,12 +79,15 @@ fun WeeklySavingsGoalCard(
                         text = "Weekly Savings Goal",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (settings.cleanupStreakWeeks > 0 || settings.bestStreakWeeks > 0) {
                         val best = maxOf(settings.bestStreakWeeks, settings.cleanupStreakWeeks)
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.testTag("home_streak_card")
                         ) {
@@ -88,6 +95,7 @@ fun WeeklySavingsGoalCard(
                                 text = "${settings.cleanupStreakWeeks}w · Best ${best}w",
                                 style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -95,6 +103,7 @@ fun WeeklySavingsGoalCard(
                 }
                 TextButton(
                     onClick = { showGoalDialog = true },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("home_goal_edit_btn")
@@ -102,7 +111,8 @@ fun WeeklySavingsGoalCard(
                     Text(
                         text = "Target: ${Formatters.formatBytes(target)}",
                         style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
                 }
             }
@@ -171,7 +181,11 @@ fun WeeklySavingsGoalCard(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showGoalDialog = false }) {
+                TextButton(
+                    onClick = { showGoalDialog = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Close")
                 }
             }
@@ -222,11 +236,12 @@ fun AiCleanupAdvisorCard(
                 FilledTonalButton(
                     onClick = onAnalyze,
                     enabled = state !is AiAdvisorUiState.Loading,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("home_ai_analyze_btn")
                 ) {
-                    Text(if (state is AiAdvisorUiState.Success) "Refresh" else "Analyze")
+                    Text(if (state is AiAdvisorUiState.Success) "Refresh" else "Analyze", maxLines = 1)
                 }
             }
 
@@ -259,27 +274,40 @@ fun AiCleanupAdvisorCard(
                     }
                     is AiAdvisorUiState.Error -> {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(Spacing.sm),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = current.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = current.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { onActionClick(AdvisorTargetTool.SMART_CLEAN) },
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_ai_offline_fallback_btn")
+                                ) {
+                                    Text("Use Offline Smart Clean", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -425,6 +453,7 @@ fun SmartCleanPlanSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(Spacing.lg)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -512,15 +541,15 @@ fun SmartCleanPlanSheet(
                 if (onSimulate != null && selectedPaths.isNotEmpty()) {
                     OutlinedButton(
                         onClick = { onSimulate(selectedPaths) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("smart_clean_simulate_btn")
                     ) {
                         Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Simulate Dry Run (Preview Impact)", fontWeight = FontWeight.SemiBold)
+                        Text("Simulate Dry Run (Preview Impact)", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -560,10 +589,10 @@ fun SmartCleanPlanSheet(
                         )
                         OutlinedButton(
                             onClick = onDismiss,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             Text("Close")
                         }
@@ -626,6 +655,7 @@ fun SmartSimulationSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(Spacing.lg)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -765,10 +795,12 @@ fun SmartSimulationSheet(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(48.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
                 ) {
-                    Text("Back")
+                    Text("Back", maxLines = 1)
                 }
                 PrimaryButton(
                     text = "Confirm Clean",

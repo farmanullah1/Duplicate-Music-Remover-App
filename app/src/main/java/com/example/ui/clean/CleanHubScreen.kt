@@ -190,18 +190,21 @@ fun CleanHubContent(
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                SafetyBadgeChip(
-                                    text = "Recycle Bin Safe",
-                                    icon = Icons.Rounded.VerifiedUser,
-                                    tint = Color.White
-                                )
+                                Box(modifier = Modifier.weight(1f)) {
+                                    SafetyBadgeChip(
+                                        text = "Recycle Bin Safe",
+                                        icon = Icons.Rounded.VerifiedUser,
+                                        tint = Color.White
+                                    )
+                                }
                                 Text(
                                     text = Formatters.formatBytes(reclaimable),
                                     style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                                    color = Color.White
+                                    color = Color.White,
+                                    maxLines = 1
                                 )
                             }
                             Text(

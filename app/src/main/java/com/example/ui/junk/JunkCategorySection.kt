@@ -65,86 +65,98 @@ internal fun JunkCleanupTabContent(
                 modifier = Modifier.padding(Spacing.md)
             )
         } else if (categories.isEmpty() && !isScanning) {
-            Column(
+            LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween
+                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                EmptyState(
-                    icon = Icons.Rounded.CleaningServices,
-                    illustrationRes = R.drawable.img_empty_clean,
-                    title = stringResource(R.string.junk_scan_title),
-                    message = stringResource(R.string.junk_scan_desc),
-                    actionLabel = stringResource(R.string.junk_scan_button),
-                    onAction = onRequestJunkScan,
-                    modifier = Modifier.weight(1f)
-                )
-                SafaiCard(
-                    tonal = true,
-                    onClick = onNavigateToQuickFolders,
-                    modifier = Modifier
-                        .padding(horizontal = Spacing.md, vertical = Spacing.xxs)
-                        .testTag("junk_quick_folders_card")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                item {
+                    EmptyState(
+                        icon = Icons.Rounded.CleaningServices,
+                        illustrationRes = R.drawable.img_empty_clean,
+                        title = stringResource(R.string.junk_scan_title),
+                        message = stringResource(R.string.junk_scan_desc),
+                        actionLabel = stringResource(R.string.junk_scan_button),
+                        onAction = onRequestJunkScan,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    SafaiCard(
+                        tonal = true,
+                        onClick = onNavigateToQuickFolders,
+                        modifier = Modifier.testTag("junk_quick_folders_card")
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            IconBadge(Icons.Rounded.FolderDelete, CatAudio, size = 40.dp)
-                            Column {
-                                Text(
-                                    text = "Quick Folder Cleaner",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "WhatsApp, Downloads & Screenshots",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                IconBadge(Icons.Rounded.FolderDelete, CatAudio, size = 40.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Quick Folder Cleaner",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "WhatsApp, Downloads & Screenshots",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                         }
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                     }
                 }
-
-                SafaiCard(
-                    tonal = true,
-                    onClick = onNavigateToApkInspector,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                item {
+                    SafaiCard(
+                        tonal = true,
+                        onClick = onNavigateToApkInspector
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            IconBadge(Icons.Rounded.InstallMobile, Gold400, size = 40.dp)
-                            Column {
-                                Text(
-                                    text = "Inspect APK Installers & Downloads",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Detect superseded versions & corrupt installers",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                IconBadge(Icons.Rounded.InstallMobile, Gold400, size = 40.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Inspect APK Installers & Downloads",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Detect superseded versions & corrupt installers",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                         }
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                     }
                 }
+                item { Spacer(Modifier.height(Spacing.lg)) }
             }
         } else if (isScanning) {
             Column(
@@ -183,13 +195,15 @@ internal fun JunkCleanupTabContent(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Junk & Cache Detected",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             AnimatedCounterText(
                                 value = totalFoundBytes,
@@ -204,12 +218,13 @@ internal fun JunkCleanupTabContent(
                         }
                         OutlinedButton(
                             onClick = onRequestJunkScan,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(Sizes.iconSm))
                             Spacer(Modifier.width(4.dp))
-                            Text("Rescan")
+                            Text("Rescan", maxLines = 1)
                         }
                     }
                 }
@@ -374,7 +389,7 @@ internal fun JunkCategoryCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -383,7 +398,7 @@ internal fun JunkCategoryCard(
             ) {
                 Checkbox(checked = isSelected, onCheckedChange = { onToggle() })
                 IconBadge(icon = icon, tint = color, size = 40.dp)
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium,
@@ -399,12 +414,14 @@ internal fun JunkCategoryCard(
                             else -> "${category.items.size} items · ${Formatters.formatBytes(category.totalBytes)}"
                         },
                         style = MonoMetricStyle.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            IconButton(onClick = { expanded = !expanded }) {
+            IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = if (expanded) "Collapse" else "Expand"
@@ -420,7 +437,7 @@ internal fun JunkCategoryCard(
             if (onCleanCategory != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -430,16 +447,22 @@ internal fun JunkCategoryCard(
                             "Zero-byte leftover files (.nomedia / .keep protected)"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
                     )
                     OutlinedButton(
                         onClick = { onCleanCategory(category.kind) },
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (category.kind == JunkKind.EMPTY_FOLDER) "Purge Folders" else "Purge Files", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = if (category.kind == JunkKind.EMPTY_FOLDER) "Purge Folders" else "Purge Files",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
                     }
                 }
                 Spacer(Modifier.height(Spacing.xs))

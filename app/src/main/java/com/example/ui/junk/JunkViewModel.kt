@@ -330,7 +330,7 @@ class JunkViewModel(
                 }
 
                 // Legacy fallback when safeCleanupUseCase is omitted (e.g. unit tests)
-                val statBefore = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+                val statBefore = com.example.core.StorageVolumeStats.availableBytes(defaultFreeBytes = 0L)
                 val curSettings = settingsRepository.flow.first()
                 val protectedFolders = curSettings.protectedFolders
 
@@ -411,7 +411,7 @@ class JunkViewModel(
                     }
                 }
 
-                val statAfter = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+                val statAfter = com.example.core.StorageVolumeStats.availableBytes(defaultFreeBytes = 0L)
                 val measuredPermFreed = if (permanentlyDeletedBytes > 0L) {
                     (statAfter - statBefore).coerceAtLeast(permanentlyDeletedBytes)
                 } else {

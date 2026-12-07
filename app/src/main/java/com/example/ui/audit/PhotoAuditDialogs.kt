@@ -52,6 +52,7 @@ import com.example.data.quality.BurstShotCluster
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.ImageCurtainComparison
 import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -74,13 +75,17 @@ internal fun PhotoAuditCompareDialog(
                 fileA = first.file,
                 fileB = second.file,
                 onOpenFile = { f ->
-                    val res = SafeFileActions.openFile(context, File(f.path), f.mime, diagnostics)
+                    val res = SafeFileActions.openFile(context, File(f.path), f.mime, diagnostics, uriString = f.uri)
                     if (!res.success && res.message != null) onShowSnackbar(res.message)
                 }
             )
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Done") }
         }
     )
 }
@@ -129,13 +134,15 @@ internal fun ExifPrivacyAuditDialog(
                     OutlinedButton(
                         onClick = onAuditAllScanned,
                         enabled = !isExifBusy,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("exif_scan_all_btn")
                     ) {
                         Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Audit All Scanned Photos ($totalScannedCount)")
+                        Text("Audit All Scanned Photos ($totalScannedCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -144,17 +151,28 @@ internal fun ExifPrivacyAuditDialog(
             if (infos.isNotEmpty()) {
                 Button(
                     onClick = { onStripMetadata(infos.map { it.path }) },
-                    modifier = Modifier.testTag("exif_strip_confirm_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("exif_strip_confirm_btn")
                 ) {
                     Text("Strip Metadata (${infos.size})")
                 }
             } else {
-                TextButton(onClick = onDismiss) { Text("OK") }
+                TextButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("OK") }
             }
         },
         dismissButton = {
             if (infos.isNotEmpty()) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Cancel") }
             }
         }
     )
@@ -186,7 +204,7 @@ internal fun BurstShotPickerDialog(
                 ) {
                     items(clusters, key = { it.burstGroupKey }) { cluster ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
@@ -199,7 +217,7 @@ internal fun BurstShotPickerDialog(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
@@ -213,7 +231,9 @@ internal fun BurstShotPickerDialog(
                                         Text(
                                             text = cluster.bestShot.badgeReason,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     SafetyBadgeChip(
@@ -268,7 +288,7 @@ internal fun BurstShotPickerDialog(
                                 Button(
                                     onClick = { onKeepBestAndTrashRest(cluster) },
                                     enabled = !isBusy,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -276,7 +296,7 @@ internal fun BurstShotPickerDialog(
                                 ) {
                                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Keep Best & Trash ${cluster.candidatesToTrash.size}")
+                                    Text("Keep Best & Trash ${cluster.candidatesToTrash.size}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -287,7 +307,10 @@ internal fun BurstShotPickerDialog(
         confirmButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.testTag("burst_picker_done_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("burst_picker_done_btn")
             ) {
                 Text("Done")
             }

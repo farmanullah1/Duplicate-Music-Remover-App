@@ -354,15 +354,22 @@ class DuplicatesViewModel(
     }
 
     fun toggleFileKeep(group: DuplicateGroupUi, filePath: String): Boolean {
+        val protected = uiState.value.protectedFolders
         val overrides = _fileKeepOverrides.value.toMutableMap()
-        val currentKeep = overrides[filePath] ?: group.files.find { it.file.path == filePath }?.recommendedKeep ?: true
+        val isTargetProtected = isPathProtected(filePath, protected)
+        val currentKeep = overrides[filePath] ?: if (isTargetProtected) true else {
+            group.files.find { it.file.path == filePath }?.recommendedKeep ?: true
+        }
 
         // If currently KEEP, user wants to switch to REMOVE.
-        // Hard rule: ensure at least one KEEP remains in group!
+        // Hard rules: protected folder files cannot be unmarked KEEP, and at least one KEEP must remain in group!
         if (currentKeep) {
+            if (isTargetProtected) {
+                return false
+            }
             val keepCount = group.files.count { m ->
                 if (m.file.path == filePath) false
-                else overrides[m.file.path] ?: m.recommendedKeep
+                else overrides[m.file.path] ?: if (isPathProtected(m.file.path, protected)) true else m.recommendedKeep
             }
             if (keepCount == 0) {
                 return false // Blocked! Last remaining keep cannot be removed
@@ -417,6 +424,7 @@ class DuplicatesViewModel(
     }
 
     fun applyGroupStrategy(group: DuplicateGroupUi, strategy: KeepStrategy) {
+        val protected = uiState.value.protectedFolders
         if (strategy == KeepStrategy.SHARPEST) {
             viewModelScope.launch {
                 val keeper = withContext(Dispatchers.IO) {
@@ -429,7 +437,8 @@ class DuplicatesViewModel(
                 } ?: return@launch
                 val overrides = _fileKeepOverrides.value.toMutableMap()
                 group.files.forEach { member ->
-                    overrides[member.file.path] = (member.file.path == keeper.file.path)
+                    overrides[member.file.path] = (member.file.path == keeper.file.path) ||
+                        isPathProtected(member.file.path, protected)
                 }
                 _fileKeepOverrides.value = overrides
             }
@@ -458,7 +467,8 @@ class DuplicatesViewModel(
 
         val overrides = _fileKeepOverrides.value.toMutableMap()
         group.files.forEach { member ->
-            overrides[member.file.path] = (member.file.path == keeper.file.path)
+            overrides[member.file.path] = (member.file.path == keeper.file.path) ||
+                isPathProtected(member.file.path, protected)
         }
         _fileKeepOverrides.value = overrides
     }
@@ -729,14 +739,20 @@ class DuplicatesViewModel(
     fun cleanGroup(group: DuplicateGroupUi, onFinished: (BatchResult) -> Unit) {
         viewModelScope.launch {
             try {
-                val overrides = _fileKeepOverrides.value
+                val state = uiState.value
+                val overrides = state.fileKeepOverrides
+                val protected = state.protectedFolders
                 var filesToRemove = group.files.filter { m ->
-                    !(overrides[m.file.path] ?: m.recommendedKeep)
+                    !isPathProtected(m.file.path, protected) && !(overrides[m.file.path] ?: m.recommendedKeep)
                 }.map { it.file }
 
                 if (filesToRemove.isEmpty() && group.files.size > 1) {
-                    val keeper = group.files.firstOrNull { it.recommendedKeep } ?: group.files.first()
-                    filesToRemove = group.files.filter { it.file.path != keeper.file.path }.map { it.file }
+                    val keeper = group.files.firstOrNull { isPathProtected(it.file.path, protected) }
+                        ?: group.files.firstOrNull { it.recommendedKeep }
+                        ?: group.files.first()
+                    filesToRemove = group.files.filter {
+                        it.file.path != keeper.file.path && !isPathProtected(it.file.path, protected)
+                    }.map { it.file }
                 }
 
                 if (filesToRemove.isNotEmpty()) {
@@ -773,13 +789,15 @@ class DuplicatesViewModel(
             try {
                 val state = uiState.value
                 val overrides = state.fileKeepOverrides
+                val protected = state.protectedFolders
                 val requests = mutableMapOf<Long, MutableList<MediaFile>>()
 
                 for (g in state.allGroups) {
                     val list = mutableListOf<MediaFile>()
                     for (m in g.files) {
-                        val isKeep = overrides[m.file.path] ?: m.recommendedKeep
-                        if (!isKeep) {
+                        val isProtected = isPathProtected(m.file.path, protected)
+                        val isKeep = overrides[m.file.path] ?: if (isProtected) true else m.recommendedKeep
+                        if (!isKeep && !isProtected) {
                             list.add(m.file)
                         }
                     }

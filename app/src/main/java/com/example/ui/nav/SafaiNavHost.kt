@@ -39,6 +39,25 @@ import com.example.ui.tools.ToolsHubScreen
 import com.example.ui.vault.PrivateVaultScreen
 import kotlinx.coroutines.launch
 
+internal fun NavHostController.navigateSafely(
+    route: String,
+    popToHomeIfPresent: Boolean = false,
+    restore: Boolean = false
+) {
+    runCatching {
+        val hasHome = popToHomeIfPresent && runCatching { getBackStackEntry(Route.Home.path) }.isSuccess
+        navigate(route) {
+            if (hasHome) {
+                popUpTo(Route.Home.path) { saveState = restore }
+            }
+            launchSingleTop = true
+            if (restore && hasHome) {
+                restoreState = true
+            }
+        }
+    }
+}
+
 @Composable
 fun SafaiNavHost(
     navController: NavHostController,
@@ -48,6 +67,9 @@ fun SafaiNavHost(
     modifier: Modifier = Modifier,
     autoOpenSmartClean: Boolean = false,
     onConsumeAutoSmartClean: () -> Unit = {},
+    autoStartScan: Boolean = false,
+    onConsumeAutoStartScan: () -> Unit = {},
+    onTriggerAutoScan: () -> Unit = {},
     onTriggerSmartClean: () -> Unit = {},
     autoFocusSearch: Boolean = false,
     onConsumeAutoFocusSearch: () -> Unit = {},
@@ -76,11 +98,7 @@ fun SafaiNavHost(
     }
 
     fun navigateToSettings() {
-        navController.navigate(Route.Settings.path) {
-            popUpTo(Route.Home.path) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
+        navController.navigateSafely(Route.Settings.path, popToHomeIfPresent = true, restore = true)
     }
 
     NavHost(
@@ -113,8 +131,14 @@ fun SafaiNavHost(
         composable(Route.Onboarding.path) {
             OnboardingScreen(
                 onFinished = { startScan ->
-                    navController.navigate(Route.Home.path) {
-                        popUpTo(Route.Onboarding.path) { inclusive = true }
+                    if (startScan) {
+                        onTriggerAutoScan()
+                    }
+                    runCatching {
+                        navController.navigate(Route.Home.path) {
+                            popUpTo(Route.Onboarding.path) { inclusive = true }
+                            launchSingleTop = true
+                        }
                     }
                 }
             )
@@ -123,23 +147,25 @@ fun SafaiNavHost(
         composable(Route.Home.path) {
             HomeScreen(
                 onNavigateToDuplicates = { cat ->
-                    if (cat != null) navController.navigate("duplicates?category=$cat")
-                    else navController.navigate(Route.Duplicates.path)
+                    if (cat != null) navController.navigateSafely("duplicates?category=$cat")
+                    else navController.navigateSafely(Route.Duplicates.path)
                 },
-                onNavigateToJunk = { navController.navigate(Route.Junk.path) },
-                onNavigateToStorage = { navController.navigate(Route.Storage.path) },
-                onNavigateToRecycleBin = { navController.navigate(Route.RecycleBin.path) },
-                onNavigateToStudio = { navController.navigate(Route.AiMusicStudio.path) },
-                onNavigateToCompressor = { navController.navigate(Route.Compressor.path) },
-                onNavigateToSocialCleaner = { navController.navigate(Route.SocialCleaner.path) },
-                onNavigateToPhotoAudit = { navController.navigate(Route.PhotoAudit.path) },
-                onNavigateToPrivateVault = { navController.navigate(Route.PrivateVault.path) },
-                onNavigateToApkInspector = { navController.navigate(Route.ApkInspector.path) },
-                onNavigateToQuickFolders = { navController.navigate(Route.QuickFolders.path) },
-                onNavigateToRoute = { route -> navController.navigate(route.path) },
+                onNavigateToJunk = { navController.navigateSafely(Route.Junk.path) },
+                onNavigateToStorage = { navController.navigateSafely(Route.Storage.path) },
+                onNavigateToRecycleBin = { navController.navigateSafely(Route.RecycleBin.path) },
+                onNavigateToStudio = { navController.navigateSafely(Route.AiMusicStudio.path) },
+                onNavigateToCompressor = { navController.navigateSafely(Route.Compressor.path) },
+                onNavigateToSocialCleaner = { navController.navigateSafely(Route.SocialCleaner.path) },
+                onNavigateToPhotoAudit = { navController.navigateSafely(Route.PhotoAudit.path) },
+                onNavigateToPrivateVault = { navController.navigateSafely(Route.PrivateVault.path) },
+                onNavigateToApkInspector = { navController.navigateSafely(Route.ApkInspector.path) },
+                onNavigateToQuickFolders = { navController.navigateSafely(Route.QuickFolders.path) },
+                onNavigateToRoute = { route -> navController.navigateSafely(route.path) },
                 onOpenDiagnostics = { navigateToSettings() },
                 autoOpenSmartClean = autoOpenSmartClean,
                 onConsumeAutoSmartClean = onConsumeAutoSmartClean,
+                autoStartScan = autoStartScan,
+                onConsumeAutoStartScan = onConsumeAutoStartScan,
                 autoFocusSearch = autoFocusSearch,
                 onConsumeAutoFocusSearch = onConsumeAutoFocusSearch,
                 onShowSnackbar = { showSnackbar(it) },
@@ -151,32 +177,28 @@ fun SafaiNavHost(
             CleanHubScreen(
                 onSmartClean = onTriggerSmartClean,
                 onNavigateToDuplicates = { cat ->
-                    if (cat != null) navController.navigate("duplicates?category=$cat")
-                    else navController.navigate(Route.Duplicates.path)
+                    if (cat != null) navController.navigateSafely("duplicates?category=$cat")
+                    else navController.navigateSafely(Route.Duplicates.path)
                 },
-                onNavigateToPhotoAudit = { navController.navigate(Route.PhotoAudit.path) },
-                onNavigateToJunk = { navController.navigate(Route.Junk.path) },
-                onNavigateToQuickFolders = { navController.navigate(Route.QuickFolders.path) },
-                onNavigateToSocialCleaner = { navController.navigate(Route.SocialCleaner.path) },
-                onNavigateToApkInspector = { navController.navigate(Route.ApkInspector.path) },
+                onNavigateToPhotoAudit = { navController.navigateSafely(Route.PhotoAudit.path) },
+                onNavigateToJunk = { navController.navigateSafely(Route.Junk.path) },
+                onNavigateToQuickFolders = { navController.navigateSafely(Route.QuickFolders.path) },
+                onNavigateToSocialCleaner = { navController.navigateSafely(Route.SocialCleaner.path) },
+                onNavigateToApkInspector = { navController.navigateSafely(Route.ApkInspector.path) },
                 onNavigateToScan = {
-                    navController.navigate(Route.Home.path) {
-                        popUpTo(Route.Home.path) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                    navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true, restore = true)
                 }
             )
         }
 
         composable(Route.Tools.path) {
             ToolsHubScreen(
-                onNavigateToPrivateVault = { navController.navigate(Route.PrivateVault.path) },
-                onNavigateToCompressor = { navController.navigate(Route.Compressor.path) },
-                onNavigateToStudio = { navController.navigate(Route.AiMusicStudio.path) },
-                onNavigateToRecycleBin = { navController.navigate(Route.RecycleBin.path) },
-                onNavigateToSmartRules = { navController.navigate(Route.SmartRules.path) },
-                onNavigateToCleanupHistory = { navController.navigate(Route.CleanupHistory.path) },
+                onNavigateToPrivateVault = { navController.navigateSafely(Route.PrivateVault.path) },
+                onNavigateToCompressor = { navController.navigateSafely(Route.Compressor.path) },
+                onNavigateToStudio = { navController.navigateSafely(Route.AiMusicStudio.path) },
+                onNavigateToRecycleBin = { navController.navigateSafely(Route.RecycleBin.path) },
+                onNavigateToSmartRules = { navController.navigateSafely(Route.SmartRules.path) },
+                onNavigateToCleanupHistory = { navController.navigateSafely(Route.CleanupHistory.path) },
                 onNavigateToSettings = { navigateToSettings() }
             )
         }
@@ -193,9 +215,9 @@ fun SafaiNavHost(
             DuplicatesScreen(
                 initialCategory = cat,
                 onNavigateToCompare = { groupId ->
-                    navController.navigate(Route.Compare.go(groupId))
+                    navController.navigateSafely(Route.Compare.go(groupId))
                 },
-                onNavigateToScan = { navController.navigate(Route.Home.path) },
+                onNavigateToScan = { navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true) },
                 onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) },
                 onShowSnackbar = { showSnackbar(it) }
@@ -211,9 +233,7 @@ fun SafaiNavHost(
                 groupId = groupId,
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Duplicates.path) {
-                            popUpTo(Route.Home.path)
-                        }
+                        navController.navigateSafely(Route.Duplicates.path, popToHomeIfPresent = true)
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
@@ -225,7 +245,7 @@ fun SafaiNavHost(
             com.example.ui.compress.MediaCompressorScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
@@ -237,7 +257,7 @@ fun SafaiNavHost(
             AiMusicStudioScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onShowSnackbar = { showSnackbar(it) }
@@ -248,7 +268,7 @@ fun SafaiNavHost(
             SocialCleanerScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
@@ -261,7 +281,7 @@ fun SafaiNavHost(
             QuickFolderCleanerScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
@@ -274,10 +294,10 @@ fun SafaiNavHost(
             PhotoAuditScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
-                onNavigateToScan = { navController.navigate(Route.Home.path) },
+                onNavigateToScan = { navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true) },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) },
                 onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) }
@@ -288,7 +308,7 @@ fun SafaiNavHost(
             PrivateVaultScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
@@ -302,7 +322,7 @@ fun SafaiNavHost(
             ApkInspectorScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
@@ -315,8 +335,8 @@ fun SafaiNavHost(
             JunkScreen(
                 onShowSnackbar = { showSnackbar(it) },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) },
-                onNavigateToApkInspector = { navController.navigate(Route.ApkInspector.path) },
-                onNavigateToQuickFolders = { navController.navigate(Route.QuickFolders.path) },
+                onNavigateToApkInspector = { navController.navigateSafely(Route.ApkInspector.path) },
+                onNavigateToQuickFolders = { navController.navigateSafely(Route.QuickFolders.path) },
                 onOpenDiagnostics = { navigateToSettings() }
             )
         }
@@ -324,10 +344,10 @@ fun SafaiNavHost(
         composable(Route.Storage.path) {
             StorageScreen(
                 onNavigateBack = null,
-                onNavigateToCompressor = { navController.navigate(Route.Compressor.path) },
+                onNavigateToCompressor = { navController.navigateSafely(Route.Compressor.path) },
                 onNavigateToDuplicates = { cat ->
-                    if (cat != null) navController.navigate("duplicates?category=$cat")
-                    else navController.navigate(Route.Duplicates.path)
+                    if (cat != null) navController.navigateSafely("duplicates?category=$cat")
+                    else navController.navigateSafely(Route.Duplicates.path)
                 },
                 onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) },
@@ -339,10 +359,10 @@ fun SafaiNavHost(
             RecycleBinScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
-                onOpenHistory = { navController.navigate(Route.CleanupHistory.path) },
+                onOpenHistory = { navController.navigateSafely(Route.CleanupHistory.path) },
                 onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) }
             )
@@ -352,7 +372,7 @@ fun SafaiNavHost(
             CleanupHistoryScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
@@ -364,7 +384,7 @@ fun SafaiNavHost(
             SmartCleanRulesScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
                 onShowSnackbar = { showSnackbar(it) }
@@ -376,7 +396,7 @@ fun SafaiNavHost(
                 onShowSnackbar = { showSnackbar(it) },
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
-                        navController.navigate(Route.Home.path)
+                        navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 }
             )

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.GlassBottomSheet
 import com.example.ui.components.IconBadge
@@ -89,9 +90,12 @@ fun HomeToolCustomizerSheet(
                         haptics.tap()
                         onResetDefaults()
                     },
-                    modifier = Modifier.testTag("customize_tools_reset_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("customize_tools_reset_btn")
                 ) {
-                    Text("Reset")
+                    Text("Reset", maxLines = 1)
                 }
             }
 
@@ -130,12 +134,16 @@ fun HomeToolCustomizerSheet(
                                     text = meta.title,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = if (isVisible) "Visible on Home" else "Hidden from Home",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -193,9 +201,10 @@ fun HomeToolCustomizerSheet(
 
             Button(
                 onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("customize_tools_done_btn")
             ) {
                 Text("Done")

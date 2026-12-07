@@ -10,7 +10,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
@@ -40,7 +42,7 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecycleBinScreen(
     onNavigateBack: () -> Unit,
@@ -93,44 +95,49 @@ fun RecycleBinScreen(
         title = stringResource(R.string.recycle_bin_title),
         subtitle = if (uiState.totalCount > 0) "${uiState.totalCount} files · ${Formatters.formatBytes(uiState.totalBytes)}" else null,
         onNavigateBack = onNavigateBack,
-        actions = {
+        overflowActions = buildList {
             if (onOpenHistory != null) {
-                IconButton(
-                    onClick = onOpenHistory,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("recycle_bin_history_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.History,
-                        contentDescription = "Cleanup activity timeline",
-                        tint = MaterialTheme.colorScheme.onSurface
+                add(
+                    TopBarOverflowAction(
+                        id = "recycle_bin_history",
+                        label = "Cleanup Timeline",
+                        icon = Icons.Rounded.History,
+                        onClick = onOpenHistory
                     )
-                }
+                )
             }
             if (uiState.items.isNotEmpty()) {
-                IconButton(
-                    onClick = {
-                        pendingExportIds = if (uiState.isSelectionMode) uiState.selectedIds.toList() else null
-                        zipExportLauncher.launch("safai_recycle_bin_${System.currentTimeMillis()}.zip")
-                    },
-                    enabled = !uiState.isExporting,
+                add(
+                    TopBarOverflowAction(
+                        id = "export_recycle_zip",
+                        label = if (uiState.isExporting) "Exporting ZIP…" else "Export ZIP Archive",
+                        icon = Icons.Rounded.FolderZip,
+                        enabled = !uiState.isExporting,
+                        onClick = {
+                            pendingExportIds = if (uiState.isSelectionMode) uiState.selectedIds.toList() else null
+                            zipExportLauncher.launch("safai_recycle_bin_${System.currentTimeMillis()}.zip")
+                        }
+                    )
+                )
+                add(
+                    TopBarOverflowAction(
+                        id = "empty_recycle_bin",
+                        label = "Empty Recycle Bin",
+                        icon = Icons.Rounded.DeleteForever,
+                        isDestructive = true,
+                        onClick = { showEmptyConfirm = true }
+                    )
+                )
+            }
+        },
+        actions = {
+            if (uiState.isExporting) {
+                CircularProgressIndicator(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("export_recycle_zip_btn")
-                ) {
-                    if (uiState.isExporting) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Rounded.FolderZip, contentDescription = "Export ZIP archive", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                TextButton(
-                    onClick = { showEmptyConfirm = true },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Empty Bin", color = Danger, fontWeight = FontWeight.Bold)
-                }
+                        .padding(horizontal = Spacing.xs)
+                        .size(20.dp),
+                    strokeWidth = 2.dp
+                )
             }
         },
         error = errorState,
@@ -174,17 +181,21 @@ fun RecycleBinScreen(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${uiState.totalCount} files · ${Formatters.formatBytes(uiState.totalBytes)}",
-                                    style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "Auto-deleted after ${uiState.retentionDays} days",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconBadge(
@@ -217,18 +228,22 @@ fun RecycleBinScreen(
                     )
 
                     if (uiState.isSelectionMode) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             Text(
                                 text = "${uiState.selectedIds.size} selected",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
                                 Button(
                                     onClick = {
                                         viewModel.restore(uiState.selectedIds.toList()) { res ->
@@ -241,11 +256,12 @@ fun RecycleBinScreen(
                                             onShowSnackbar("Restored ${res.restored} file(s)$suffix")
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
                                     Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null, modifier = Modifier.size(Sizes.iconSm))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Restore")
+                                    Text("Restore", maxLines = 1)
                                 }
 
                                 DangerButton(
@@ -274,7 +290,7 @@ fun RecycleBinScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                            contentPadding = PaddingValues(bottom = Spacing.lg)
+                            contentPadding = PaddingValues(bottom = Spacing.xxl)
                         ) {
                             items(uiState.filteredItems, key = { it.id }) { item ->
                                 val isSelected = item.id in uiState.selectedIds
@@ -303,7 +319,10 @@ fun RecycleBinScreen(
                     secondaryWeight = 0.62f,
                     primaryPane = {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(end = Spacing.sm, bottom = Spacing.xl),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             Spacer(Modifier.height(Spacing.xxs))
@@ -346,16 +365,22 @@ fun RecycleBinScreen(
                             onShowSnackbar("Deleted selected files permanently")
                         }
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Delete Permanently")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteForeverConfirm = false }) {
+                TextButton(
+                    onClick = { showDeleteForeverConfirm = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -380,16 +405,22 @@ fun RecycleBinScreen(
                             onShowSnackbar("Recycle Bin emptied")
                         }
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
-                    )
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Empty Bin Permanently")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEmptyConfirm = false }) {
+                TextButton(
+                    onClick = { showEmptyConfirm = false },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -411,12 +442,12 @@ private fun RecycleBinItemRow(
     val daysLeft = (retentionDays - daysAgo).coerceAtLeast(0)
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .combinedClickable(
                 onClick = { if (isSelectionMode) onSelect() },
                 onLongClick = onSelect

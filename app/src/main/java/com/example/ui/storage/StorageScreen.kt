@@ -1,10 +1,10 @@
 package com.example.ui.storage
 
-import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
@@ -28,6 +28,8 @@ import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.domain.model.MediaFile
 import com.example.ui.components.*
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import java.io.File
@@ -68,7 +70,6 @@ fun StorageScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var showSortMenu by remember { mutableStateOf(false) }
     var showConfirmTrashDialog by remember { mutableStateOf(false) }
     var showExplorerDrawer by remember { mutableStateOf(false) }
     var drawerInitialMoveMode by remember { mutableStateOf(false) }
@@ -114,60 +115,42 @@ fun StorageScreen(
         title = stringResource(R.string.storage_title),
         subtitle = if (uiState.analyzedFilesCount > 0) "${uiState.analyzedFilesCount} files indexed" else null,
         onNavigateBack = onNavigateBack,
-        actions = {
-            IconButton(
+        overflowActions = listOf(
+            TopBarOverflowAction(
+                id = "storage_explorer_drawer",
+                label = "File Explorer Drawer",
+                icon = Icons.Rounded.FolderOpen,
                 onClick = {
                     drawerInitialMoveMode = false
                     showExplorerDrawer = true
-                },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open File Explorer Drawer", tint = MaterialTheme.colorScheme.onSurface)
-            }
-
-            IconButton(
-                onClick = onNavigateToCompressor,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(Icons.Rounded.Speed, contentDescription = "Media Compressor", tint = MaterialTheme.colorScheme.primary)
-            }
-
-            Box {
-                IconButton(
-                    onClick = { showSortMenu = true },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort")
                 }
-                DropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Size (Largest first)") },
-                        onClick = {
-                            viewModel.setSort(StorageSort.SIZE)
-                            showSortMenu = false
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Name (A-Z)") },
-                        onClick = {
-                            viewModel.setSort(StorageSort.NAME)
-                            showSortMenu = false
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Date (Newest first)") },
-                        onClick = {
-                            viewModel.setSort(StorageSort.DATE)
-                            showSortMenu = false
-                        }
-                    )
-                }
-            }
-
+            ),
+            TopBarOverflowAction(
+                id = "storage_compressor",
+                label = "Media Compressor",
+                icon = Icons.Rounded.Speed,
+                onClick = onNavigateToCompressor
+            ),
+            TopBarOverflowAction(
+                id = "storage_sort_size",
+                label = "Sort: Size (Largest first)",
+                icon = Icons.AutoMirrored.Rounded.Sort,
+                onClick = { viewModel.setSort(StorageSort.SIZE) }
+            ),
+            TopBarOverflowAction(
+                id = "storage_sort_name",
+                label = "Sort: Name (A-Z)",
+                icon = Icons.AutoMirrored.Rounded.Sort,
+                onClick = { viewModel.setSort(StorageSort.NAME) }
+            ),
+            TopBarOverflowAction(
+                id = "storage_sort_date",
+                label = "Sort: Date (Newest first)",
+                icon = Icons.AutoMirrored.Rounded.Sort,
+                onClick = { viewModel.setSort(StorageSort.DATE) }
+            )
+        ),
+        actions = {
             IconButton(
                 onClick = { requestAnalyze() },
                 modifier = Modifier.size(48.dp)
@@ -213,7 +196,7 @@ fun StorageScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = Spacing.md),
+                            .padding(horizontal = Spacing.md, vertical = Spacing.xxs),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         FilledTonalButton(
@@ -221,16 +204,18 @@ fun StorageScreen(
                                 drawerInitialMoveMode = true
                                 showExplorerDrawer = true
                             },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                        ) { Text("Batch Move") }
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) { Text("Batch Move", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         OutlinedButton(
                             onClick = {
                                 val files = uiState.selectedNodes.map { File(it) }.filter { it.isFile }
                                 val res = SafeFileActions.shareFiles(context, files, appContainer.diagnosticsLogger)
                                 if (!res.success && res.message != null) onShowSnackbar(res.message)
                             },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                        ) { Text("Batch Share") }
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) { Text("Batch Share", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     SelectionBottomBar(
                         count = uiState.selectedNodes.size,
@@ -351,6 +336,8 @@ fun StorageScreen(
                                 }
                             }
                         },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -358,7 +345,11 @@ fun StorageScreen(
                     ) { Text("Move to Trash") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showConfirmTrashDialog = false }) { Text("Cancel") }
+                    TextButton(
+                        onClick = { showConfirmTrashDialog = false },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Cancel") }
                 }
             )
         }
@@ -392,11 +383,11 @@ fun StorageScreen(
                 file = file,
                 onDismiss = { previewingFile = null },
                 onOpen = {
-                    val res = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                    val res = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
                     if (!res.success && res.message != null) onShowSnackbar(res.message)
                 },
                 onShare = {
-                    val res = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger)
+                    val res = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
                     if (!res.success && res.message != null) onShowSnackbar(res.message)
                 },
                 onRename = { newName -> viewModel.renameNode(file.path, newName, onShowSnackbar) },
@@ -428,7 +419,11 @@ fun StorageScreen(
     }
 
     if (showExplorerDrawer) {
-        val startDir = if (uiState.currentPath.isNotBlank()) File(uiState.currentPath) else Environment.getExternalStorageDirectory()
+        val startDir = if (uiState.currentPath.isNotBlank()) {
+            File(uiState.currentPath)
+        } else {
+            StorageAccess.primaryExternalRoot(context) ?: context.filesDir
+        }
         FileExplorerDrawer(
             initialDirectory = startDir,
             preselectedPaths = uiState.selectedNodes,

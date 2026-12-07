@@ -3,8 +3,7 @@ package com.example.data.trash
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Environment
-import android.os.StatFs
+import com.example.core.StorageVolumeStats
 import com.example.domain.model.MediaFile
 import java.io.File
 import java.io.FileInputStream
@@ -25,13 +24,13 @@ class FileOps(private val ctx: Context) {
         return FileInputStream(f.path)
     }
 
-    fun freeBytes(): Long = runCatching {
-        StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-    }.getOrDefault(0L)
+    fun freeBytes(): Long = StorageVolumeStats.availableBytes(ctx, defaultFreeBytes = 0L)
 
-    fun totalBytes(): Long = runCatching {
-        StatFs(Environment.getExternalStorageDirectory().path).totalBytes
-    }.getOrDefault(1L)
+    fun totalBytes(): Long = StorageVolumeStats.readExternalOrFallback(
+        fallbackDir = ctx.filesDir,
+        defaultTotalBytes = 1L,
+        defaultFreeBytes = 0L
+    ).totalBytes.coerceAtLeast(1L)
 
     /** Tell the system gallery/music apps about added/removed files. */
     fun rescan(paths: List<String>) {

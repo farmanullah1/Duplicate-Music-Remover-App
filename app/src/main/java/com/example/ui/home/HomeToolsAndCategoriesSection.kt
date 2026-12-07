@@ -2,7 +2,6 @@ package com.example.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,11 +37,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.Formatters
 import com.example.data.db.ScanSessionEntity
@@ -64,6 +67,7 @@ import com.example.ui.theme.CatAudio
 import com.example.ui.theme.CatDocument
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatVideo
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SafaiHaptics
 import com.example.ui.theme.Spacing
@@ -118,6 +122,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                         haptics.tap()
                         onShowCustomizer()
                     },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("home_customize_tools_btn")
@@ -128,7 +133,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("Customize")
+                    Text("Customize", maxLines = 1)
                 }
             }
         )
@@ -136,16 +141,23 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
             SafaiCard(tonal = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "All quick tools are hidden",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onResetHomeTools) {
-                        Text("Restore Defaults")
+                    TextButton(
+                        onClick = onResetHomeTools,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Restore Defaults", maxLines = 1)
                     }
                 }
             }
@@ -171,6 +183,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                             SafaiCard(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 120.dp)
                                     .testTag("tool_$toolId"),
                                 onClick = {
                                     haptics.tap()
@@ -192,11 +205,19 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                             ) {
                                 IconBadge(meta.icon, tint)
                                 Spacer(Modifier.height(Spacing.xs))
-                                Text(meta.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = meta.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                                 Text(
                                     text = subtitleText,
                                     style = if (isMonoSubtitle) MonoMetricStyle.copy(fontSize = 11.sp) else MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -228,19 +249,32 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     modifier = Modifier.weight(1f)
                 ) {
+                    val shieldContext = LocalContext.current
+                    val shieldDensity = LocalDensity.current
+                    val shieldRequest = remember(shieldContext, shieldDensity.density) {
+                        val px = with(shieldDensity) { 48.dp.roundToPx().coerceAtLeast(64) }
+                        ImageRequest.Builder(shieldContext)
+                            .data(R.drawable.img_vault_shield)
+                            .size(px)
+                            .crossfade(true)
+                            .build()
+                    }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_vault_shield),
+                        AsyncImage(
+                            model = shieldRequest,
                             contentDescription = "Private Vault Shield",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -249,7 +283,10 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                                 text = "Private Vault",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             SafetyBadgeChip(
                                 text = "AES-256",
@@ -382,31 +419,41 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                         ) {
                             row.forEach { (cat, info) ->
                                 val catData = stats?.categoryTotals?.get(cat)
-                                SafaiCard(
+                                com.example.ui.components.GlassCard(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(92.dp),
+                                        .heightIn(min = 92.dp),
                                     onClick = { onNavigateToDuplicates(cat.name) },
-                                    tonal = false
+                                    level = com.example.ui.theme.GlassSurfaceLevel.Recessed,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(Spacing.sm)
                                 ) {
                                     Text(
                                         text = info.first,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = info.second
+                                        color = info.second,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.height(Spacing.xxs))
                                     Text(
                                         text = Formatters.formatBytes(catData?.bytes ?: 0L),
                                         style = MonoMetricStyle.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "${catData?.count ?: 0} files",
                                         style = MonoMetricStyle.copy(fontSize = 11.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                 }
+                            }
+                            repeat((3 - row.size).coerceAtLeast(0)) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }

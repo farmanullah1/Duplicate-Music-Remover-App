@@ -32,6 +32,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.*
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AudioComparePreview(
     files: List<MediaFile>,
@@ -51,21 +52,33 @@ internal fun AudioComparePreview(
     SafaiCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Text("Dual AB-Loop Audio Comparison", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Dual AB-Loop Audio Comparison",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             if (activeFile != null) {
                 TextButton(
                     onClick = { onEditTags(activeFile) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Edit Tags", style = MaterialTheme.typography.labelSmall)
+                    Text("Edit Tags", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
         }
@@ -119,27 +132,30 @@ internal fun AudioComparePreview(
 
         var audioDisplayMode by remember { mutableIntStateOf(0) }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             FilterChip(
                 selected = audioDisplayMode == 0,
                 onClick = { audioDisplayMode = 0 },
-                label = { Text("Waveform Timeline", fontSize = 11.sp) },
+                label = { Text("Waveform Timeline", fontSize = 11.sp, maxLines = 1) },
                 leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(14.dp)) },
                 colors = safaiFilterChipColors(),
                 border = safaiFilterChipBorder(audioDisplayMode == 0),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
             )
             FilterChip(
                 selected = audioDisplayMode == 1,
                 onClick = { audioDisplayMode = 1 },
-                label = { Text("Spectrogram & Frequency Cutoff", fontSize = 11.sp) },
+                label = { Text("Spectrogram & Frequency Cutoff", fontSize = 11.sp, maxLines = 1) },
                 leadingIcon = { Icon(Icons.Rounded.Equalizer, contentDescription = null, modifier = Modifier.size(14.dp)) },
                 colors = safaiFilterChipColors(),
                 border = safaiFilterChipBorder(audioDisplayMode == 1),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
             )
         }
 
@@ -172,60 +188,66 @@ internal fun AudioComparePreview(
                 )
             }
         } else {
-            AudioSpectrogramVisualizer(
-                fileA = fileA ?: activeFile!!,
-                fileB = fileB,
-                activeTrackIndex = playerState.activeIndex,
-                isPlaying = playerState.isPlaying,
-                progressMs = playerState.positionMs
-            )
+            val primaryAudio = fileA ?: activeFile
+            if (primaryAudio != null) {
+                AudioSpectrogramVisualizer(
+                    fileA = primaryAudio,
+                    fileB = fileB,
+                    activeTrackIndex = playerState.activeIndex,
+                    isPlaying = playerState.isPlaying,
+                    progressMs = playerState.positionMs
+                )
+            }
         }
 
         Spacer(Modifier.height(Spacing.xs))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "AB Loop:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
-                FilterChip(
-                    selected = !playerState.loopEnabled,
-                    onClick = onClearLoop,
-                    label = { Text("Off", fontSize = 11.sp) },
-                    colors = safaiFilterChipColors(),
-                    border = safaiFilterChipBorder(!playerState.loopEnabled),
-                    shape = RoundedCornerShape(8.dp)
-                )
-                FilterChip(
-                    selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L),
-                    onClick = { onSetLoopWindow(5) },
-                    label = { Text("5s Loop", fontSize = 11.sp) },
-                    colors = safaiFilterChipColors(),
-                    border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L)),
-                    shape = RoundedCornerShape(8.dp)
-                )
-                FilterChip(
-                    selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L),
-                    onClick = { onSetLoopWindow(10) },
-                    label = { Text("10s Loop", fontSize = 11.sp) },
-                    colors = safaiFilterChipColors(),
-                    border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L)),
-                    shape = RoundedCornerShape(8.dp)
-                )
-            }
+            Text(
+                text = "AB Loop:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+            FilterChip(
+                selected = !playerState.loopEnabled,
+                onClick = onClearLoop,
+                label = { Text("Off", fontSize = 11.sp) },
+                colors = safaiFilterChipColors(),
+                border = safaiFilterChipBorder(!playerState.loopEnabled),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 40.dp)
+            )
+            FilterChip(
+                selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L),
+                onClick = { onSetLoopWindow(5) },
+                label = { Text("5s Loop", fontSize = 11.sp) },
+                colors = safaiFilterChipColors(),
+                border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L)),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 40.dp)
+            )
+            FilterChip(
+                selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L),
+                onClick = { onSetLoopWindow(10) },
+                label = { Text("10s Loop", fontSize = 11.sp) },
+                colors = safaiFilterChipColors(),
+                border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L)),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 40.dp)
+            )
             if (playerState.loopEnabled) {
                 Text(
                     text = "${(playerState.loopStartMs / 1000)}s - ${(playerState.loopEndMs / 1000)}s",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Gold400
+                    color = Gold400,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
             }
         }
@@ -382,7 +404,10 @@ internal fun VideoComparePreview(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(Spacing.xs))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FilledTonalIconButton(
                             onClick = {
                                 val p = player
@@ -408,11 +433,11 @@ internal fun VideoComparePreview(
                         }
                         Button(
                             onClick = { onOpenFile(file) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Open", style = MaterialTheme.typography.labelSmall)
+                            Text("Open", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -438,7 +463,7 @@ internal fun DocComparePreview(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(Spacing.sm),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -455,15 +480,18 @@ internal fun DocComparePreview(
                     Text(
                         text = Formatters.formatBytes(file.sizeBytes),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(Spacing.xs))
                     Button(
                         onClick = { onOpenFile(file) },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Open", style = MaterialTheme.typography.labelSmall)
+                        Text("Open", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             }

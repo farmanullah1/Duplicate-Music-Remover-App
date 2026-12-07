@@ -5,11 +5,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -53,6 +57,7 @@ import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.StickyFolderHeader
 import com.example.ui.components.UnifiedFilterBar
 import com.example.ui.components.rangeDragSelectable
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SafaiHaptics
 import com.example.ui.theme.Spacing
@@ -60,7 +65,7 @@ import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
 import java.io.File
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun VaultGalleryPane(
     items: List<VaultItemEntity>,
@@ -98,10 +103,10 @@ internal fun VaultGalleryPane(
     ) {
         Spacer(Modifier.height(Spacing.xxs))
         SafaiCard(tonal = true) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Column {
                     Text(
@@ -112,10 +117,15 @@ internal fun VaultGalleryPane(
                     Text(
                         text = "${items.size} items · ${Formatters.formatBytes(totalBytes)}",
                         style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
                     if (disguiseActive && !isDecoyMode) {
                         SafetyBadgeChip(
                             text = "PIN Disguise",
@@ -134,29 +144,31 @@ internal fun VaultGalleryPane(
             ) {
                 Button(
                     onClick = onPickVisualMedia,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     enabled = !isBusy,
-                    modifier = Modifier.weight(1f).testTag("vault_add_media_btn")
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vault_add_media_btn")
                 ) {
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Photos/Videos")
+                    Text("Photos/Videos", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onPickDocuments,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     enabled = !isBusy,
-                    modifier = Modifier.weight(1f).testTag("vault_add_docs_btn")
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vault_add_docs_btn")
                 ) {
                     Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Files/Docs")
+                    Text("Files/Docs", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (!isDecoyMode) {
                 Spacer(Modifier.height(Spacing.xs))
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = Warning.copy(alpha = 0.1f),
                     border = BorderStroke(1.dp, Warning.copy(alpha = 0.3f)),
                     modifier = Modifier.fillMaxWidth().testTag("vault_unlocked_recovery_note")
@@ -176,9 +188,11 @@ internal fun VaultGalleryPane(
                         if (items.isNotEmpty()) {
                             TextButton(
                                 onClick = onExportArchive,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Backup", fontWeight = FontWeight.SemiBold)
+                                Text("Backup", fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                     }
@@ -216,14 +230,20 @@ internal fun VaultGalleryPane(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismissShareUris, enabled = !isBusy) { Text("Dismiss") }
+                    TextButton(
+                        onClick = onDismissShareUris,
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Dismiss", maxLines = 1) }
                     Spacer(Modifier.width(Spacing.xs))
                     Button(
                         onClick = onImportPendingShareUris,
                         enabled = !isBusy,
-                        modifier = Modifier.testTag("vault_share_confirm_btn")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("vault_share_confirm_btn")
                     ) {
-                        Text("Encrypt & Lock")
+                        Text("Encrypt & Lock", maxLines = 1)
                     }
                 }
             }
@@ -315,7 +335,9 @@ internal fun VaultGalleryPane(
                         onTick = { haptics.tap() }
                     ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                contentPadding = PaddingValues(bottom = Spacing.lg)
+                contentPadding = PaddingValues(
+                    bottom = if (selectedIds.isNotEmpty() && !isDecoyMode) 112.dp else Spacing.xxl
+                )
             ) {
                 groupedByFolder.forEach { (folderName, folderItems) ->
                     val folderIds = folderItems.map { it.id }

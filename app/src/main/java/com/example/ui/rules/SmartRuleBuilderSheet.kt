@@ -4,9 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.Formatters
 import com.example.data.db.SmartRuleEntity
@@ -41,9 +45,11 @@ import com.example.data.rules.RuleSourceType
 import com.example.data.rules.SmartRuleMatchResult
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SmartRuleBuilderContent(
     initialRule: SmartRuleEntity?,
@@ -98,6 +104,7 @@ fun SmartRuleBuilderContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .imePadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Spacing.lg)
@@ -116,61 +123,66 @@ fun SmartRuleBuilderContent(
             label = { Text("Rule Name") },
             placeholder = { Text("${sourceType.label} > ${minAgeDays}d") },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             modifier = Modifier.fillMaxWidth().testTag("rule_name_input")
         )
 
         Text("Target Source", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             RuleSourceType.entries.forEach { src ->
                 val selected = src == sourceType
                 FilterChip(
                     selected = selected,
                     onClick = { sourceType = src },
-                    label = { Text(src.label) },
+                    label = { Text(src.label, maxLines = 1) },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.testTag("rule_source_${src.name}")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 40.dp).testTag("rule_source_${src.name}")
                 )
             }
         }
 
         Text("Minimum Age", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             listOf(0 to "Any", 7 to "7d+", 14 to "14d+", 30 to "30d+", 60 to "60d+", 90 to "90d+").forEach { (days, label) ->
                 val selected = minAgeDays == days
                 FilterChip(
                     selected = selected,
                     onClick = { minAgeDays = days },
-                    label = { Text(label) },
+                    label = { Text(label, maxLines = 1) },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 40.dp)
                 )
             }
         }
 
         Text("Minimum File Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             listOf(0 to "Any", 5 to "5 MB+", 25 to "25 MB+", 100 to "100 MB+").forEach { (mb, label) ->
                 val selected = minSizeMb == mb
                 FilterChip(
                     selected = selected,
                     onClick = { minSizeMb = mb },
-                    label = { Text(label) },
+                    label = { Text(label, maxLines = 1) },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 40.dp)
                 )
             }
         }
@@ -181,30 +193,32 @@ fun SmartRuleBuilderContent(
             label = { Text("Filename or path contains (optional)") },
             placeholder = { Text("e.g. backup, invoice, temp") },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             modifier = Modifier.fillMaxWidth().testTag("rule_keyword_input")
         )
 
         Text("Cleanup Action", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             RuleActionType.entries.forEach { act ->
                 val selected = act == actionType
                 FilterChip(
                     selected = selected,
                     onClick = { actionType = act },
-                    label = { Text(act.label) },
+                    label = { Text(act.label, maxLines = 1) },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 40.dp)
                 )
             }
         }
 
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
             modifier = Modifier.fillMaxWidth().testTag("rule_preview_badge")
@@ -231,15 +245,17 @@ fun SmartRuleBuilderContent(
         ) {
             OutlinedButton(
                 onClick = onCancel,
-                modifier = Modifier.weight(1f).height(48.dp)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Button(
                 onClick = { onSave(draftRule) },
-                modifier = Modifier.weight(1f).height(48.dp).testTag("rule_save_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("rule_save_btn")
             ) {
-                Text("Save Rule")
+                Text("Save Rule", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

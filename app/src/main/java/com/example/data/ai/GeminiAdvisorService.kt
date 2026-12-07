@@ -1,25 +1,39 @@
 package com.example.data.ai
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.Log
+import java.io.File
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.Formatters
 import com.example.data.settings.SettingsRepository
 import com.example.domain.model.MediaFile
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import java.net.ConnectException
+import java.net.UnknownHostException
 
 enum class AdvisorTargetTool {
     SMART_CLEAN,
@@ -80,11 +94,62 @@ class CloudAiConsentRequiredException(
 class GeminiAdvisorService(
     private val diagnostics: DiagnosticsLogger? = null,
     private val settingsRepository: SettingsRepository? = null,
-    private val consentChecker: (suspend () -> Boolean)? = null
+    private val consentChecker: (suspend () -> Boolean)? = null,
+    private val context: Context? = null
 ) {
     companion object {
         private const val TAG = "GeminiAdvisorService"
-        private const val MODEL_NAME = "gemini-3.8-flash"
+        internal const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
+        internal const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
+        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val FALLBACK_TIMEOUT_MS = 35_000L
+        private const val DEFAULT_MAX_OUTPUT_TOKENS = 4096
+
+        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+        private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+            "unavailable",
+            "overloaded",
+            "high demand",
+            "resource exhausted",
+            "resource_exhausted",
+            "quota",
+            "rate limit",
+            "too many requests",
+            "deadline exceeded",
+        )
+
+        internal fun isTransientServerMessage(rawMessage: String?): Boolean {
+            val message = rawMessage.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
+
+        internal fun isTransientAiFailure(e: Exception): Boolean {
+            if (e is RequestTimeoutException || e is QuotaExceededException) {
+                return true
+            }
+            if (e is ServerException) {
+                return isTransientServerMessage(e.message)
+            }
+            return false
+        }
+
+        private fun isNetworkOfflineError(e: Throwable): Boolean {
+            var cur: Throwable? = e
+            while (cur != null) {
+                if (cur is UnknownHostException || cur is ConnectException) return true
+                val msg = cur.message.orEmpty().lowercase()
+                if ("unable to resolve host" in msg || "network is unreachable" in msg || "no address associated" in msg) {
+                    return true
+                }
+                cur = cur.cause
+            }
+            return false
+        }
     }
 
     private suspend fun isCloudAiConsented(): Boolean {
@@ -136,26 +201,6 @@ class GeminiAdvisorService(
         )
     }
 
-    private val adviceModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = adviceSchema
-            }
-        )
-    }
-
-    private val taggingModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = tagsSchema
-            }
-        )
-    }
-
     private val burstSchema by lazy {
         Schema.obj(
             properties = mapOf(
@@ -166,14 +211,103 @@ class GeminiAdvisorService(
         )
     }
 
-    private val burstModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = burstSchema
+    private fun createStructuredModel(
+        modelName: String,
+        level: ThinkingLevel,
+        schema: Schema
+    ): GenerativeModel = Firebase.ai.generativeModel(
+        modelName = modelName,
+        generationConfig = generationConfig {
+            responseMimeType = "application/json"
+            responseSchema = schema
+            maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS
+            thinkingConfig = thinkingConfig {
+                thinkingLevel = level
             }
-        )
+        }
+    )
+
+    private val primaryAdviceModel by lazy {
+        createStructuredModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, adviceSchema)
+    }
+
+    private val fallbackAdviceModel by lazy {
+        createStructuredModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, adviceSchema)
+    }
+
+    private val primaryTaggingModel by lazy {
+        createStructuredModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, tagsSchema)
+    }
+
+    private val fallbackTaggingModel by lazy {
+        createStructuredModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, tagsSchema)
+    }
+
+    private val primaryBurstModel by lazy {
+        createStructuredModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, burstSchema)
+    }
+
+    private val fallbackBurstModel by lazy {
+        createStructuredModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, burstSchema)
+    }
+
+    private suspend fun <T> runWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        block: suspend (GenerativeModel) -> T
+    ): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back to $FALLBACK_MODEL_NAME", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; falling back to $FALLBACK_MODEL_NAME", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+    }
+
+    private suspend fun streamText(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        prompt: String
+    ): String = runWithFallback(primary, fallback) { model ->
+        val buffer = StringBuilder()
+        model.generateContentStream(prompt).collect { chunk ->
+            val delta = chunk.text
+            if (!delta.isNullOrEmpty()) {
+                buffer.append(delta)
+            }
+        }
+        buffer.toString()
+    }
+
+    private suspend fun streamContent(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        prompt: Content
+    ): String = runWithFallback(primary, fallback) { model ->
+        val buffer = StringBuilder()
+        model.generateContentStream(prompt).collect { chunk ->
+            val delta = chunk.text
+            if (!delta.isNullOrEmpty()) {
+                buffer.append(delta)
+            }
+        }
+        buffer.toString()
+    }
+
+    private fun normalizeFailure(e: Exception, fallbackMessage: String): Exception {
+        return if (isNetworkOfflineError(e)) {
+            IllegalStateException("Device appears offline. You can continue using offline Smart Clean and local tools.", e)
+        } else {
+            Exception(e.localizedMessage ?: fallbackMessage, e)
+        }
     }
 
     suspend fun analyzeStorageClutter(snapshot: ClutterSummarySnapshot): Result<AiCleanupAdvice> {
@@ -197,10 +331,8 @@ class GeminiAdvisorService(
         }
 
         return try {
-            val response = withTimeout(45_000L) {
-                adviceModel.generateContent(prompt)
-            }
-            val raw = response.text?.takeIf { it.isNotBlank() }
+            val raw = streamText(primaryAdviceModel, fallbackAdviceModel, prompt)
+                .takeIf { it.isNotBlank() }
                 ?: return Result.failure(IllegalStateException("AI advisor returned an empty response."))
             val json = JSONObject(raw)
             val actionsJson = json.optJSONArray("actions")
@@ -233,13 +365,13 @@ class GeminiAdvisorService(
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "AI cleanup analysis timed out", e)
             diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "AI cleanup advisor timed out", e.localizedMessage)
-            Result.failure(IllegalStateException("AI advisor timed out after 45 seconds. Check connection and retry."))
+            Result.failure(IllegalStateException("AI advisor timed out. Check your connection or use offline Smart Clean."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI cleanup analysis failed", e)
             diagnostics?.logError(DiagnosticsSubsystem.SCAN, "AI cleanup advisor failed", e)
-            Result.failure(e)
+            Result.failure(normalizeFailure(e, "AI storage advice failed right now."))
         }
     }
 
@@ -262,10 +394,8 @@ class GeminiAdvisorService(
         }
 
         return try {
-            val response = withTimeout(45_000L) {
-                taggingModel.generateContent(prompt)
-            }
-            val raw = response.text?.takeIf { it.isNotBlank() }
+            val raw = streamText(primaryTaggingModel, fallbackTaggingModel, prompt)
+                .takeIf { it.isNotBlank() }
                 ?: return Result.failure(IllegalStateException("AI tagger returned an empty response."))
             val json = JSONObject(raw)
             val arr = json.optJSONArray("items")
@@ -292,13 +422,13 @@ class GeminiAdvisorService(
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "AI batch tag enrichment timed out", e)
             diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "AI tag enrichment timed out", e.localizedMessage)
-            Result.failure(IllegalStateException("AI tag enrichment timed out after 45 seconds."))
+            Result.failure(IllegalStateException("AI tag enrichment timed out. Local Auto-Clean remains available offline."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI batch tag enrichment failed", e)
             diagnostics?.logError(DiagnosticsSubsystem.SCAN, "AI tag enrichment failed", e)
-            Result.failure(e)
+            Result.failure(normalizeFailure(e, "AI tag enrichment failed right now."))
         }
     }
 
@@ -313,7 +443,7 @@ class GeminiAdvisorService(
 
         val decoded = withContext(Dispatchers.IO) {
             candidates.mapNotNull { mf ->
-                decodeDownscaledBitmap(mf.path, maxEdge = 768)?.let { bmp -> mf to bmp }
+                decodeDownscaledBitmap(mf.path, maxEdge = 768, uri = mf.uri)?.let { bmp -> mf to bmp }
             }
         }
         if (decoded.size < 2) {
@@ -339,10 +469,8 @@ class GeminiAdvisorService(
                 }
             }
 
-            val response = withTimeout(60_000L) {
-                burstModel.generateContent(multimodalPrompt)
-            }
-            val raw = response.text?.takeIf { it.isNotBlank() }
+            val raw = streamContent(primaryBurstModel, fallbackBurstModel, multimodalPrompt)
+                .takeIf { it.isNotBlank() }
                 ?: return Result.failure(IllegalStateException("AI burst evaluator returned an empty response."))
             val json = JSONObject(raw)
             val bestIndex = json.optInt("bestIndex", 0).coerceIn(0, decoded.lastIndex)
@@ -357,22 +485,36 @@ class GeminiAdvisorService(
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "AI burst evaluation timed out", e)
             diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "AI burst evaluator timed out", e.localizedMessage)
-            Result.failure(IllegalStateException("AI burst photo evaluation timed out after 60 seconds."))
+            Result.failure(IllegalStateException("AI burst photo evaluation timed out. Try local sharpest-shot selection."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI burst evaluation failed", e)
             diagnostics?.logError(DiagnosticsSubsystem.SCAN, "AI burst photo evaluation failed", e)
-            Result.failure(e)
+            Result.failure(normalizeFailure(e, "AI photo evaluation failed right now."))
         } finally {
             decoded.forEach { if (!it.second.isRecycled) it.second.recycle() }
         }
     }
 
-    private fun decodeDownscaledBitmap(path: String, maxEdge: Int): Bitmap? {
+    private fun decodeDownscaledBitmap(path: String, maxEdge: Int, uri: String? = null): Bitmap? {
         return runCatching {
+            val file = File(path)
+            val hasDirectFile = file.exists() && file.isFile
+            val contentUri = if (!hasDirectFile && context != null) {
+                val raw = uri ?: path
+                if (raw.startsWith("content://", ignoreCase = true)) runCatching { Uri.parse(raw) }.getOrNull() else null
+            } else null
+            if (!hasDirectFile && contentUri == null) return@runCatching null
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
+            if (hasDirectFile) {
+                BitmapFactory.decodeFile(path, bounds)
+            } else {
+                context!!.contentResolver.openInputStream(contentUri!!)?.use { s ->
+                    BitmapFactory.decodeStream(s, null, bounds)
+                }
+            }
             val w = bounds.outWidth
             val h = bounds.outHeight
             if (w <= 0 || h <= 0) return@runCatching null
@@ -385,7 +527,13 @@ class GeminiAdvisorService(
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val raw = BitmapFactory.decodeFile(path, opts) ?: return@runCatching null
+            val raw = if (hasDirectFile) {
+                BitmapFactory.decodeFile(path, opts)
+            } else {
+                context!!.contentResolver.openInputStream(contentUri!!)?.use { s ->
+                    BitmapFactory.decodeStream(s, null, opts)
+                }
+            } ?: return@runCatching null
             val maxDim = maxOf(raw.width, raw.height)
             if (maxDim <= maxEdge) {
                 raw

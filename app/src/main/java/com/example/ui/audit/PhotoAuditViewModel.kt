@@ -1,5 +1,6 @@
 package com.example.ui.audit
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.DiagnosticsLogger
@@ -97,7 +98,8 @@ class PhotoAuditViewModel(
     private val screenshotOcrDao: ScreenshotOcrDao? = null,
     private val cleanupHistoryRepository: CleanupHistoryRepository? = null,
     private val burstShotDetector: BurstShotDetector? = BurstShotDetector(),
-    private val safeCleanupUseCase: SafeCleanupUseCase? = null
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val _isLoading = MutableStateFlow(true)
@@ -264,7 +266,7 @@ class PhotoAuditViewModel(
                     val candidateFiles = items.filter { it.corruptReason == null }.map { it.file }
                     val scoreMap = items.mapNotNull { cand -> cand.quality?.let { cand.file.path to it } }.toMap()
                     val fastDetector = BurstShotDetector { file ->
-                        scoreMap[file.path] ?: PhotoQualityAnalyzer.analyzePath(file.path)
+                        scoreMap[file.path] ?: PhotoQualityAnalyzer.analyzePath(file.path, context = appContext, uri = file.uri)
                     }
                     if (items.isNotEmpty()) {
                         fastDetector.detectClusters(candidateFiles).ifEmpty {
@@ -277,6 +279,7 @@ class PhotoAuditViewModel(
                 _burstClusters.value = clusters
                 applyFilter(_filter.value)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not analyze photos", e)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Photo Audit Error", e.localizedMessage ?: "Failed")
             } finally {
@@ -375,11 +378,14 @@ class PhotoAuditViewModel(
         // Inspect up to 180 recent photos for crisp responsiveness
         for (entity in entities.take(180)) {
             val file = File(entity.path)
-            if (!file.exists()) continue
+            val hasUri = !entity.uri.isNullOrBlank()
+            if (!file.exists() && (!hasUri || appContext == null)) continue
 
             val mediaFile = entity.toMediaFile()
-            val corruptFinding = CorruptMediaDetector.inspectFile(mediaFile)
-            val quality = if (corruptFinding == null) PhotoQualityAnalyzer.analyzePath(entity.path) else null
+            val corruptFinding = CorruptMediaDetector.inspectFile(mediaFile, context = appContext)
+            val quality = if (corruptFinding == null) {
+                PhotoQualityAnalyzer.analyzePath(entity.path, context = appContext, uri = entity.uri)
+            } else null
             if (quality != null && cached[entity.path] == null) {
                 toUpsert.add(
                     ImageQualityEntity(
@@ -396,7 +402,9 @@ class PhotoAuditViewModel(
             val isScreenshot = entity.path.contains("Screenshot", ignoreCase = true) ||
                 entity.name.startsWith("Screenshot", ignoreCase = true)
             val isOldScreenshot = isScreenshot && ageDays >= screenshotCutoffDays
-            val receiptResult = if (!isScreenshot && corruptFinding == null) ReceiptAndBlurDetector.analyzePath(entity.path) else null
+            val receiptResult = if (!isScreenshot && corruptFinding == null) {
+                ReceiptAndBlurDetector.analyzePath(entity.path, context = appContext, uri = entity.uri)
+            } else null
             val ocrEntry = existingOcrMap[entity.path]
             val ocrTags = ocrEntry?.detectedTagsCsv
                 ?.split(',')

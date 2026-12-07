@@ -29,8 +29,22 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 object WidgetData {
-    suspend fun stats(ctx: Context): HomeStats =
-        (ctx.applicationContext as SafaiApp).container.statsRepository.snapshot()
+    suspend fun stats(ctx: Context): HomeStats {
+        val app = ctx.applicationContext as? SafaiApp
+            ?: return HomeStats(
+                totalBytes = 0L,
+                freeBytes = 0L,
+                categoryTotals = emptyMap(),
+                openGroups = 0,
+                reclaimableBytes = 0L,
+                trashCount = 0,
+                trashBytes = 0L,
+                lastScanAt = null,
+                totalFreedBytes = 0L,
+                totalMovedToTrashBytes = 0L
+            )
+        return app.container.statsRepository.snapshot()
+    }
 
     fun relative(ctx: Context, ms: Long?): String {
         if (ms == null) return ctx.getString(R.string.widget_never_scanned)
@@ -255,9 +269,9 @@ class CleanedWidgetReceiver : GlanceAppWidgetReceiver() {
 
 object WidgetUpdater {
     suspend fun updateAll(ctx: Context) {
-        StorageWidget().updateAll(ctx)
-        QuickActionsWidget().updateAll(ctx)
-        CleanedWidget().updateAll(ctx)
-        SafaiGlanceWidget().updateAll(ctx)
+        runCatching { StorageWidget().updateAll(ctx) }
+        runCatching { QuickActionsWidget().updateAll(ctx) }
+        runCatching { CleanedWidget().updateAll(ctx) }
+        runCatching { SafaiGlanceWidget().updateAll(ctx) }
     }
 }

@@ -1,8 +1,12 @@
 package com.example.service
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.NotificationChannels
@@ -19,7 +23,7 @@ class AutoScanWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val app = applicationContext as SafaiApp
+            val app = applicationContext as? SafaiApp ?: return Result.failure()
             val settings = app.container.settingsRepository.flow.first()
             if (!settings.autoScanWeekly) return Result.success()
 
@@ -27,14 +31,21 @@ class AutoScanWorker(
             val summary = app.container.scanUseCase(settings, mode) { _ -> }
 
             if (summary.groupsFound > 0) {
-                val nm = applicationContext.getSystemService(NotificationManager::class.java)
-                val notif = NotificationCompat.Builder(applicationContext, NotificationChannels.CLEANUP)
-                    .setSmallIcon(R.drawable.ic_w_clean)
-                    .setContentTitle("Safai Scan Results")
-                    .setContentText("Found ${summary.groupsFound} duplicate groups · ${Formatters.formatBytes(summary.reclaimableBytes)} can be freed")
-                    .setAutoCancel(true)
-                    .build()
-                nm?.notify(2001, notif)
+                val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(
+                        applicationContext,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                if (canNotify) {
+                    val nm = applicationContext.getSystemService(NotificationManager::class.java)
+                    val notif = NotificationCompat.Builder(applicationContext, NotificationChannels.CLEANUP)
+                        .setSmallIcon(R.drawable.ic_w_clean)
+                        .setContentTitle("Safai Scan Results")
+                        .setContentText("Found ${summary.groupsFound} duplicate groups · ${Formatters.formatBytes(summary.reclaimableBytes)} can be freed")
+                        .setAutoCancel(true)
+                        .build()
+                    runCatching { nm?.notify(2001, notif) }
+                }
             }
 
             diagnosticsLog(summary.groupsFound, summary.reclaimableBytes)

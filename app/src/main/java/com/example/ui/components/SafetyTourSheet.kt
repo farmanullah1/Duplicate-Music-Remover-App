@@ -4,8 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import com.example.ui.theme.GlassTokens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -90,7 +93,7 @@ fun SafetyTourSheet(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(GlassTokens.SheetCornerRadius),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             tonalElevation = 6.dp,
@@ -100,7 +103,9 @@ fun SafetyTourSheet(
                 .testTag("safety_tour_sheet")
         ) {
             Column(
-                modifier = Modifier.padding(Spacing.lg),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
                 Row(
@@ -111,10 +116,12 @@ fun SafetyTourSheet(
                     SafetyBadgeChip(
                         text = step.badge,
                         icon = Icons.Rounded.Shield,
-                        tint = tint
+                        tint = tint,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     TextButton(
                         onClick = onDismiss,
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("safety_tour_skip_btn")
@@ -228,7 +235,7 @@ fun SafetyTourSheet(
                     if (stepIndex > 0) {
                         OutlinedButton(
                             onClick = { stepIndex-- },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("safety_tour_prev_btn")
@@ -250,7 +257,7 @@ fun SafetyTourSheet(
                         onClick = {
                             if (isLast) onFinish() else stepIndex++
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("safety_tour_next_btn")

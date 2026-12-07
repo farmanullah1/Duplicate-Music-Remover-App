@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import com.example.ui.theme.GlassTokens
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -187,13 +190,14 @@ fun QuickAppearanceSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                                 .clickable {
                                     if (settings.dynamicColor) onToggleDynamicColor(false)
                                     onSelectPalette(palette)
                                 }
                                 .testTag("palette_${palette.name.lowercase()}"),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                             color = if (selected) swatchColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(
                                 width = if (selected) 2.dp else 1.dp,
@@ -201,7 +205,7 @@ fun QuickAppearanceSheet(
                             )
                         ) {
                             Column(
-                                modifier = Modifier.padding(vertical = Spacing.sm, horizontal = 6.dp),
+                                modifier = Modifier.padding(vertical = Spacing.sm, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -226,7 +230,9 @@ fun QuickAppearanceSheet(
                                     text = palette.label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -250,10 +256,11 @@ fun QuickAppearanceSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                                 .clickable { onSelectFontScale(preset) }
                                 .testTag("font_scale_${preset.name.lowercase()}"),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
@@ -261,14 +268,16 @@ fun QuickAppearanceSheet(
                             )
                         ) {
                             Box(
-                                modifier = Modifier.padding(vertical = 10.dp),
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = preset.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -278,7 +287,7 @@ fun QuickAppearanceSheet(
 
             // 4. Toggles (AMOLED, Battery-Saver Auto Dark, High Contrast, Dynamic Color)
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -365,9 +374,10 @@ private fun ThemeModeTile(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 60.dp)
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
@@ -375,7 +385,7 @@ private fun ThemeModeTile(
         )
     ) {
         Column(
-            modifier = Modifier.padding(vertical = Spacing.sm),
+            modifier = Modifier.padding(vertical = Spacing.sm, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -389,7 +399,9 @@ private fun ThemeModeTile(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

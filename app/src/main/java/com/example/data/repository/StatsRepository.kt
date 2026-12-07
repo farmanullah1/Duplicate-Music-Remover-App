@@ -1,7 +1,6 @@
 package com.example.data.repository
 
-import android.os.Environment
-import android.os.StatFs
+import com.example.core.StorageVolumeStats
 import com.example.data.db.CategoryTotal
 import com.example.data.db.DuplicateDao
 import com.example.data.db.RecycleBinDao
@@ -62,9 +61,9 @@ class StatsRepository(
             val totalFreed = args[6] as Long
             val totalMovedToTrash = args[7] as Long
 
-            val statFs = StatFs(Environment.getExternalStorageDirectory().path)
-            val totalBytes = statFs.totalBytes
-            val freeBytes = statFs.availableBytes
+            val volume = StorageVolumeStats.readExternalOrFallback()
+            val totalBytes = volume.totalBytes
+            val freeBytes = volume.freeBytes
 
             val catMap = catTotals.associateBy(
                 keySelector = {
@@ -89,9 +88,9 @@ class StatsRepository(
     }.flowOn(ioDispatcher)
 
     suspend fun snapshot(): HomeStats = withContext(ioDispatcher) {
-        val statFs = StatFs(Environment.getExternalStorageDirectory().path)
-        val totalBytes = statFs.totalBytes
-        val freeBytes = statFs.availableBytes
+        val volume = StorageVolumeStats.readExternalOrFallback()
+        val totalBytes = volume.totalBytes
+        val freeBytes = volume.freeBytes
 
         val catTotals = scannedFileDao.categoryTotals().first()
         val groups = duplicateDao.openGroupCount().first()

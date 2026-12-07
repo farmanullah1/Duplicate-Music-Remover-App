@@ -1,18 +1,21 @@
 package com.example.service
 
+import android.Manifest
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Environment
-import android.os.StatFs
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.NotificationChannels
 import com.example.R
 import com.example.core.Formatters
+import com.example.core.StorageVolumeStats
 import kotlinx.coroutines.flow.first
 
 class StorageAlertWorker(
@@ -22,9 +25,9 @@ class StorageAlertWorker(
 
     override suspend fun doWork(): Result {
         return try {
-            val stat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
-            val freeBytes = stat.availableBlocksLong * stat.blockSizeLong
-            val totalBytes = stat.blockCountLong * stat.blockSizeLong
+            val volume = StorageVolumeStats.readExternalOrFallback(applicationContext.filesDir)
+            val freeBytes = volume.freeBytes
+            val totalBytes = volume.totalBytes
 
             if (totalBytes <= 0) return Result.success()
 
@@ -37,28 +40,36 @@ class StorageAlertWorker(
 
             val nm = applicationContext.getSystemService(NotificationManager::class.java)
 
-            if (freeBytes < 1_000_000_000L || freeRatio < thresholdRatio) {
-                val intent = Intent(applicationContext, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra(MainActivity.EXTRA_ROUTE, "smart_clean")
-                }
-                val pendingIntent = PendingIntent.getActivity(
+            val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
                     applicationContext,
-                    4001,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
 
-                val notif = NotificationCompat.Builder(applicationContext, NotificationChannels.CLEANUP)
-                    .setSmallIcon(R.drawable.ic_w_clean)
-                    .setContentTitle("Storage Running Low ($freePercent% Free)")
-                    .setContentText("Only ${Formatters.formatBytes(freeBytes)} remaining. Tap to run Safai Smart Clean.")
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setContentIntent(pendingIntent)
-                    .setAutoCancel(true)
-                    .build()
+            if (freeBytes < 1_000_000_000L || freeRatio < thresholdRatio) {
+                if (canNotify) {
+                    val intent = Intent(applicationContext, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra(MainActivity.EXTRA_ROUTE, "smart_clean")
+                    }
+                    val pendingIntent = PendingIntent.getActivity(
+                        applicationContext,
+                        4001,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
 
-                nm?.notify(4001, notif)
+                    val notif = NotificationCompat.Builder(applicationContext, NotificationChannels.CLEANUP)
+                        .setSmallIcon(R.drawable.ic_w_clean)
+                        .setContentTitle("Storage Running Low ($freePercent% Free)")
+                        .setContentText("Only ${Formatters.formatBytes(freeBytes)} remaining. Tap to run Safai Smart Clean.")
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setContentIntent(pendingIntent)
+                        .setAutoCancel(true)
+                        .build()
+
+                    runCatching { nm?.notify(4001, notif) }
+                }
             }
 
             // Detect folder bloat spikes against previous scan snapshot
@@ -72,7 +83,7 @@ class StorageAlertWorker(
                 if (topSpike != null) {
                     val prefs = applicationContext.getSharedPreferences("safai_alerts", Context.MODE_PRIVATE)
                     val lastNotifiedSignature = "${topSpike.folderPath}:${topSpike.deltaBytes}"
-                    if (prefs.getString("last_bloat_spike", null) != lastNotifiedSignature) {
+                    if (prefs.getString("last_bloat_spike", null) != lastNotifiedSignature && canNotify) {
                         prefs.edit().putString("last_bloat_spike", lastNotifiedSignature).apply()
                         val intent = Intent(applicationContext, MainActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -92,7 +103,7 @@ class StorageAlertWorker(
                             .setContentIntent(pendingIntent)
                             .setAutoCancel(true)
                             .build()
-                        nm?.notify(4002, notif)
+                        runCatching { nm?.notify(4002, notif) }
                     }
                 }
             }

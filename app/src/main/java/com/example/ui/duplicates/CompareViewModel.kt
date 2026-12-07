@@ -8,6 +8,8 @@ import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.UiError
 import com.example.data.repository.FileRepository
+import com.example.data.settings.AppSettings
+import com.example.data.settings.SettingsRepository
 import com.example.domain.model.DuplicateGroupUi
 import com.example.domain.model.MediaCategory
 import com.example.domain.usecase.BatchResult
@@ -20,6 +22,7 @@ data class CompareUiState(
     val groups: List<DuplicateGroupUi> = emptyList(),
     val currentIndex: Int = 0,
     val fileKeepOverrides: Map<String, Boolean> = emptyMap(),
+    val protectedFolders: Set<String> = emptySet(),
     val aiPicking: Boolean = false,
     val aiRationale: String? = null
 ) {
@@ -31,7 +34,8 @@ class CompareViewModel(
     private val fileRepository: FileRepository,
     private val trashUseCase: TrashUseCase,
     private val targetGroupId: Long,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val settingsRepository: SettingsRepository? = null
 ) : ViewModel() {
 
     val playerCoordinator = PlayerCoordinator(context).apply {
@@ -48,18 +52,22 @@ class CompareViewModel(
         _errorState.value = null
     }
 
+    private val settingsFlow: Flow<AppSettings> = settingsRepository?.flow ?: flowOf(AppSettings())
+
     val uiState: StateFlow<CompareUiState> = combine(
         fileRepository.groupsUi(),
         _currentIndex,
         _fileKeepOverrides,
-        _aiState
-    ) { groups, index, overrides, aiPair ->
+        _aiState,
+        settingsFlow
+    ) { groups, index, overrides, aiPair, settings ->
         val safeIndex = index.coerceIn(0, (groups.size - 1).coerceAtLeast(0))
         val currGroup = groups.getOrNull(safeIndex)
         CompareUiState(
             groups = groups,
             currentIndex = safeIndex,
             fileKeepOverrides = overrides,
+            protectedFolders = settings.protectedFolders,
             aiPicking = aiPair.first,
             aiRationale = currGroup?.let { aiPair.second[it.id] }
         )
@@ -105,14 +113,20 @@ class CompareViewModel(
     }
 
     fun toggleFileKeep(filePath: String): Boolean {
-        val group = uiState.value.currentGroup ?: return false
+        val state = uiState.value
+        val group = state.currentGroup ?: return false
+        val protected = state.protectedFolders
         val overrides = _fileKeepOverrides.value.toMutableMap()
-        val currentKeep = overrides[filePath] ?: group.files.find { it.file.path == filePath }?.recommendedKeep ?: true
+        val isTargetProtected = DuplicatesViewModel.isPathProtected(filePath, protected)
+        val currentKeep = overrides[filePath] ?: if (isTargetProtected) true else {
+            group.files.find { it.file.path == filePath }?.recommendedKeep ?: true
+        }
 
         if (currentKeep) {
+            if (isTargetProtected) return false
             val keepCount = group.files.count { m ->
                 if (m.file.path == filePath) false
-                else overrides[m.file.path] ?: m.recommendedKeep
+                else overrides[m.file.path] ?: if (DuplicatesViewModel.isPathProtected(m.file.path, protected)) true else m.recommendedKeep
             }
             if (keepCount == 0) return false
             overrides[filePath] = false
@@ -134,9 +148,11 @@ class CompareViewModel(
             _aiState.value = true to _aiState.value.second
             val res = geminiAdvisorService.pickBestBurstKeeper(group.files.map { it.file })
             res.onSuccess { rec ->
+                val protected = uiState.value.protectedFolders
                 val overrides = _fileKeepOverrides.value.toMutableMap()
                 group.files.forEach { member ->
-                    overrides[member.file.path] = (member.file.path == rec.bestPath)
+                    overrides[member.file.path] = (member.file.path == rec.bestPath) ||
+                        DuplicatesViewModel.isPathProtected(member.file.path, protected)
                 }
                 _fileKeepOverrides.value = overrides
                 val updated = _aiState.value.second.toMutableMap().apply {
@@ -200,14 +216,20 @@ class CompareViewModel(
         val group = uiState.value.currentGroup ?: return
         viewModelScope.launch {
             try {
-                val overrides = _fileKeepOverrides.value
+                val state = uiState.value
+                val overrides = state.fileKeepOverrides
+                val protected = state.protectedFolders
                 var filesToRemove = group.files.filter { m ->
-                    !(overrides[m.file.path] ?: m.recommendedKeep)
+                    !DuplicatesViewModel.isPathProtected(m.file.path, protected) && !(overrides[m.file.path] ?: m.recommendedKeep)
                 }.map { it.file }
 
                 if (filesToRemove.isEmpty() && group.files.size > 1) {
-                    val keeper = group.files.firstOrNull { it.recommendedKeep } ?: group.files.first()
-                    filesToRemove = group.files.filter { it.file.path != keeper.file.path }.map { it.file }
+                    val keeper = group.files.firstOrNull { DuplicatesViewModel.isPathProtected(it.file.path, protected) }
+                        ?: group.files.firstOrNull { it.recommendedKeep }
+                        ?: group.files.first()
+                    filesToRemove = group.files.filter {
+                        it.file.path != keeper.file.path && !DuplicatesViewModel.isPathProtected(it.file.path, protected)
+                    }.map { it.file }
                 }
 
                 if (filesToRemove.isNotEmpty()) {

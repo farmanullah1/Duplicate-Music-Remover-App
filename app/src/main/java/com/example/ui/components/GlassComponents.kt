@@ -155,7 +155,7 @@ fun GlassButton(
     val palette = LocalAccentPalette.current
     val isDark = LocalIsDarkTheme.current
     val haptics = rememberSafaiHaptics()
-    val pillShape = RoundedCornerShape(18.dp)
+    val pillShape = RoundedCornerShape(GlassTokens.PillCornerRadius)
     val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Pill)
 
     val (containerColor, contentTint, fillBrush) = when {
@@ -175,7 +175,7 @@ fun GlassButton(
             DangerGradient
         )
         tone == GlassButtonTone.Tonal -> Triple(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
             MaterialTheme.colorScheme.onPrimaryContainer,
             null
         )
@@ -189,9 +189,10 @@ fun GlassButton(
     val borderStroke = when {
         !enabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         tone == GlassButtonTone.Outlined -> BorderStroke(style.borderWidth, style.borderColor)
+        tone == GlassButtonTone.Tonal -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
         tone == GlassButtonTone.Primary && palette == AccentPalette.MONOCHROME && isDark ->
             BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        else -> null
+        else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
     }
 
     Surface(
@@ -344,7 +345,7 @@ fun GlassSearchBar(
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onActiveChange(true) }),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = style.containerColor,
             unfocusedContainerColor = style.containerColor.copy(alpha = 0.85f),
@@ -365,7 +366,7 @@ fun <T> GlassSegmentedControl(
     val haptics = rememberSafaiHaptics()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
         color = style.containerColor,
         border = BorderStroke(style.borderWidth, style.borderColor)
     ) {
@@ -390,7 +391,7 @@ fun <T> GlassSegmentedControl(
                             role = Role.Tab
                             selected = isSelected
                         },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent,
                     border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null
                 ) {
@@ -490,7 +491,7 @@ fun GlassChip(
             .heightIn(min = 48.dp)
             .minimumInteractiveComponentSize()
             .semantics { this.selected = selected },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f) else style.containerColor,
         border = BorderStroke(
             style.borderWidth,

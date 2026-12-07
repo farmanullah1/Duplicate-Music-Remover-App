@@ -61,12 +61,13 @@ class RecommendKeeperUseCase {
     }
 
     private fun selectAudioKeeper(files: List<MediaFile>, toleranceKbps: Int): Pair<MediaFile, String> {
+        val fallback = files.first()
         // Bitrate
         val bitrates = files.map { it.bitrateKbps ?: 0 }
         val maxBitrate = bitrates.maxOrNull() ?: 0
         val minBitrate = bitrates.minOrNull() ?: 0
         if (maxBitrate - minBitrate > toleranceKbps) {
-            val best = files.maxByOrNull { it.bitrateKbps ?: 0 }!!
+            val best = files.maxByOrNull { it.bitrateKbps ?: 0 } ?: fallback
             return best to String.format(Locale.US, "Higher bitrate (%d kbps vs %d kbps)", maxBitrate, minBitrate)
         }
 
@@ -82,14 +83,14 @@ class RecommendKeeperUseCase {
         val maxSize = files.maxOf { it.sizeBytes }
         val minSize = files.minOf { it.sizeBytes }
         if (maxSize > minSize) {
-            val best = files.maxByOrNull { it.sizeBytes }!!
+            val best = files.maxByOrNull { it.sizeBytes } ?: fallback
             return best to "Larger file size (${maxSize / 1024} KB vs ${minSize / 1024} KB)"
         }
 
         // More filled tags
         val bestTagged = files.maxByOrNull { f ->
             listOf(f.title, f.artist, f.album).count { !it.isNullOrBlank() }
-        }!!
+        } ?: fallback
         val tagCount = listOf(bestTagged.title, bestTagged.artist, bestTagged.album).count { !it.isNullOrBlank() }
         val minTagCount = files.minOf { f -> listOf(f.title, f.artist, f.album).count { !it.isNullOrBlank() } }
         if (tagCount > minTagCount) {
@@ -103,18 +104,19 @@ class RecommendKeeperUseCase {
         }
 
         // Older modified
-        val oldest = files.minByOrNull { it.modifiedMs }!!
+        val oldest = files.minByOrNull { it.modifiedMs } ?: fallback
         return oldest to "Identical — kept the oldest"
     }
 
     private fun selectImageKeeper(files: List<MediaFile>): Pair<MediaFile, String> {
+        val fallback = files.first()
         // Resolution (w * h)
         val resolutions = files.map { (it.width ?: 0) * (it.height ?: 0) }
         val maxRes = resolutions.maxOrNull() ?: 0
         val minRes = resolutions.minOrNull() ?: 0
         if (maxRes > minRes && maxRes > 0) {
-            val best = files.maxByOrNull { (it.width ?: 0) * (it.height ?: 0) }!!
-            val worst = files.minByOrNull { (it.width ?: 0) * (it.height ?: 0) }!!
+            val best = files.maxByOrNull { (it.width ?: 0) * (it.height ?: 0) } ?: fallback
+            val worst = files.minByOrNull { (it.width ?: 0) * (it.height ?: 0) } ?: fallback
             return best to String.format(Locale.US, "Higher resolution (%d×%d vs %d×%d)", best.width ?: 0, best.height ?: 0, worst.width ?: 0, worst.height ?: 0)
         }
 
@@ -122,7 +124,7 @@ class RecommendKeeperUseCase {
         val maxSize = files.maxOf { it.sizeBytes }
         val minSize = files.minOf { it.sizeBytes }
         if (maxSize > minSize) {
-            val best = files.maxByOrNull { it.sizeBytes }!!
+            val best = files.maxByOrNull { it.sizeBytes } ?: fallback
             return best to "Higher file size / quality"
         }
 
@@ -133,17 +135,18 @@ class RecommendKeeperUseCase {
         }
 
         // Older
-        val oldest = files.minByOrNull { it.modifiedMs }!!
+        val oldest = files.minByOrNull { it.modifiedMs } ?: fallback
         return oldest to "Identical — kept the oldest"
     }
 
     private fun selectVideoKeeper(files: List<MediaFile>): Pair<MediaFile, String> {
+        val fallback = files.first()
         // Resolution
         val resolutions = files.map { (it.width ?: 0) * (it.height ?: 0) }
         val maxRes = resolutions.maxOrNull() ?: 0
         val minRes = resolutions.minOrNull() ?: 0
         if (maxRes > minRes && maxRes > 0) {
-            val best = files.maxByOrNull { (it.width ?: 0) * (it.height ?: 0) }!!
+            val best = files.maxByOrNull { (it.width ?: 0) * (it.height ?: 0) } ?: fallback
             return best to "Higher video resolution (${best.width}×${best.height})"
         }
 
@@ -151,7 +154,7 @@ class RecommendKeeperUseCase {
         val maxSize = files.maxOf { it.sizeBytes }
         val minSize = files.minOf { it.sizeBytes }
         if (maxSize > minSize) {
-            val best = files.maxByOrNull { it.sizeBytes }!!
+            val best = files.maxByOrNull { it.sizeBytes } ?: fallback
             return best to "Larger file size / bitrate"
         }
 
@@ -159,7 +162,7 @@ class RecommendKeeperUseCase {
         val maxDur = files.maxOf { it.durationMs ?: 0L }
         val minDur = files.minOf { it.durationMs ?: 0L }
         if (maxDur - minDur > 1000L) {
-            val best = files.maxByOrNull { it.durationMs ?: 0L }!!
+            val best = files.maxByOrNull { it.durationMs ?: 0L } ?: fallback
             return best to "Longer video duration"
         }
 
@@ -169,11 +172,12 @@ class RecommendKeeperUseCase {
             return noSuffix.first() to "Original name (no copy suffix)"
         }
 
-        val oldest = files.minByOrNull { it.modifiedMs }!!
+        val oldest = files.minByOrNull { it.modifiedMs } ?: fallback
         return oldest to "Identical — kept the oldest"
     }
 
     private fun selectDocOrOtherKeeper(files: List<MediaFile>): Pair<MediaFile, String> {
+        val fallback = files.first()
         // Name without copy suffix
         val noSuffix = files.filter { !Names.base(it.name).second }
         if (noSuffix.isNotEmpty() && noSuffix.size < files.size) {
@@ -187,7 +191,7 @@ class RecommendKeeperUseCase {
         }
 
         // Shorter path
-        val shortestPath = files.minByOrNull { it.path.length }!!
+        val shortestPath = files.minByOrNull { it.path.length } ?: fallback
         return shortestPath to "Cleanest path"
     }
 }

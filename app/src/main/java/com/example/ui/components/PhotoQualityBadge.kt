@@ -25,12 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.quality.PhotoQualityAnalyzer
 import com.example.data.quality.PhotoQualityScore
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +51,7 @@ fun PhotoQualityBadge(
         }
     }
 
-    if (quality != null) {
-        val q = quality!!
+    quality?.let { q ->
         val badgeColor = when {
             q.isDark || q.isBlurry -> Danger
             q.score >= 80 -> Success
@@ -66,12 +67,12 @@ fun PhotoQualityBadge(
         }
 
         Surface(
-            shape = RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
             color = badgeColor.copy(alpha = 0.15f),
             modifier = modifier
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
@@ -85,7 +86,9 @@ fun PhotoQualityBadge(
                     text = "${q.label} (${q.score})",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = badgeColor
+                    color = badgeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

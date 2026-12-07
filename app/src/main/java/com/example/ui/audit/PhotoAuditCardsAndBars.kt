@@ -9,11 +9,14 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +71,7 @@ import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.UnifiedFilterBar
 import com.example.ui.theme.GlassSurfaceLevel
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Danger
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
@@ -205,6 +209,7 @@ internal fun SwipeableAuditCardStack(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AuditCardView(
     candidate: AuditCandidate,
@@ -212,7 +217,7 @@ internal fun AuditCardView(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 6.dp
@@ -238,9 +243,9 @@ internal fun AuditCardView(
                         candidate.quality?.isBlurry == true ||
                         candidate.quality?.isDark == true ||
                         candidate.isOldScreenshot
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         SafetyBadgeChip(
                             text = candidate.issueTag,
@@ -360,7 +365,7 @@ internal fun PhotoAuditFilterAndStageBar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -386,7 +391,8 @@ internal fun PhotoAuditFilterAndStageBar(
                     text = "Pick Best",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
                 )
             }
         }
@@ -409,13 +415,19 @@ internal fun PhotoAuditFilterAndStageBar(
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
                 if (ocrSearchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onOcrSearchChange("") }) {
+                    IconButton(onClick = { onOcrSearchChange("") }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                     }
                 }
             },
-            placeholder = { Text("Search receipts, OTPs, or screenshot text ($indexedOcrCount indexed)") },
-            shape = RoundedCornerShape(14.dp),
+            placeholder = {
+                Text(
+                    text = "Search receipts, OTPs, or screenshot text ($indexedOcrCount indexed)",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { onOcrFocusChanged(it.isFocused) }
@@ -425,19 +437,25 @@ internal fun PhotoAuditFilterAndStageBar(
     if (deckCount > 0) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "$deckCount in ${filter.label}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             TextButton(
                 onClick = onStageAllFlagged,
-                modifier = Modifier.testTag("audit_stage_flagged_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("audit_stage_flagged_btn")
             ) {
-                Text("Stage All Flagged")
+                Text("Stage All Flagged", maxLines = 1)
             }
         }
     }

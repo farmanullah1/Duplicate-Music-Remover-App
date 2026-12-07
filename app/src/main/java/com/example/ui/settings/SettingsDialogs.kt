@@ -4,20 +4,24 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Environment
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Calculate
@@ -37,28 +41,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.DiagnosticsEntry
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSeverity
 import com.example.core.Formatters
 import com.example.core.SafeFileActions
+import com.example.core.StorageAccess
 import com.example.data.db.ExclusionEntity
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatArchive
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -66,9 +77,17 @@ internal fun SettingsFolderPickerDialog(
     onSelectPath: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val root = Environment.getExternalStorageDirectory()
+    val context = LocalContext.current
+    val root = remember(context) { StorageAccess.primaryExternalRoot(context) ?: context.filesDir }
     var currentDir by remember { mutableStateOf(root) }
-    val subDirs: List<File> = currentDir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") } ?: emptyList()
+    val subDirs by produceState(initialValue = emptyList<File>(), key1 = currentDir.absolutePath) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                currentDir.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }.orEmpty()
+                    .sortedBy { it.name.lowercase() }
+            }.getOrDefault(emptyList())
+        }
+    }
 
     GlassDialog(
         onDismissRequest = onDismiss,
@@ -79,17 +98,25 @@ internal fun SettingsFolderPickerDialog(
                 Text(currentDir.absolutePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(Spacing.xs))
                 LazyColumn(modifier = Modifier.weight(1f)) {
-                    if (currentDir.parentFile != null && currentDir != root) {
+                    val parent = currentDir.parentFile
+                    if (parent != null && currentDir != root) {
                         item {
-                            TextButton(onClick = { currentDir = currentDir.parentFile!! }) {
-                                Text(".. (Up one level)")
+                            TextButton(
+                                onClick = { currentDir = parent },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(".. (Up one level)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
                     items(subDirs) { d ->
                         TextButton(
                             onClick = { currentDir = d },
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -97,7 +124,12 @@ internal fun SettingsFolderPickerDialog(
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Icon(Icons.Rounded.Folder, contentDescription = null, tint = CatArchive)
-                                Text(d.name, maxLines = 1)
+                                Text(
+                                    text = d.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -105,13 +137,21 @@ internal fun SettingsFolderPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSelectPath(currentDir.absolutePath) }) {
-                Text("Select This Folder")
+            TextButton(
+                onClick = { onSelectPath(currentDir.absolutePath) },
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Select This Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Cancel", maxLines = 1)
             }
         }
     )
@@ -138,8 +178,12 @@ internal fun IgnoredPairsDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = onClearAll) {
-                            Text("Clear all", color = Danger)
+                        TextButton(
+                            onClick = onClearAll,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Clear all", color = Danger, maxLines = 1)
                         }
                     }
                     LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
@@ -155,13 +199,28 @@ internal fun IgnoredPairsDialog(
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(nameA ?: "Loading…", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    Text("↔ " + (nameB ?: "Loading…"), style = MaterialTheme.typography.bodySmall, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = nameA ?: "Loading…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "↔ " + (nameB ?: "Loading…"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                IconButton(onClick = { onRemoveExclusion(exclusion) }) {
+                                IconButton(
+                                    onClick = { onRemoveExclusion(exclusion) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(20.dp))
                                 }
                             }
@@ -171,13 +230,18 @@ internal fun IgnoredPairsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Close", maxLines = 1)
             }
         }
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DiagnosticsLogDialog(
     context: Context,
@@ -201,10 +265,10 @@ internal fun DiagnosticsLogDialog(
         title = "Diagnostics (${visibleDiagEntries.size})",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     listOf(
                         null to "All",
@@ -215,16 +279,20 @@ internal fun DiagnosticsLogDialog(
                         FilterChip(
                             selected = selected,
                             onClick = { onSelectSeverity(sev) },
-                            label = { Text(label) },
+                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                     if (diagnosticsEntries.isNotEmpty()) {
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onClearDiagnostics) {
-                            Text("Clear", color = Danger)
+                        TextButton(
+                            onClick = onClearDiagnostics,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Clear", color = Danger, maxLines = 1)
                         }
                     }
                 }
@@ -250,7 +318,7 @@ internal fun DiagnosticsLogDialog(
                                 DiagnosticsSeverity.INFO -> MaterialTheme.colorScheme.primary
                             }
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
@@ -295,15 +363,20 @@ internal fun DiagnosticsLogDialog(
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
                 TextButton(
                     onClick = {
                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cb.setPrimaryClip(ClipData.newPlainText("Safai Diagnostics", exportDiagnosticsText()))
                         onShowSnackbar("Diagnostics copied to clipboard")
-                    }
+                    },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Copy")
+                    Text("Copy", maxLines = 1)
                 }
                 TextButton(
                     onClick = {
@@ -319,12 +392,18 @@ internal fun DiagnosticsLogDialog(
                             errorMessage = "No app available to share diagnostics"
                         )
                         if (!res.success && res.message != null) onShowSnackbar(res.message)
-                    }
+                    },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Share")
+                    Text("Share", maxLines = 1)
                 }
-                Button(onClick = onDismiss) {
-                    Text("Close")
+                Button(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Close", maxLines = 1)
                 }
             }
         }
@@ -346,7 +425,12 @@ internal fun VaultPinSetupDialog(
         icon = Icons.Rounded.Calculate,
         title = "Configure Calculator Vault PIN",
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
                 Text(
                     text = "Enter numeric PINs (4+ digits). Press '=' on the disguised calculator keypad to unlock.",
                     style = MaterialTheme.typography.bodySmall,
@@ -357,6 +441,7 @@ internal fun VaultPinSetupDialog(
                     onValueChange = { if (it.length <= 10 && it.all { c -> c.isDigit() }) realPin = it },
                     label = { Text("Real Vault PIN (4+ digits)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().testTag("setup_real_pin_input")
                 )
@@ -365,11 +450,12 @@ internal fun VaultPinSetupDialog(
                     onValueChange = { if (it.length <= 10 && it.all { c -> c.isDigit() }) decoyPin = it },
                     label = { Text("Decoy PIN (optional, shows empty vault)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().testTag("setup_decoy_pin_input")
                 )
-                if (pinErr != null) {
-                    Text(pinErr!!, style = MaterialTheme.typography.labelSmall, color = Danger)
+                pinErr?.let { errText ->
+                    Text(errText, style = MaterialTheme.typography.labelSmall, color = Danger)
                 }
             }
         },
@@ -380,13 +466,22 @@ internal fun VaultPinSetupDialog(
                         .onSuccess { onSuccess() }
                         .onFailure { err -> pinErr = err.localizedMessage ?: "Invalid PIN" }
                 },
-                modifier = Modifier.testTag("save_vault_pin_btn")
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("save_vault_pin_btn")
             ) {
-                Text("Save PINs")
+                Text("Save PINs", maxLines = 1)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Cancel", maxLines = 1)
+            }
         }
     )
 }

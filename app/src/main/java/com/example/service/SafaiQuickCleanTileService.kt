@@ -4,13 +4,12 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
-import android.os.Environment
-import android.os.StatFs
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.example.MainActivity
 import com.example.SafaiApp
 import com.example.core.Formatters
+import com.example.core.StorageVolumeStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,9 +76,7 @@ class SafaiQuickCleanTileService : TileService() {
 
     private suspend fun updateTileStatus() {
         val tile = qsTile ?: return
-        val freeBytes = runCatching {
-            StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-        }.getOrDefault(0L)
+        val freeBytes = StorageVolumeStats.availableBytes(this, defaultFreeBytes = 0L)
 
         val reclaimableBytes = runCatching {
             (application as? SafaiApp)?.container?.statsRepository?.snapshot()?.reclaimableBytes ?: 0L

@@ -1,11 +1,14 @@
 package com.example.data.quality
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 
 enum class CorruptReason(val label: String) {
     ZERO_BYTES("0-byte empty file"),
@@ -25,17 +28,31 @@ data class CorruptMediaFinding(
  */
 object CorruptMediaDetector {
 
-    fun inspectFile(file: MediaFile): CorruptMediaFinding? {
+    fun inspectFile(file: MediaFile, context: Context? = null): CorruptMediaFinding? {
         val diskFile = File(file.path)
-        if (!diskFile.exists() || !diskFile.isFile) return null
-        val len = diskFile.length()
+        val hasDirectFile = diskFile.exists() && diskFile.isFile
+        val contentUri = if (!hasDirectFile && context != null) {
+            parseContentUri(file.uri) ?: parseContentUri(file.path)
+        } else null
+        if (!hasDirectFile && contentUri == null) return null
+
+        val len = if (hasDirectFile) {
+            diskFile.length()
+        } else {
+            resolveContentLength(context!!, contentUri!!, file.sizeBytes) ?: return null
+        }
         if (len == 0L) {
             return CorruptMediaFinding(file = file, reason = CorruptReason.ZERO_BYTES)
         }
 
+        val openStream: () -> InputStream? = {
+            if (hasDirectFile) runCatching { FileInputStream(diskFile) }.getOrNull()
+            else runCatching { context!!.contentResolver.openInputStream(contentUri!!) }.getOrNull()
+        }
+
         return when (file.category) {
             MediaCategory.IMAGE -> {
-                if (len < 64L || !canDecodeImageBounds(diskFile)) {
+                if (len < 64L || !canDecodeImageBounds(hasDirectFile, diskFile, context, contentUri, openStream)) {
                     CorruptMediaFinding(file = file, reason = CorruptReason.CORRUPT_IMAGE)
                 } else {
                     null
@@ -44,14 +61,14 @@ object CorruptMediaDetector {
             MediaCategory.AUDIO, MediaCategory.VIDEO -> {
                 val invalidDimsOrDuration = (file.durationMs != null && file.durationMs <= 0L) &&
                     (file.category == MediaCategory.AUDIO || (file.width == null || file.width <= 0))
-                if (len < 128L || (invalidDimsOrDuration && !canReadMediaContainer(diskFile))) {
+                if (len < 128L || (invalidDimsOrDuration && !canReadMediaContainer(hasDirectFile, diskFile, context, contentUri))) {
                     CorruptMediaFinding(file = file, reason = CorruptReason.CORRUPT_MEDIA)
                 } else {
                     null
                 }
             }
             MediaCategory.ARCHIVE -> {
-                if (len < 22L || (file.extension.equals("zip", ignoreCase = true) && !hasZipMagic(diskFile))) {
+                if (len < 22L || (file.extension.equals("zip", ignoreCase = true) && !hasZipMagic(openStream))) {
                     CorruptMediaFinding(file = file, reason = CorruptReason.TRUNCATED_ARCHIVE)
                 } else {
                     null
@@ -61,26 +78,48 @@ object CorruptMediaDetector {
         }
     }
 
-    fun scanAll(files: List<MediaFile>): List<CorruptMediaFinding> {
+    fun scanAll(files: List<MediaFile>, context: Context? = null): List<CorruptMediaFinding> {
         val findings = ArrayList<CorruptMediaFinding>()
         for (item in files) {
-            inspectFile(item)?.let { findings.add(it) }
+            inspectFile(item, context)?.let { findings.add(it) }
         }
         return findings
     }
 
-    private fun canDecodeImageBounds(file: File): Boolean {
-        if (!hasPlausibleImageHeader(file)) return false
+    private fun resolveContentLength(context: Context, uri: Uri, fallbackSize: Long): Long? {
+        return runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                val len = afd.length
+                if (len >= 0L) len else fallbackSize.coerceAtLeast(0L)
+            }
+        }.getOrNull()
+    }
+
+    private fun canDecodeImageBounds(
+        hasDirectFile: Boolean,
+        file: File,
+        context: Context?,
+        contentUri: Uri?,
+        openStream: () -> InputStream?
+    ): Boolean {
+        if (!hasPlausibleImageHeader(openStream)) return false
         return runCatching {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
+            if (hasDirectFile) {
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+            } else {
+                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                    BitmapFactory.decodeStream(inp, null, opts)
+                }
+            }
             opts.outWidth > 0 && opts.outHeight > 0
         }.getOrDefault(false)
     }
 
-    private fun hasPlausibleImageHeader(file: File): Boolean {
+    private fun hasPlausibleImageHeader(openStream: () -> InputStream?): Boolean {
         return runCatching {
-            FileInputStream(file).use { inp ->
+            val stream = openStream() ?: return false
+            stream.use { inp ->
                 val hdr = ByteArray(16)
                 val read = inp.read(hdr)
                 if (read < 8) return false
@@ -107,28 +146,45 @@ object CorruptMediaDetector {
         }.getOrDefault(false)
     }
 
-    private fun canReadMediaContainer(file: File): Boolean {
+    private fun canReadMediaContainer(
+        hasDirectFile: Boolean,
+        file: File,
+        context: Context?,
+        contentUri: Uri?
+    ): Boolean {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(file.absolutePath)
+            if (hasDirectFile) {
+                retriever.setDataSource(file.absolutePath)
+            } else {
+                retriever.setDataSource(context!!, contentUri!!)
+            }
             val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val hasAudio = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null
             val hasVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != null
             dur > 0L || hasAudio || hasVideo
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         } finally {
             runCatching { retriever.release() }
         }
     }
 
-    private fun hasZipMagic(file: File): Boolean {
+    private fun hasZipMagic(openStream: () -> InputStream?): Boolean {
         return runCatching {
-            FileInputStream(file).use { inp ->
+            val stream = openStream() ?: return false
+            stream.use { inp ->
                 val hdr = ByteArray(4)
                 val read = inp.read(hdr)
                 read >= 2 && hdr[0] == 0x50.toByte() && hdr[1] == 0x4B.toByte()
             }
         }.getOrDefault(false)
+    }
+
+    private fun parseContentUri(raw: String?): Uri? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("content://", ignoreCase = true)) return null
+        return runCatching { Uri.parse(trimmed) }.getOrNull()
     }
 }

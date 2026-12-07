@@ -5,10 +5,13 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.Formatters
@@ -45,11 +49,13 @@ import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CleaningSettingsCard(
     settings: AppSettings,
@@ -77,37 +83,21 @@ internal fun CleaningSettingsCard(
             Column(modifier = Modifier.padding(top = Spacing.sm)) {
                 Text("Default Duplicate Rule Preset", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    DuplicateRulePreset.entries.take(2).forEach { preset ->
+                    DuplicateRulePreset.entries.forEach { preset ->
                         val selected = settings.duplicateRulePreset == preset
                         FilterChip(
                             selected = selected,
                             onClick = { onSelectPreset(preset) },
-                            label = { Text(preset.label) },
+                            label = { Text(preset.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    DuplicateRulePreset.entries.drop(2).forEach { preset ->
-                        val selected = settings.duplicateRulePreset == preset
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectPreset(preset) },
-                            label = { Text(preset.label) },
-                            colors = safaiFilterChipColors(),
-                            border = safaiFilterChipBorder(selected),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
@@ -129,9 +119,10 @@ internal fun CleaningSettingsCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     listOf("DCIM/Camera", "Music", "Documents").forEach { quick ->
                         val active = settings.protectedFolders.any { it.equals(quick, ignoreCase = true) || it.endsWith("/$quick") }
@@ -141,10 +132,11 @@ internal fun CleaningSettingsCard(
                                 if (active) onRemoveProtectedFolder(quick)
                                 else onAddProtectedFolder(quick)
                             },
-                            label = { Text(quick.substringAfterLast('/')) },
+                            label = { Text(quick.substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(active),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
@@ -152,59 +144,73 @@ internal fun CleaningSettingsCard(
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { onRemoveProtectedFolder(folder) }) {
+                        Text(
+                            text = folder,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { onRemoveProtectedFolder(folder) },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(Icons.Rounded.Delete, contentDescription = "Remove protected folder", tint = Danger, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
                 OutlinedButton(
                     onClick = onOpenBrowseProtected,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.testTag("add_protected_folder_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("add_protected_folder_btn")
                 ) {
                     Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Browse Protected Folder")
+                    Text("Browse Protected Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Spacer(Modifier.height(Spacing.sm))
                 Text("Recycle Bin Retention Period", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     listOf(7, 14, 30, 60).forEach { days ->
                         val selected = settings.trashRetentionDays == days
                         FilterChip(
                             selected = selected,
                             onClick = { onUpdateSettings { it.copy(trashRetentionDays = days) } },
-                            label = { Text("$days days") },
+                            label = { Text("$days days", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
 
                 Spacer(Modifier.height(Spacing.xs))
                 Text("Low-Space Alert Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     listOf(5, 10, 15, 20).forEach { pct ->
                         val selected = settings.lowSpaceAlertThresholdPercent == pct
                         FilterChip(
                             selected = selected,
                             onClick = { onUpdateSettings { it.copy(lowSpaceAlertThresholdPercent = pct) } },
-                            label = { Text("$pct% free") },
+                            label = { Text("$pct% free", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
@@ -225,20 +231,21 @@ internal fun CleaningSettingsCard(
                 if (settings.bloatAnomalyAlertsEnabled) {
                     Spacer(Modifier.height(Spacing.xs))
                     Text("Bloat Spike Alert Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         listOf(250 to "250 MB", 500 to "500 MB", 1024 to "1 GB").forEach { (mb, label) ->
                             val selected = settings.bloatSpikeThresholdMb == mb
                             FilterChip(
                                 selected = selected,
                                 onClick = { onUpdateSettings { it.copy(bloatSpikeThresholdMb = mb) } },
-                                label = { Text(label) },
+                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 colors = safaiFilterChipColors(),
                                 border = safaiFilterChipBorder(selected),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 40.dp)
                             )
                         }
                     }
@@ -261,25 +268,36 @@ internal fun CleaningSettingsCard(
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        Text(folder, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { onRemovePriorityFolder(folder) }) {
+                        Text(
+                            text = folder,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { onRemovePriorityFolder(folder) },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
                 Button(
                     onClick = onOpenAddPriorityFolder,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Add Priority Folder")
+                    Text("Add Priority Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AutoCleanRulesCard(
     settings: AppSettings,
@@ -322,19 +340,21 @@ internal fun AutoCleanRulesCard(
                 if (settings.autoCleanOldApks) {
                     Spacer(Modifier.height(Spacing.xs))
                     Text("APK installer age threshold", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
                         listOf(14, 30, 60).forEach { days ->
                             val selected = settings.autoCleanOldApksDays == days
                             FilterChip(
                                 selected = selected,
                                 onClick = { onUpdateSettings { it.copy(autoCleanOldApksDays = days) } },
-                                label = { Text("${days}d+") },
+                                label = { Text("${days}d+", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 colors = safaiFilterChipColors(),
                                 border = safaiFilterChipBorder(selected),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 40.dp)
                             )
                         }
                     }
@@ -342,19 +362,21 @@ internal fun AutoCleanRulesCard(
 
                 Spacer(Modifier.height(Spacing.xs))
                 Text("Quick Folders stale threshold", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     listOf(30, 60, 90).forEach { days ->
                         val selected = settings.autoCleanQuickFoldersDays == days
                         FilterChip(
                             selected = selected,
                             onClick = { onUpdateSettings { it.copy(autoCleanQuickFoldersDays = days) } },
-                            label = { Text("${days}d+") },
+                            label = { Text("${days}d+", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
@@ -362,18 +384,21 @@ internal fun AutoCleanRulesCard(
                 Spacer(Modifier.height(Spacing.xs))
                 OutlinedButton(
                     onClick = onRunAutoCleanNow,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("run_autoclean_now_btn")
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("run_autoclean_now_btn")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Run Auto-Clean Now")
+                    Text("Run Auto-Clean Now", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 if (settings.lastAutoCleanAtMs > 0L) {
                     Spacer(Modifier.height(Spacing.xs))
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
@@ -390,6 +415,7 @@ internal fun AutoCleanRulesCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavingsGoalSettingsCard(
     settings: AppSettings,
@@ -401,14 +427,22 @@ internal fun SavingsGoalSettingsCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Weekly Savings Goal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Weekly Savings Goal",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text(
                     text = "${Formatters.formatBytes(settings.weeklyGoalProgressBytes)} / ${Formatters.formatBytes(goalBytes)} this week",
                     style = MonoMetricStyle,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             SafetyBadgeChip(
@@ -420,9 +454,10 @@ internal fun SavingsGoalSettingsCard(
         Spacer(Modifier.height(Spacing.xs))
         GlassProgressIndicator(progress = progressFraction)
         Spacer(Modifier.height(Spacing.xs))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             listOf(
                 1_000_000_000L to "1 GB",
@@ -434,17 +469,18 @@ internal fun SavingsGoalSettingsCard(
                 FilterChip(
                     selected = selected,
                     onClick = { onSelectGoalBytes(bytes) },
-                    label = { Text(label) },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 40.dp)
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VaultDisguiseCard(
     settings: AppSettings,
@@ -473,26 +509,35 @@ internal fun VaultDisguiseCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Button(
                         onClick = onConfigurePins,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).testTag("configure_vault_pin_btn")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("configure_vault_pin_btn")
                     ) {
                         Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (settings.vaultDisguiseEnabled) "Update PINs" else "Set Disguise PIN")
+                        Text(
+                            text = if (settings.vaultDisguiseEnabled) "Update PINs" else "Set Disguise PIN",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     if (settings.vaultDisguiseEnabled) {
                         OutlinedButton(
                             onClick = onDisableDisguise,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("disable_vault_pin_btn")
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("disable_vault_pin_btn")
                         ) {
-                            Text("Disable", color = Danger)
+                            Text("Disable", color = Danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

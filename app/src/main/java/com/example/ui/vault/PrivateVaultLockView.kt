@@ -1,13 +1,13 @@
 package com.example.ui.vault
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.provider.Settings
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -47,8 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,22 +58,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.DiagnosticsLogger
 import com.example.core.SafeFileActions
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
+
+internal tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
 
 internal fun launchVaultBiometricPrompt(
     context: Context,
     onAuthenticated: () -> Unit,
     onAuthError: (String) -> Unit
 ) {
-    val activity = context as? FragmentActivity
+    val activity = context.findFragmentActivity()
     if (activity == null) {
         onAuthError("Biometric host activity unavailable")
         return
@@ -132,13 +142,22 @@ internal fun VaultLockedView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        val density = LocalDensity.current
+        val shieldRequest = remember(context, density.density) {
+            val px = with(density) { 168.dp.roundToPx().coerceAtLeast(168) }
+            ImageRequest.Builder(context)
+                .data(R.drawable.img_vault_shield)
+                .size(px)
+                .crossfade(true)
+                .build()
+        }
         Surface(
             modifier = Modifier.size(168.dp),
             shape = RoundedCornerShape(32.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_vault_shield),
+            AsyncImage(
+                model = shieldRequest,
                 contentDescription = stringResource(R.string.vault_locked_title),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -166,7 +185,7 @@ internal fun VaultLockedView(
         if (authError != null) {
             Spacer(Modifier.height(Spacing.sm))
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -185,7 +204,9 @@ internal fun VaultLockedView(
                                 errorMessage = "Could not open device security settings"
                             )
                             if (!res.success && res.message != null) onShowSnackbar(res.message)
-                        }
+                        },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("Open Security Settings")
                     }
@@ -204,7 +225,7 @@ internal fun VaultLockedView(
         )
         Spacer(Modifier.height(Spacing.md))
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             color = Warning.copy(alpha = 0.12f),
             border = BorderStroke(1.dp, Warning.copy(alpha = 0.35f)),
             modifier = Modifier
@@ -269,6 +290,8 @@ internal fun DisguisedCalculatorKeypad(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(Spacing.md),
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -328,13 +351,13 @@ internal fun DisguisedCalculatorKeypad(
                         val isOp = key in listOf("÷", "×", "-", "+", "C", "⌫")
                         if (isPrimary) {
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                                 color = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 60.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                                     .combinedClickable(
                                         onClick = {
                                             val candidate = if (rawDigits.isNotEmpty()) rawDigits else display
@@ -367,7 +390,7 @@ internal fun DisguisedCalculatorKeypad(
                                         else -> appendToken(key)
                                     }
                                 },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                                 colors = if (isOp) {
                                     ButtonDefaults.filledTonalButtonColors(
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -397,7 +420,7 @@ internal fun DisguisedCalculatorKeypad(
 
             Button(
                 onClick = { appendToken("0") },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.Formatters
@@ -53,6 +55,7 @@ import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
@@ -224,16 +227,20 @@ fun StorageBreakdownChart(
                                 color = if (duplicateWasteRatio > 0.15f) Danger else Success
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Duplicate Waste",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = Formatters.formatBytes(duplicateSavingsBytes),
                                 style = MonoMetricStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                                color = Danger
+                                color = Danger,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -241,7 +248,7 @@ fun StorageBreakdownChart(
 
                 Surface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -256,17 +263,21 @@ fun StorageBreakdownChart(
                             tint = Success,
                             modifier = Modifier.size(32.dp)
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Recoverable",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${audioDuplicateGroups.size} groups",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Success
+                                color = Success,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -316,17 +327,18 @@ fun StorageBreakdownChart(
                     val isSelected = selectedFormat == item.format
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .clickable {
                                 selectedFormat = if (isSelected) null else item.format
                                 onSelectFormatFilter?.invoke(selectedFormat)
                             },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = if (isSelected) item.color.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(1.dp, if (isSelected) item.color else MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -339,7 +351,8 @@ fun StorageBreakdownChart(
                             Text(
                                 text = "${item.format} · ${Formatters.formatBytes(item.sizeBytes)} (${(item.percentage * 100).toInt()}%)",
                                 style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
                             )
                         }
                     }
@@ -367,11 +380,12 @@ fun StorageBreakdownChart(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                             .clickable {
                                 selectedTierName = if (isTierSelected) null else tier.first
                             },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = if (isTierSelected) tier.third.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(
                             if (isTierSelected) 1.5.dp else 1.dp,
@@ -385,13 +399,15 @@ fun StorageBreakdownChart(
                             Text(
                                 text = "${tier.second}",
                                 style = MonoMetricStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                                color = tier.third
+                                color = tier.third,
+                                maxLines = 1
                             )
                             Text(
                                 text = tier.first,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 fontSize = 9.sp
                             )
                         }

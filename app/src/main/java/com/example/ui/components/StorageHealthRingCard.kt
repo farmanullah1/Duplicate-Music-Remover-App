@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.Formatters
 import com.example.data.repository.HomeStats
@@ -51,6 +53,7 @@ import com.example.ui.theme.CatImage
 import com.example.ui.theme.CatOther
 import com.example.ui.theme.CatVideo
 import com.example.ui.theme.Danger
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Motion
 import com.example.ui.theme.Spacing
@@ -149,9 +152,10 @@ fun StorageHealthRingCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
@@ -165,7 +169,9 @@ fun StorageHealthRingCard(
                     text = "Storage Health",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -247,18 +253,19 @@ fun StorageHealthRingCard(
 
                     // Inner health arc
                     val inset = 15.dp.toPx()
-                    drawArc(
-                        color = health.gradeColor.copy(alpha = 0.85f),
-                        startAngle = -90f,
-                        sweepAngle = 360f * animHealth,
-                        useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                        size = androidx.compose.ui.geometry.Size(
-                            size.width - inset * 2f,
-                            size.height - inset * 2f
-                        ),
-                        style = innerStroke
-                    )
+                    val innerWidth = size.width - inset * 2f
+                    val innerHeight = size.height - inset * 2f
+                    if (innerWidth > 0f && innerHeight > 0f) {
+                        drawArc(
+                            color = health.gradeColor.copy(alpha = 0.85f),
+                            startAngle = -90f,
+                            sweepAngle = 360f * animHealth,
+                            useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                            size = androidx.compose.ui.geometry.Size(innerWidth, innerHeight),
+                            style = innerStroke
+                        )
+                    }
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -323,12 +330,13 @@ fun StorageHealthRingCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Button(
                         onClick = onExploreStorage,
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
+                        ),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.FolderOpen,
@@ -336,18 +344,21 @@ fun StorageHealthRingCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("Analyze", style = MaterialTheme.typography.labelMedium)
+                        Text("Analyze", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     if ((stats?.openGroups ?: 0) > 0) {
                         OutlinedButton(
                             onClick = onReviewDuplicates,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text(
                                 text = "${stats?.openGroups} Sets",
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

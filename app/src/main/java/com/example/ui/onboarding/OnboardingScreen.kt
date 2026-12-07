@@ -28,6 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -61,6 +64,17 @@ fun OnboardingScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         storageMode = StorageAccess.mode(context)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                storageMode = StorageAccess.mode(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     OnboardingPagerContent(
@@ -153,7 +167,10 @@ fun OnboardingPagerContent(
                 if (pagerState.currentPage < 3) {
                     TextButton(
                         onClick = { goToPage(3) },
-                        modifier = Modifier.testTag("onboarding_skip_btn")
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("onboarding_skip_btn")
                     ) {
                         Text("Skip")
                     }
@@ -359,13 +376,16 @@ private fun OnboardingInteractivePreviewPage(onNext: () -> Unit) {
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Sample Preview Estimate",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     SafetyBadgeChip(
                         text = "Illustrative demo",
@@ -389,7 +409,7 @@ private fun OnboardingInteractivePreviewPage(onNext: () -> Unit) {
                 demoCategories.forEachIndexed { index, cat ->
                     val checked = cat.id in selectedIds
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
                         color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(
                             1.dp,
@@ -397,7 +417,7 @@ private fun OnboardingInteractivePreviewPage(onNext: () -> Unit) {
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(GlassTokens.CardCornerRadius))
                             .clickable {
                                 selectedIds = if (checked) selectedIds - cat.id else selectedIds + cat.id
                             }
@@ -519,15 +539,18 @@ private fun OnboardingPermissionsPage(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
                                 text = "Full access (Recommended)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             if (storageMode == StorageAccess.Mode.FULL) {
-                                Spacer(Modifier.width(8.dp))
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = "Granted", tint = Success)
                             }
                         }
@@ -553,15 +576,18 @@ private fun OnboardingPermissionsPage(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
                                 text = "Media only",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             if (storageMode == StorageAccess.Mode.MEDIA_ONLY) {
-                                Spacer(Modifier.width(8.dp))
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = "Granted", tint = Success)
                             }
                         }
@@ -587,7 +613,10 @@ private fun OnboardingPermissionsPage(
             )
             TextButton(
                 onClick = onNext,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .heightIn(min = 48.dp)
             ) {
                 Text("Skip for now", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -707,16 +736,14 @@ private fun OnboardingReadyPage(
                     .fillMaxWidth()
                     .testTag("onboarding_finish_scan_btn")
             )
-            Button(
+            GlassButton(
+                text = "Go to Home",
                 onClick = { onFinish(false) },
+                tone = GlassButtonTone.Tonal,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("onboarding_finish_home_btn"),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-            ) {
-                Text("Go to Home", color = MaterialTheme.colorScheme.onSurface)
-            }
+                    .testTag("onboarding_finish_home_btn")
+            )
         }
     }
 }
