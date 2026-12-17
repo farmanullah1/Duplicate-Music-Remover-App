@@ -1,22 +1,31 @@
 package com.example.ui.clean
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.Formatters
 import com.example.data.repository.HomeStats
@@ -188,24 +199,65 @@ fun CleanHubContent(
                         modifier = Modifier.testTag("clean_hub_hero_card")
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
+                            val bannerContext = LocalContext.current
+                            val bannerDensity = LocalDensity.current
+                            val bannerRequest = remember(bannerContext, bannerDensity.density) {
+                                val wPx = with(bannerDensity) { 400.dp.roundToPx().coerceAtLeast(360) }
+                                val hPx = with(bannerDensity) { 92.dp.roundToPx().coerceAtLeast(120) }
+                                ImageRequest.Builder(bannerContext)
+                                    .data(R.drawable.img_smart_clean_banner)
+                                    .size(wPx, hPx)
+                                    .crossfade(true)
+                                    .build()
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(84.dp)
                             ) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    SafetyBadgeChip(
-                                        text = "Recycle Bin Safe",
-                                        icon = Icons.Rounded.VerifiedUser,
-                                        tint = Color.White
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    AsyncImage(
+                                        model = bannerRequest,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        Color.Black.copy(alpha = 0.62f),
+                                                        Color.Black.copy(alpha = 0.25f)
+                                                    )
+                                                )
+                                            )
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = Spacing.sm),
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            SafetyBadgeChip(
+                                                text = "Recycle Bin Safe",
+                                                icon = Icons.Rounded.VerifiedUser,
+                                                tint = Color.White
+                                            )
+                                        }
+                                        Text(
+                                            text = Formatters.formatBytes(reclaimable),
+                                            style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = Formatters.formatBytes(reclaimable),
-                                    style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                                    color = Color.White,
-                                    maxLines = 1
-                                )
                             }
                             Text(
                                 text = stringResource(R.string.home_smart_clean_title),

@@ -1,6 +1,10 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.example.ui.theme.GlassTokens
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -20,56 +26,59 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.StringRes
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
 
 private data class SafetyTourStep(
-    val title: String,
-    val badge: String,
-    val description: String,
-    val detailBullet: String,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val badgeRes: Int,
+    @param:StringRes val descriptionRes: Int,
+    @param:StringRes val detailBulletRes: Int,
     val icon: ImageVector,
     val accentRole: String
 )
 
 private val SAFETY_TOUR_STEPS = listOf(
     SafetyTourStep(
-        title = "Protected Folder Allowlist",
-        badge = "Step 1 of 4 · Guardrails",
-        description = "Lock critical directories like Camera, Music, or Work Documents in your Protected Allowlist inside Settings.",
-        detailBullet = "Protected folders are strictly skipped by Smart Clean, automated rules, and batch duplicate selection.",
+        titleRes = R.string.tour_step_1_title,
+        badgeRes = R.string.tour_step_1_badge,
+        descriptionRes = R.string.tour_step_1_desc,
+        detailBulletRes = R.string.tour_step_1_bullet,
         icon = Icons.Rounded.VerifiedUser,
         accentRole = "primary"
     ),
     SafetyTourStep(
-        title = "30-Day Recycle Bin & Undo",
-        badge = "Step 2 of 4 · Reversible",
-        description = "Standard cleanups move files safely into Safai's encrypted Recycle Bin instead of deleting them immediately.",
-        detailBullet = "Every Trash, Burst Clean, ZIP Archive, and EXIF strip run shows an instant Undo snackbar and logs a rollback entry.",
+        titleRes = R.string.tour_step_2_title,
+        badgeRes = R.string.tour_step_2_badge,
+        descriptionRes = R.string.tour_step_2_desc,
+        detailBulletRes = R.string.tour_step_2_bullet,
         icon = Icons.Rounded.RestoreFromTrash,
         accentRole = "success"
     ),
     SafetyTourStep(
-        title = "Dry-Run Smart Clean Simulator",
-        badge = "Step 3 of 4 · Preview First",
-        description = "Simulate your Smart Clean plan before touching a single file to review exact byte savings and folder counts.",
-        detailBullet = "Storage bloat spike alerts and weekly growth cards highlight sudden folder expansion before disk space runs out.",
+        titleRes = R.string.tour_step_3_title,
+        badgeRes = R.string.tour_step_3_badge,
+        descriptionRes = R.string.tour_step_3_desc,
+        detailBulletRes = R.string.tour_step_3_bullet,
         icon = Icons.Rounded.Preview,
         accentRole = "secondary"
     ),
     SafetyTourStep(
-        title = "AES-256 Vault & Secure Shredder",
-        badge = "Step 4 of 4 · Privacy Control",
-        description = "Lock sensitive files in the hardware-backed Private Vault, strip GPS EXIF metadata in bulk, or shred files permanently.",
-        detailBullet = "Multi-pass Secure Shredder requires explicit confirmation and warns clearly because wiped files cannot be recovered.",
+        titleRes = R.string.tour_step_4_title,
+        badgeRes = R.string.tour_step_4_badge,
+        descriptionRes = R.string.tour_step_4_desc,
+        detailBulletRes = R.string.tour_step_4_bullet,
         icon = Icons.Rounded.Security,
         accentRole = "warning"
     )
@@ -114,7 +123,7 @@ fun SafetyTourSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SafetyBadgeChip(
-                        text = step.badge,
+                        text = stringResource(step.badgeRes),
                         icon = Icons.Rounded.Shield,
                         tint = tint,
                         modifier = Modifier.weight(1f, fill = false)
@@ -126,12 +135,17 @@ fun SafetyTourSheet(
                             .heightIn(min = 48.dp)
                             .testTag("safety_tour_skip_btn")
                     ) {
-                        Text("Skip")
+                        Text(stringResource(R.string.action_skip))
                     }
                 }
 
+                val reduceMotion = LocalReduceMotion.current
                 AnimatedContent(
                     targetState = stepIndex,
+                    transitionSpec = {
+                        val dur = if (reduceMotion) 0 else Motion.Short
+                        fadeIn(tween(dur)) togetherWith fadeOut(tween(dur))
+                    },
                     label = "safety_tour_step"
                 ) { idx ->
                     val current = SAFETY_TOUR_STEPS[idx]
@@ -150,7 +164,7 @@ fun SafetyTourSheet(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                                 .background(currentTint.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -163,19 +177,19 @@ fun SafetyTourSheet(
                         }
 
                         Text(
-                            text = current.title,
+                            text = stringResource(current.titleRes),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = current.description,
+                            text = stringResource(current.descriptionRes),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
@@ -195,7 +209,7 @@ fun SafetyTourSheet(
                                         .size(16.dp)
                                 )
                                 Text(
-                                    text = current.detailBullet,
+                                    text = stringResource(current.detailBulletRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -246,7 +260,7 @@ fun SafetyTourSheet(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Back")
+                            Text(stringResource(R.string.action_back))
                         }
                     } else {
                         Spacer(Modifier.width(4.dp))
@@ -262,7 +276,7 @@ fun SafetyTourSheet(
                             .heightIn(min = 48.dp)
                             .testTag("safety_tour_next_btn")
                     ) {
-                        Text(if (isLast) "Finish Tour" else "Next")
+                        Text(stringResource(if (isLast) R.string.tour_finish else R.string.action_next))
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = if (isLast) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.ArrowForward,

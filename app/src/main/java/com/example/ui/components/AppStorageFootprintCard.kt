@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -334,7 +335,7 @@ fun AppStorageFootprintCard(
 
             if (!hasUsageStats) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = Warning.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, Warning.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
@@ -433,16 +434,35 @@ fun AppStorageFootprintCard(
             }
 
             if (isLoading) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 16.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(12.dp)
+                        .testTag("app_footprint_loading_skeleton"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Inspecting installed applications...", fontSize = 12.sp)
+                    repeat(3) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GlassSkeleton(
+                                modifier = Modifier.size(36.dp),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                GlassSkeleton(modifier = Modifier.fillMaxWidth(0.6f).height(14.dp))
+                                GlassSkeleton(modifier = Modifier.fillMaxWidth(0.4f).height(10.dp))
+                            }
+                            GlassSkeleton(modifier = Modifier.width(52.dp).height(14.dp))
+                        }
+                    }
                 }
             } else if (filteredSortedApps.isEmpty()) {
                 Text(
@@ -455,7 +475,7 @@ fun AppStorageFootprintCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     displayList.forEachIndexed { idx, app ->
@@ -604,7 +624,7 @@ private fun AppFootprintRow(
                 )
                 if (app.hasUsageStats && app.cacheBytes > 0L) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = Warning.copy(alpha = 0.16f)
                     ) {
                         Text(

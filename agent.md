@@ -1,263 +1,296 @@
-# Safai — Codebase Architecture & Engineering Guide (`agent.md`)
+# Safai — Codebase Architecture & Engineering Guide
 
-> **Document Purpose:** Self-contained technical reference for engineers and AI agents inspecting, debugging, improving UI/UX, or adding features to **Safai** without prior repository context. Every file path, class, function, route, dependency, and schema below was verified directly against the repository sources.
+> **Self-contained reference for engineers and LLM agents with zero prior context.** Every file path, class, route, database entity, preference key, and dependency version below is verified directly against the repository on disk.
 
 ---
 
 ## 1. Project Overview
 
-### App Identity
-- **App Name:** **Safai** (`app/src/main/res/values/strings.xml`, `metadata.json`)
-- **One-Line Description:** An offline-first Android storage hygiene, duplicate finder, junk cleaner, media compressor, and encrypted private vault utility built with Kotlin and Jetpack Compose.
-- **Long Description:** Safai is a multi-tool Android device cleaner and storage analyzer originally evolved from an earlier "Duplicate Music Remover" project (`settings.gradle.kts`, `app/build.gradle.kts`, `DuplicateMusicRemoverUpUntilNow.md`). It indexes device storage via `FileScanner` (`MANAGE_EXTERNAL_STORAGE`) or scoped `MediaStoreScanner` (`READ_MEDIA_*`), detects exact-hash, perceptual image (`pHash`), audio-tag/spectrogram fingerprint, fuzzy filename, SimHash document, and video-keyframe duplicate groups, ranks keeper candidates with configurable rule presets, audits blurry/dark/burst/receipt photos with on-device ML Kit OCR, cleans orphaned app folders and messaging clutter, compresses images/audio/videos using Media3 `Transformer`, encrypts private files into an AndroidKeyStore-backed AES-256-GCM vault with decoy-PIN support, and exposes optional cloud-assisted cleanup insights via Firebase AI Logic (`gemini-3.8-flash`).
-- **Problem It Solves & Target Users:** Helps Android users reclaim device storage safely (using a recoverable 30-day Recycle Bin, protected-folder rules, and Undo rollback logs) without uploading personal files to external storage servers.
-- **Current Stage:** **Production Release Candidate (`versionCode = 2` / `versionName = "2.0"` via `BuildConfig`, Phases 0–7 completed)**. Features unified `SafeCleanupUseCase` accounting, Room `v9` migrations, hardened Private Vault, opt-in Privacy Center, modularized ViewModels/screens, screen-by-screen Apple Glass design system, 4-tab navigation, `ScanProfile` presets, hardened `JunkScanner` active-download/`.nomedia` guards, `RulePresetPreviewDialog`, Permission-Upgrade Re-Scan banner, `0` Android Lint errors, and **55** Robolectric/JVM test suites (`182` tests passing).
+- **App Name:** **Safai** (`app_name = "Safai"` in `app/src/main/res/values/strings.xml`, `rootProject.name = "Safai"` in `settings.gradle.kts`)
+- **Application ID / Namespace:** `applicationId = "com.aistudio.duplicatemusic.remover"` (retained intentionally for upgrade compatibility), `namespace = "com.example"` (`app/build.gradle.kts`)
+- **Version:** `versionCode = 2`, `versionName = "2.0"`
+- **One-Line Description:** Privacy-first Android duplicate cleaner, storage analyzer, safe Recycle Bin, media compressor, and AES-256 Private Vault built with Kotlin, Jetpack Compose, and optional opt-in Firebase AI Logic.
+- **Long Description:** Safai scans device storage (via full filesystem traversal with `MANAGE_EXTERNAL_STORAGE`, delta-sync folder stamps, and `MediaStore` / Storage Access Framework fallbacks) to detect exact SHA-256 duplicates, near-identical images (perceptual dHash/aHash), burst photo series, similar videos, acoustic/tag duplicate audio tracks, fuzzy document duplicates, junk/temporary files, orphaned app folders, social-media clutter, stale APKs, blurry/dark photos, and receipt screenshots (on-device ML Kit OCR). Nearly all destructive user cleanups stage files in a recoverable local Recycle Bin managed by `SafeCleanupUseCase`, paired with rollback-capable Cleanup History, automated Smart Rules, EXIF privacy stripping, secure file shredding, an encrypted Private Vault with PIN/decoy-PIN disguise and biometrics, an interactive offline Ringtone & Sound Studio synthesizer, four adaptive Glance home-screen widgets, a Quick Settings tile, and optional opt-in Gemini advice via `GeminiAdvisorService`.
+- **Problem It Solves & Target Users:** Android users running low on storage often risk irreversible data loss when using aggressive "one-tap booster" apps or suffer visual clutter from WhatsApp/Telegram downloads, burst photos, duplicate MP3s, and leftover APK installers. Safai targets everyday Android users and power organizers who want deterministic, local-first storage hygiene with transparent accounting, recoverable staging, and strict privacy controls.
+- **Current Stage:** Feature-complete v2.0 MVP-to-release candidate (Room database schema v9, 203 Kotlin source files, 55 unit/Robolectric test files, pre-release Play Store / upload-keystore configuration).
 
-### Repo Layout at a Glance
+### Repository Layout at a Glance
 
 ```text
-/
+.
+├── agent.md                                  # This architectural & onboarding specification
+├── build.gradle.kts                          # Root Gradle plugin declarations (AGP, Kotlin Compose, KSP, Google Services)
+├── settings.gradle.kts                       # Plugin repositories, dependency repos, rootProject.name = "Safai"
+├── gradle.properties                         # JVM heap (-Xmx4g), parallel/caching flags, official Kotlin style, passthrough flag
+├── gradlew                                   # Gradle wrapper executable (pinned to Gradle 9.3.1)
+├── metadata.json                             # AI Studio platform metadata (name, description, Gemini capability flag)
+├── debug.keystore.base64                     # Base64-encoded debug signing keystore (decoded to debug.keystore before build)
+├── gradle/
+│   ├── libs.versions.toml                    # Centralized Gradle Version Catalog (libraries + plugins)
+│   └── wrapper/gradle-wrapper.properties     # Gradle 9.3.1 distribution configuration
 ├── app/
-│   ├── build.gradle.kts                    # App module Gradle config (SDK 36, minSdk 26, Room KSP, deps)
-│   ├── proguard-rules.pro                  # Hardened R8/ProGuard keep rules (Room, ViewModels, Media3, Glance, ML Kit, Firebase)
-│   ├── schemas/com.example.data.db.AppDatabase/ # Exported Room JSON schemas (versions 1..9)
+│   ├── build.gradle.kts                      # Android app module config (SDK 26..36, Compose, KSP Room schemas, signing, deps)
+│   ├── google-services.json                  # Firebase project config (project_id: gen-lang-client-0488376575)
+│   ├── proguard-rules.pro                    # R8/ProGuard keep rules (Room, ViewModels, Media3, Glance, WorkManager, ML Kit, Firebase)
+│   ├── schemas/com.example.data.db.AppDatabase/ # Exported Room schema JSON snapshots (5.json, 6.json, 9.json)
 │   └── src/
-│       ├── main/
-│       │   ├── AndroidManifest.xml         # Permissions, MainActivity, ShareToVaultAlias, ScanService, QS Tile, 4 Widgets
-│       │   ├── java/com/example/
-│       │   │   ├── SafaiApp.kt             # Application root: crash logger, DI container, Coil, WorkManager bootstrap
-│       │   │   ├── MainActivity.kt         # Single-activity host, edge-to-edge, share/route intents, AppCheck init
-│       │   │   ├── core/                   # Formatters, StorageAccess, SafeFileActions, ProtectedPathMatcher, DiagnosticsLogger
-│       │   │   ├── data/                   # Engines (scan, junk, compress, quality, privacy, vault, ai, report), Room DB, DataStore
-│       │   │   ├── di/                     # Manual DI (AppContainer / DefaultAppContainer + viewModelFactory)
-│       │   │   ├── domain/                 # Domain models + 7 core UseCases (Scan, SafeCleanup, SmartClean, Trash, Keeper, Diff, Health)
-│       │   │   ├── service/                # ScanService (FGS), Quick Settings TileService, 5 WorkManager workers
-│       │   │   ├── ui/                     # AdaptiveScaffold (4 tabs), SafaiNavHost (19 routes), CleanHub/ToolsHub, Apple Glass UI, modular screens
-│       │   │   ├── util/                   # AudioSynthesizer + PromptSynthInterpreter (Ringtone & Sound Studio)
-│       │   │   └── widget/                 # Jetpack Glance home-screen widgets (4 AppWidget receivers) + WidgetRefreshWorker
-│       │   └── res/                        # Bundled fonts (Space Grotesk, Plus Jakarta Sans, JetBrains Mono), adaptive icon, strings, XML
-│       └── test/java/com/example/          # 55 JVM & Robolectric unit/UI test suites (182 tests)
-├── gradle/libs.versions.toml               # Centralized Gradle Version Catalog
-├── build.gradle.kts                        # Root Gradle plugins (AGP, Kotlin Compose, KSP, Google Services)
-├── gradle.properties                       # JVM args, configuration cache, parallel build, Kotlin official code style
-├── settings.gradle.kts                     # Repositories & rootProject.name ("Safai")
-├── metadata.json                           # AI Studio applet metadata ("Safai")
-└── DuplicateMusicRemoverUpUntilNow.md      # Historical design/progress doc from earlier project phase
+│       ├── main/AndroidManifest.xml          # Permissions, SafaiApp, MainActivity, ShareToVaultAlias, services, widgets
+│       ├── main/java/com/example/            # 203 Kotlin source files (core, di, data, domain, service, ui, util, widget)
+│       ├── main/res/                         # Adaptive icons, bundled TTF fonts, JPEGs, Glance/widget XMLs, strings.xml
+│       └── test/java/com/example/            # 55 JUnit + Robolectric + Compose UI test files
+└── public/                                   # Platform-managed static asset directory
 ```
 
 ---
 
 ## 2. Tech Stack
 
-All versions below are sourced directly from `gradle/libs.versions.toml` and `app/build.gradle.kts`.
-
-| Category | Technology / Library | Manifest Version / Config | Purpose |
+| Category | Technology / Library | Exact Version (`gradle/libs.versions.toml` / `app/build.gradle.kts`) | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Language & JVM** | Kotlin / Java Target | Kotlin `2.2.10`, Java `17` | Exclusively Kotlin source + Gradle Kotlin DSL |
-| **Android SDK / Build** | AGP / Android SDK | AGP `9.1.1`, `compileSdk = 36` (`minorApiLevel = 1`), `minSdk = 26`, `targetSdk = 36` | Android build pipeline + KSP `2.3.6` |
-| **UI Framework** | Jetpack Compose + Material 3 | Compose BOM `2024.09.00`, `material3-window-size-class:1.3.1`, `activity-compose:1.10.1` | Declarative UI, adaptive phone/tablet chrome |
-| **Icons** | Material Icons | `material-icons-core`, `material-icons-extended` (via BOM) | Vector navigation, status, and tool icons |
-| **Navigation** | Jetpack Navigation Compose | `navigation-compose:2.8.9` | String-route backstack management (19 routes; 4 primary hubs) |
-| **State & Lifecycle** | Lifecycle ViewModel & Runtime Compose | `lifecycle-*:2.8.7`, `core-ktx:1.18.0` | `StateFlow` + `collectAsStateWithLifecycle()` |
-| **Async / Concurrency** | Kotlin Coroutines | `kotlinx-coroutines-core:1.10.2`, `kotlinx-coroutines-android:1.10.2` | Dispatcher-isolated scanning, hashing, IO, and flows |
-| **Local Database** | Room + Paging 3 | Room `2.7.0` (`runtime`, `ktx`, `paging`, `compiler`), Paging `3.3.6` | SQLite index (`safai_db` v9), trash/history/rules/checkpoints |
-| **Preferences** | Jetpack DataStore (Preferences) | `datastore-preferences:1.1.7` | Reactive app settings (`safai_settings`) & JSON export/import |
-| **Background Work** | WorkManager + Foreground Service | `work-runtime-ktx:2.10.0` | Charging/idle periodic scans, auto-clean, trash purge, alerts |
-| **Media Transcode / Play** | AndroidX Media3 | `1.5.1` (`exoplayer`, `ui`, `common`, `transformer`, `effect`) | Video/audio playback + HEVC/H.264/audio compression |
-| **Image Loading** | Coil + Video Decoder | `coil-compose:2.7.0`, `coil-video:2.7.0` | Async thumbnails (explicit pixel sizing + `AudioAlbumArtCache`) |
-| **On-Device Vision / OCR** | Google ML Kit Text Recognition | `com.google.mlkit:text-recognition:16.0.1` | Offline screenshot OCR (OTP/receipt/ticket tagging) |
-| **EXIF / Metadata** | AndroidX ExifInterface | `exifinterface:1.4.0` | Photo orientation/EXIF reading & privacy stripping |
-| **Security & Biometrics** | AndroidX Biometric + AndroidKeyStore | `biometric:1.1.0` + `javax.crypto` AES-256-GCM | Vault biometric gate, KeyStore encryption, PBKDF2 PINs, `FLAG_SECURE` |
-| **Home Widgets** | Jetpack Glance | `glance-appwidget:1.1.1`, `glance-material3:1.1.1` | 4 Home Screen AppWidgets + 30m refresh worker |
-| **Cloud AI (Optional)** | Firebase AI Logic + App Check | Firebase BOM `34.15.0` (`firebase-ai`, `appcheck-recaptcha`, `appcheck-debug`), `google-services:4.5.0` | Opt-in Gemini `gemini-3.8-flash` advice, tag cleanup, burst pick |
-| **Testing** | JUnit4 + Robolectric + Compose Test | `junit:4.13.2`, `robolectric:4.16.1`, `org.json:20231013`, `kotlinx-coroutines-test:1.10.2`, `androidx.test:core:1.6.1`, `ui-test-junit4` | Local JVM + Robolectric tests (no emulator required) |
+| **Language & JVM** | Kotlin / Java Compatibility | Kotlin `2.2.10` / `JavaVersion.VERSION_17` | Primary source language and JVM bytecode target |
+| **Build System** | Gradle & Android Gradle Plugin | Gradle `9.3.1`, AGP `9.1.1` | Build orchestration, Compose compiler, KSP, Google Services |
+| **Android SDK** | Min / Target / Compile | `minSdk = 26`, `targetSdk = 36`, `compileSdk = release(36) { minorApiLevel = 1 }` | Android 8.0+ runtime support targeting Android 16 |
+| **UI Framework** | Jetpack Compose + Material 3 | Compose BOM `2024.09.00`, `material3-window-size-class:1.3.1`, `activity-compose:1.10.1` | Declarative UI, adaptive layouts (`Compact`/`Medium`/`Expanded`) |
+| **Navigation** | Navigation Compose | `androidx.navigation:navigation-compose:2.8.9` | Single-Activity `NavHost` routing across 19 routes |
+| **State & Concurrency** | Lifecycle, Coroutines, Flow | `lifecycle-*:2.8.7`, `kotlinx-coroutines-android:1.10.2`, `kotlinx-coroutines-core:1.10.2` | `ViewModel`, `StateFlow`, `collectAsStateWithLifecycle`, background IO |
+| **Local Database** | Room + KSP + Paging 3 | `room-*:2.7.0`, `ksp:2.3.6`, `paging-*:3.3.6` | SQLite ORM (`AppDatabase` v9, 14 entities, paged search/files) |
+| **Preferences** | Jetpack DataStore (Preferences) | `androidx.datastore:datastore-preferences:1.1.7` | Typed `AppSettings` storage (`safai_settings.preferences_pb`) |
+| **Background Jobs** | WorkManager + Foreground Service | `androidx.work:work-runtime-ktx:2.10.0` | 6 periodic workers + `ScanService` foreground data-sync service |
+| **Media & Compression** | Media3 (ExoPlayer, Transformer, Effect) | `androidx.media3:media3-*:1.5.1` | In-app audio/video playback, HEVC/H.264 video transcoding |
+| **Image Loading** | Coil + Coil Video | `io.coil-kt:coil-compose:2.7.0`, `coil-video:2.7.0` | Async thumbnails, video frame extraction, RGB565 caching |
+| **On-Device ML & EXIF** | ML Kit Text Recognition + ExifInterface | `com.google.mlkit:text-recognition:16.0.1`, `androidx.exifinterface:1.4.0` | Offline screenshot OCR receipt tagging & EXIF GPS stripping |
+| **Security & Biometrics** | Biometric + AndroidKeyStore + PBKDF2 | `androidx.biometric:biometric:1.1.0` | Fingerprint/device-credential Vault unlock & AES-256-GCM encryption |
+| **Widgets** | Jetpack Glance | `androidx.glance:glance-appwidget:1.1.1`, `glance-material3:1.1.1` | 4 Material 3 day/night home-screen widgets |
+| **Cloud AI (Opt-In)** | Firebase BOM, AI Logic, App Check | `firebase-bom:34.15.0`, `google-services:4.5.0` | `Firebase.ai` Gemini advice/tagging/burst evaluation + reCAPTCHA/Debug App Check |
+| **Testing** | JUnit 4, Robolectric, Compose Test, Coroutines Test | `junit:4.13.2`, `robolectric:4.16.1`, `androidx.test:core:1.6.1`, `org.json:json:20231013` | 55 local JVM/Robolectric unit & UI regression test files |
+| **Styling & Assets** | Custom Apple Glass Tokens + Local TTF Fonts | Bundled in `ui/theme/` & `app/src/main/res/font/` | 5 accent palettes, 4 theme modes, API 31+ `RenderEffect` blur, Space Grotesk / Plus Jakarta Sans / JetBrains Mono |
 
-### Styling, Routing, and Persistence Notes
-- **Styling:** Centralized **Apple Glass + Material 3** token layer (`ui/theme/GlassTokens.kt`, `Theme.kt`, `Color.kt`, `Type.kt`) with 5 `AccentPalette` presets (`MONOCHROME`, `TEAL`, `INDIGO`, `AMBER`, `ROSE`), 4 `ThemeMode` options (`SYSTEM`, `LIGHT`, `DARK`, `SCHEDULE`), 2 light surfaces (`CRISP_WHITE`, `WARM_PAPER`), optional AMOLED black, high-contrast mode, battery-saver transparency fallback, bundled TTF fonts (`SpaceGrotesk`, `PlusJakartaSans`, `JetBrainsMono`), and Android 12+ dynamic color toggle.
-- **Dependency Injection:** Pure manual DI via `AppContainer` / `DefaultAppContainer` (`di/AppContainer.kt`) exposed through `LocalAppContainer` and inline `viewModelFactory { ... }`.
-- **State / Routing:** `NavHost` (`ui/nav/SafaiNavHost.kt`) uses string route constants (`Route` sealed class in `ui/nav/Routes.kt`) across 4 primary tabs (`home`, `clean`, `storage`, `tools`) + persistent top-bar `Search` (`LocalOpenGlobalSearch`) and `Settings` (`LocalOpenSettings`).
+> **Important Note on Backend / Database:** Safai uses **no cloud database** (no Firebase Firestore, Auth, or remote sync). All user state, Vault files, Recycle Bin items, scan indexes, rules, and cleanup logs remain strictly on-device. The only network feature is **strictly opt-in** `GeminiAdvisorService` (`cloudAiEnabled = false` by default).
 
 ---
 
 ## 3. Architecture
 
-### High-Level Module & Data Flow
+Safai follows **Clean Architecture + MVVM** with a **manual constructor-injected service locator** (`AppContainer` / `DefaultAppContainer` in `app/src/main/java/com/example/di/AppContainer.kt`) provided to Composables via `LocalAppContainer` and `viewModelFactory { ... }`.
+
+### High-Level Module & Data-Flow Diagram
 
 ```text
-+-----------------------------------------------------------------------------+
-|                               ENTRY POINTS                                  |
-|  SafaiApp (Application)  |  MainActivity (FragmentActivity)                 |
-|  ScanService (FGS)       |  SafaiQuickCleanTileService  | 4 Glance Widgets  |
-+-----------------------------+-----------------------------------------------+
-                              |
-                              v
-+-----------------------------------------------------------------------------+
-|                       UI & PRESENTATION LAYER (ui/)                         |
-|  AdaptiveScaffold (4 tabs: Compact BottomBar / Medium Rail / Expanded Drawer)  |
-|  SafaiNavHost (19 Compose Routes) -> Modular Screens + ViewModels (StateFlow)|
-|  Shared Apple Glass UI (Glass*, FilePreviewSheet, Treemap, Compare Players) |
-+-----------------------------+-----------------------------------------------+
-                              | invokes (via LocalAppContainer / ViewModelFactory)
-                              v
-+-----------------------------------------------------------------------------+
-|                        DOMAIN LAYER (domain/)                               |
-|  UseCases: ScanUseCase, SafeCleanupUseCase, SmartCleanUseCase, TrashUseCase,|
-|            RecommendKeeperUseCase, ComputeStorageDiffUseCase,               |
-|            ComputeHealthScoreUseCase                                        |
-|  Models:   MediaFile, MediaCategory, MatchType, JunkItem, SavingsMilestone  |
-+-----------------------------+-----------------------------------------------+
-                              | coordinates
-                              v
-+-----------------------------------------------------------------------------+
-|                     DATA & ENGINE LAYER (data/ & core/)                     |
-|  Scan Engines: FileScanner (delta mtime + FolderAccessStatus),              |
-|                MediaStoreScanner, Hasher (mmap), PerceptualHash,            |
-|                AudioFingerprint, DocumentSimilarity, VideoSimilarityMatcher |
-|  Utilities:    JunkScanner, OrphanedFolderInspector, SocialMediaScanner,    |
-|                QuickFolderScanner, ApkAndDownloadInspector, MediaCompressor |
-|                PhotoQualityAnalyzer, BurstShotDetector, CorruptMediaDetector|
-|                ScreenshotOcrIndexer (ML Kit), FolderZipArchiver,            |
-|                ExifPrivacyStripper, SecureShredder, StorageReportExporter   |
-|  Cloud AI:     GeminiAdvisorService (Opt-in + Consent Gated, gemini-3.8-flash)|
-|  Security:     VaultRepository + VaultCryptoManager + VaultPinCrypto        |
-|  Repositories: FileRepository, StatsRepository, CleanupHistoryRepository,   |
-|                SmartRulesRepository, SettingsRepository                     |
-+-----------------------------+-----------------------------------------------+
-                              | persists / reads
-                              v
-+-----------------------------------------------------------------------------+
-|                      STORAGE & SYSTEM APIS                                  |
-|  Room DB ("safai_db" v9, 14 Entities) | DataStore ("safai_settings")        |
-|  AndroidKeyStore ("safai_private_vault_aes_v1") | Local FS + MediaStore/SAF |
-|  Crash Log ("filesDir/crash.log") | DiagnosticsLog ("filesDir/diagnostics") |
-+-----------------------------------------------------------------------------+
++-----------------------------------------------------------------------------------+
+|                                  ENTRY POINTS                                     |
+|  SafaiApp (Application)  |  MainActivity / ShareToVaultAlias  |  4 Glance Widgets |
+|  ScanService (FGS)       |  SafaiQuickCleanTileService (QS)   |  6 WorkManager    |
++-----------------------------------------+-----------------------------------------+
+                                          |
+                                          v
++-----------------------------------------------------------------------------------+
+|                            UI LAYER (ui/* & widget/*)                             |
+|  AdaptiveScaffold -> SafaiNavHost (19 routes) -> Feature Screens + Glass Chrome   |
+|  ViewModels expose StateFlow<UiState>, StateFlow<UiError?>, PagingData flows      |
++-----------------------------------------+-----------------------------------------+
+                                          |
+                                          v
++-----------------------------------------------------------------------------------+
+|                          DOMAIN LAYER (domain/usecase/*)                          |
+|  ScanUseCase           | SmartCleanUseCase         | SafeCleanupUseCase           |
+|  TrashUseCase          | RecommendKeeperUseCase    | ComputeHealthScoreUseCase    |
+|  ComputeStorageDiffUseCase                                                        |
++-----------------------------------------+-----------------------------------------+
+                                          |
+                                          v
++-----------------------------------------------------------------------------------+
+|                            DATA & CORE LAYER (data/* & core/*)                    |
+|  AppDatabase (Room v9, 14 Entities, 13 DAOs)  | SettingsRepository (DataStore)    |
+|  FileScanner / MediaStoreScanner / Hasher / PerceptualHash / AudioFingerprint     |
+|  RecycleBinManager / FileOps / VaultRepository / VaultCryptoManager               |
+|  MediaCompressor (Media3) / ExifPrivacyStripper / SecureShredder / GeminiAdvisor  |
++-----------------------------------------------------------------------------------+
 ```
 
-### Architectural Patterns & Layer Boundaries
-- **Pattern:** Single-activity **MVVM + Domain UseCases + Manual DI (`AppContainer`)**. All 19 screens cleanly separate state/coroutines into dedicated `ViewModel`s (including `CleanupHistoryViewModel`, `SmartRulesViewModel`, and `SoundStudioViewModel`) and modular UI sub-files (`Home*Section.kt`, `Settings*Section.kt`, `Duplicates*`, `PrivateVault*`, `PhotoAudit*`, `Junk*`, `Storage*`, `Compare*`).
-- **Where Logic Lives:**
-  - **UI Layer (`ui/`):** Modular Compose sections, cards, dialogs, and Apple Glass `Glass*` primitives rendering `StateFlow` state from feature `ViewModel`s.
-  - **Domain Layer (`domain/`):** Multi-step orchestration (`ScanUseCase`, `SafeCleanupUseCase`, `SmartCleanUseCase`, `TrashUseCase`, keeper scoring, snapshot diffing, health scoring) and plain Kotlin domain models.
-  - **Data / Engine Layer (`data/`):** File I/O, cryptographic operations, Room v9 DAOs, DataStore serialization, Media3 transcoding, OCR indexing, SAF folder helpers, and opt-in consent-gated Firebase AI calls.
-  - **Core (`core/`):** Cross-cutting runtime helpers (`StorageAccess`, `PermissionHealthGuard`, `ProtectedPathMatcher`, `SafeFileActions`, `Formatters`, `DiagnosticsLogger`, `AppCheckInit`).
-- **Entry Points:**
-  - `SafaiApp.onCreate()` installs an uncaught exception crash logger (`filesDir/crash.log` + `safai_crash_prefs`), creates `DefaultAppContainer`, initializes `NotificationChannels`, configures Coil `ImageLoader` (`15%` memory cache, `48 MB` disk cache, `VideoFrameDecoder`), and schedules 6 periodic WorkManager tasks (gated by `WORKERS_BOOTSTRAP_VERSION = 8`).
-  - `MainActivity.onCreate()` initializes AppCheck, enables edge-to-edge, reads crash recovery markers, parses incoming `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share URIs (via manifest `<activity-alias android:name=".ShareToVaultAlias">`) and `"route"` string extras, and mounts `SafaiTheme` + `AdaptiveScaffold`.
+### Layer Responsibilities
+
+- **UI Layer (`app/src/main/java/com/example/ui/`):** Jetpack Compose screens, split into thin screen orchestrators (`*Screen.kt`), modular UI sections/cards/dialogs, reusable `Glass*` primitives (`ui/components/`), and `ViewModel`s holding `MutableStateFlow` / `StateFlow` state.
+- **Domain Layer (`app/src/main/java/com/example/domain/`):** Framework-light models (`MediaFile`, `MediaCategory`, `MatchType`, `JunkItem`, `SavingsMilestone`) and multi-repository use cases (`ScanUseCase`, `SafeCleanupUseCase`, `SmartCleanUseCase`, `TrashUseCase`, `RecommendKeeperUseCase`, `ComputeHealthScoreUseCase`, `ComputeStorageDiffUseCase`).
+- **Data Layer (`app/src/main/java/com/example/data/`):** Room persistence (`db/`), DataStore preferences (`settings/`), storage scanners & perceptual/acoustic matchers (`scan/`), junk & orphan detectors (`junk/`), quality/OCR analyzers (`quality/`), encrypted Private Vault (`vault/`), Recycle Bin & MediaStore `FileOps` (`trash/`), Media3 compressor (`compress/`), smart rule evaluation (`rules/`), privacy utilities (`privacy/`), CSV/JSON report export (`report/`), and opt-in `GeminiAdvisorService` (`ai/`).
+- **Core Layer (`app/src/main/java/com/example/core/`):** `AppCheckInit`, `DiagnosticsLogger` (also defines `UiError`), `Formatters`, `PermissionHealthGuard`, `ProtectedPathMatcher`, `SafeFileActions`, `StorageAccess` (including SAF grants), and `StorageVolumeStats`.
+
+### Application Entry Points
+
+1. **`SafaiApp` (`app/src/main/java/com/example/SafaiApp.kt`):** Registers a global uncaught exception crash logger (`filesDir/crash.log` + SharedPreferences crash marker), instantiates `DefaultAppContainer`, creates notification channels (`scan_progress`, `cleanup`), configures Coil (`VideoFrameDecoder`, 15% memory cache, 48 MB disk cache, RGB565), clears caches & temp vault previews on `onTrimMemory`, and schedules 6 periodic WorkManager jobs off the main thread.
+2. **`MainActivity` (`app/src/main/java/com/example/MainActivity.kt`):** `FragmentActivity` (required for `BiometricPrompt`). Initializes Firebase App Check (`configureAppCheck`), enables edge-to-edge transparent bars, surfaces crash recovery banners, consumes deep-link intents (`EXTRA_ROUTE = "route"` and legacy `LEGACY_EXTRA_ROUTE = "launch_route"`) as well as `ACTION_SEND` / `ACTION_SEND_MULTIPLE` share-to-vault intents, and mounts `AdaptiveScaffold` + `SafaiNavHost` + `QuickActionsModalSheet`.
+3. **`ShareToVaultAlias` (`app/src/main/AndroidManifest.xml`):** `<activity-alias>` targeting `MainActivity` accepting shared `image/*`, `video/*`, `audio/*`, `application/pdf`, and `text/*` URIs directly into Private Vault.
+4. **`ScanService` (`app/src/main/java/com/example/service/ScanService.kt`):** `foregroundServiceType="dataSync"` service running `ScanUseCase`, updating `ScanStateHolder.state`, showing throttled notification progress, and supporting notification `ACTION_CANCEL`.
+5. **`SafaiQuickCleanTileService` (`app/src/main/java/com/example/service/SafaiQuickCleanTileService.kt`):** Android Quick Settings tile showing reclaimable junk or free storage and launching Smart Clean (`route = "smart_clean"`), handling `isLocked`/`isSecure` via `unlockAndRun`.
+6. **Glance Home-Screen Widgets (`widget/`):** `SafaiWidgetReceiver` (`SafaiGlanceWidget`), `StorageWidgetReceiver` (`StorageWidget`), `QuickActionsWidgetReceiver` (`QuickActionsWidget`), `CleanedWidgetReceiver` (`CleanedWidget`).
+7. **WorkManager Workers (`service/` & `widget/`):** `TrashPurgeWorker` (daily), `CleanupReminderWorker` (daily), `WidgetRefreshWorker` (every 30 min), `StorageAlertWorker` (every 12 h), `AutoScanWorker` (every 7 days, charging+idle), `AutoCleanWorker` (every 7 days, charging+idle).
 
 ---
 
 ## 4. Features (Current)
 
-### 4.1 Home Dashboard, Live Scanner & Health Score
-- **Summary:** Central command center showing device storage metrics, 0–100 health score, scan progress, Smart Clean launcher, AI Advisor, and customizable tool shortcuts.
-- **User-Facing Behavior:** Choose a `ScanProfile` (`FULL`, `QUICK`, `MEDIA_ONLY`, `DUPLICATES_FAST`, `DEEP_AUDIT`) on the Home Hero, run a full or delta-sync foreground scan (`ScanService`), respond to the one-tap Permission-Upgrade Re-Scan banner when transitioning from `MEDIA_ONLY` to `FULL`, cancel/resume interrupted scans via checkpoints, view reclaimable space, inspect 7-day storage growth (`WeeklyGrowthInsightsCard`, `StorageForecastCard`), reorder/hide home tool cards (`HomeToolCustomizerSheet`), view cleanup milestone badges (`CleanupMilestoneSheet`), open an interactive safety tour (`SafetyTourSheet`), or tap "1-Tap Smart Clean" with dry-run confirmation.
-- **Files:** `ui/home/HomeScreen.kt`, `ui/home/HomeViewModel.kt`, `ui/home/HomeHeroAndOverviewSection.kt`, `ui/home/HomeBanners.kt`, `ui/home/HomeDashboardCards.kt`, `ui/home/HomeToolCustomizerSheet.kt`, `service/ScanService.kt`, `data/scan/ScanProgressModels.kt`, `domain/usecase/ScanUseCase.kt`, `domain/usecase/ComputeHealthScoreUseCase.kt`, `domain/usecase/SmartCleanUseCase.kt`, `data/scan/FileScanner.kt`, `data/scan/ThermalThrottleController.kt`
-- **Data / APIs:** Room (`scan_sessions`, `scanned_files`, `duplicate_groups`, `scan_checkpoints`, `folder_sync_stamps`), DataStore (`AppSettings` including `lastScanAccessMode`, `dismissedUpgradePromptScanAtMs`), `StatFs`, `BatteryManager`/`PowerManager` (thermal throttling), Android `NotificationManager`.
-- **Edge Cases & Limitations:** Without `MANAGE_EXTERNAL_STORAGE`, scanning degrades to `StorageAccess.Mode.MEDIA_ONLY` (`MediaStoreScanner`), omitting arbitrary folders, documents, and APKs. `FileScanner` explicitly reports `FolderAccessStatus` (`RESTRICTED_BY_ANDROID` vs `SAF_GRANTED`) for `Android/data` and `Android/obb`.
+| Feature | Summary | Status | Key Files |
+| :--- | :--- | :--- | :--- |
+| **Storage Scan & Delta Sync** | Multi-phase scan (`ENUMERATING` → `HASHING` → `MATCHING` → `SAVING` → `DONE`) with checkpointing, thermal throttling, `ScanProfile` presets (`FULL`, `QUICK`, `DUPLICATES_FAST`, `MEDIA_ONLY`, `DEEP_AUDIT`), and folder delta-sync stamps | ✅ Working | `ScanUseCase.kt`, `ScanService.kt`, `FileScanner.kt`, `MediaStoreScanner.kt`, `ThermalThrottleController.kt` |
+| **Duplicate Finder & Side-by-Side Compare** | Exact SHA-256 duplicates, similar images (perceptual hash), burst groups, similar videos, acoustic/tag audio duplicates, fuzzy document matches, keeper presets, exclusions, and interactive compare curtain + audio/video players | ✅ Working | `DuplicatesScreen.kt`, `DuplicatesViewModel.kt`, `CompareScreen.kt`, `CompareViewModel.kt`, `Hasher.kt`, `PerceptualHash.kt`, `AudioFingerprint.kt`, `VideoSimilarityMatcher.kt`, `DocumentSimilarity.kt`, `RecommendKeeperUseCase.kt` |
+| **Smart Clean & Simulation** | One-tap prioritized cleanup plan aggregating junk, duplicate waste, WhatsApp/Downloads bloat, and APK leftovers, with simulation preview and safe staged execution | ✅ Working | `SmartCleanUseCase.kt`, `HomeSmartCleanSheets.kt`, `HomeViewModel.kt`, `SafeCleanupUseCase.kt` |
+| **Junk & Large Files Cleaner** | Detects thumbnails, temp/logs, empty files/folders, orphaned app folders, old APKs, old downloads, and old screenshots (guarding `.nomedia`/`.keep`/`.gitkeep` and <24h downloads), plus Large Files browser | ✅ Working | `JunkScreen.kt`, `JunkViewModel.kt`, `JunkScanner.kt`, `OrphanedFolderInspector.kt` |
+| **Photo Audit & Receipt OCR** | Scores sharpness & brightness, flags blurry/dark shots, detects burst shots, indexes screenshot text offline via ML Kit for receipt/document tagging, and batches EXIF metadata stripping or compression | ✅ Working | `PhotoAuditScreen.kt`, `PhotoAuditViewModel.kt`, `PhotoQualityAnalyzer.kt`, `ReceiptAndBlurDetector.kt`, `BurstShotDetector.kt`, `ScreenshotOcrIndexer.kt` |
+| **Storage Analyzer & Explorer** | Directory treemap/insights, storage growth diff vs prior scan snapshots, and interactive file browser with batch move, rename, ZIP archive, and trash actions | ⚠️ Partial | `StorageScreen.kt`, `StorageViewModel.kt`, `StorageExplorerTab.kt`, `StorageInsightsTab.kt`, `StorageAnalyzer.kt`, `ComputeStorageDiffUseCase.kt`, `FolderZipArchiver.kt` *(see Section 9: `StorageViewModel` bypasses `SafeCleanupUseCase` on trash)* |
+| **Social Media Cleaner** | Scans WhatsApp, Telegram, and social app media/voice/sticker/sent folders for clutter & stale caches | ✅ Working | `SocialCleanerScreen.kt`, `SocialCleanerViewModel.kt`, `SocialMediaScanner.kt` |
+| **Quick Folder Cleaner** | Dedicated targeted cleaner for Downloads, Screenshots, Recordings, Documents, and status/cache folders with age filters | ✅ Working | `QuickFolderCleanerScreen.kt`, `QuickFolderCleanerViewModel.kt`, `QuickFolderScanner.kt` |
+| **APK & Download Inspector** | Inspects installer APKs (installed vs uninstalled, version code comparison against `PackageManager`, orphaned vs redundant) and downloaded archives | ✅ Working | `ApkInspectorScreen.kt`, `ApkInspectorViewModel.kt`, `ApkAndDownloadInspector.kt` |
+| **Media Compressor & EXIF Privacy Stripper** | Compresses images (quality slider + live before/after size & curtain preview) and videos via Media3 `Transformer` (`HEVC_720P` etc.), optionally backing up originals to Recycle Bin and stripping EXIF GPS/camera tags | ✅ Working | `MediaCompressorScreen.kt`, `MediaCompressorViewModel.kt`, `MediaCompressor.kt`, `ExifPrivacyStripper.kt` |
+| **Private Vault (Encrypted Safe)** | Chunked AES-256-GCM encryption (`AndroidKeyStore`), biometric + PIN + decoy-PIN disguise mode, `FLAG_SECURE`, inactivity/background auto-lock, encrypted `.safai-vault`/`.sfvault` export/import, and Share-to-Vault receiver | ✅ Working | `PrivateVaultScreen.kt`, `PrivateVaultViewModel.kt`, `VaultCryptoManager.kt`, `VaultRepository.kt`, `VaultMediaViewer.kt` |
+| **Recycle Bin & Secure Shredder** | Recoverable local Trash staging (`filesDir/recycle_bin`) with `RestoreConflictPolicy` collision handling, auto-purge retention (default 30 days), and multi-pass overwrite `SecureShredder` | ✅ Working | `RecycleBinScreen.kt`, `RecycleBinViewModel.kt`, `RecycleBinManager.kt`, `TrashPurgeWorker.kt`, `SecureShredder.kt` |
+| **Cleanup History & Undo Rollback** | Filterable ledger of every cleanup/purge/compression run with idempotency (`operationKey`), moved-vs-freed breakdown, and 1-tap rollback for trashed batches | ✅ Working | `CleanupHistoryScreen.kt`, `CleanupHistoryViewModel.kt`, `CleanupHistoryRepository.kt` |
+| **Smart Clean Rules Engine** | User-defined rules (`sourceType`, `minAgeDays`, `minSizeMb`, `nameContains`, `actionType`) with live dry-run match counts, manual execution, and optional weekly `AutoCleanWorker` participation | ✅ Working | `SmartCleanRulesScreen.kt`, `SmartRuleBuilderSheet.kt`, `SmartRulesViewModel.kt`, `SmartRulesRepository.kt`, `AutoCleanWorker.kt` |
+| **Ringtone & Sound Studio** | Deterministic offline DSP synthesizer generating stereo WAV loops/ringtones from text prompts, genre presets, BPM (60–160), and duration, featuring interactive waveform scrubbing, spectrogram visualizer, and MediaStore save/export | ✅ Working | `AiMusicStudioScreen.kt`, `SoundStudioViewModel.kt`, `SoundStudioComponents.kt`, `AudioSynthesizer.kt`, `PromptSynthInterpreter.kt`, `AudioWaveformVisualizer.kt`, `AudioSpectrogramVisualizer.kt` |
+| **Opt-In Cloud AI Advisor (Gemini)** | Strictly opt-in (`cloudAiEnabled = false` default) storage clutter recommendations, batch audio tag cleanup (`suggestAudioTagsBatch`), and multimodal burst-keeper picking (`pickBestBurstKeeper`) backed by Firebase AI Logic + App Check | ✅ Working | `GeminiAdvisorService.kt`, `CloudAiConsentDialog.kt`, `AppCheckInit.kt`, `HomeViewModel.kt`, `DuplicatesViewModel.kt` |
+| **Home Widgets, QS Tile & Shortcuts** | 4 Material 3 Glance home-screen widgets (day/night adaptive), Android Quick Settings Smart Clean tile, and 4 launcher shortcuts (`smart_clean`, `scan`, `quick_folders`, `private_vault`) | ✅ Working | `SafaiGlanceWidget.kt`, `Widgets.kt`, `WidgetRefreshWorker.kt`, `SafaiQuickCleanTileService.kt`, `shortcuts.xml` |
+| **Onboarding, Goals, Streaks & Diagnostics** | 3-page onboarding + storage permission setup, Permission Health Guard, Safety Tour sheet, weekly savings goals & streak tracking, CSV storage report export, and Privacy Center + crash/diagnostics log viewer | ✅ Working | `OnboardingScreen.kt`, `OnboardingViewModel.kt`, `SettingsScreen.kt`, `SettingsViewModel.kt`, `DiagnosticsLogger.kt`, `StorageReportExporter.kt`, `PermissionHealthGuard.kt`, `CleanupMilestoneSheet.kt` |
+
+### 4.1 Storage Scan & Delta Sync
+- **Summary:** Multi-phase incremental storage indexer with resumable checkpoints and scan presets.
+- **User-facing behavior:** Users can run a scan from `HomeScreen`, choose a `ScanProfile` (`FULL`, `QUICK`, `DUPLICATES_FAST`, `MEDIA_ONLY`, `DEEP_AUDIT`), monitor live phase progress/thermal throttling in-app or via foreground notification, cancel mid-scan, or re-scan after granting higher permissions.
+- **Files / components:** `domain/usecase/ScanUseCase.kt`, `service/ScanService.kt`, `data/scan/{FileScanner,MediaStoreScanner,ThermalThrottleController,ScanProgressModels}.kt`, `core/{StorageAccess,PermissionHealthGuard}.kt`.
+- **Data / APIs:** Reads/writes `ScannedFileEntity`, `ScanSessionEntity`, `ScanFolderSnapshotEntity`, `FolderSyncStampEntity`, `ScanCheckpointEntity`; uses `File.listFiles()`, `StorageManager`, `MediaStore`, SAF tree URIs, and `PowerManager` thermal status.
+- **Edge cases & limitations:** In scoped `MEDIA_ONLY` mode (without `MANAGE_EXTERNAL_STORAGE`), non-media APKs/documents outside `MediaStore` or granted SAF trees are skipped; `Android/data` and `Android/obb` on Android 11+ are surfaced as `FolderAccessStatus.RESTRICTED_BY_ANDROID` unless SAF-granted.
 - **Status:** ✅ Working
 
-### 4.2 Multi-Modal Duplicate Detection & Resolution
-- **Summary:** Groups exact and near-duplicate files across images, audio, videos, documents, archives, and APKs using multi-stage filtering and Union-Find clustering.
-- **User-Facing Behavior:** Filter groups by media category (`AUDIO`, `IMAGE`, `VIDEO`, `DOCUMENT`, `ARCHIVE`, `APK`, `OTHER`), search/sort, inspect group cards (`DuplicateGroupCard`), preview dry-run keeper flips (`RulePresetPreviewDialog` in `DuplicatesScreen` and `SettingsScreen`) before applying rule presets (`BALANCED`, `BEST_QUALITY`, `NEWEST_KEEPER`, `SPACE_SAVER`), batch-trash selected duplicates with undo snackbar, mark false positives as exclusions (`exclusions` table), rename or batch-edit tags (`BatchAudioMetadataEditorDialog`), or open side-by-side comparison.
-- **Files:** `domain/usecase/ScanUseCase.kt`, `domain/usecase/RecommendKeeperUseCase.kt`, `data/scan/Hasher.kt`, `data/scan/PerceptualHash.kt`, `data/scan/AudioFingerprint.kt`, `data/scan/DocumentSimilarity.kt`, `data/scan/VideoSimilarityMatcher.kt`, `data/scan/UnionFind.kt`, `data/scan/Names.kt`, `ui/duplicates/DuplicatesScreen.kt`, `ui/duplicates/DuplicatesViewModel.kt`, `ui/duplicates/DuplicateGroupCard.kt`, `ui/duplicates/DuplicatesListSection.kt`
-- **Data / APIs:** Room (`scanned_files`, `duplicate_groups`, `duplicate_members`, `exclusions`), `Hasher` memory-mapped (`FileChannel.map`) quick + full SHA/MD5 hashing, MediaMetadataRetriever (`VideoSimilarityMatcher`), `AudioFingerprint`.
-- **Edge Cases & Limitations:** Large perceptual/name similarity comparisons scale heuristically (`ScanUseCase` runs bucketed comparisons) and depend on `ScanUseCase` having populated Room tables first.
+### 4.2 Duplicate Finder & Side-by-Side Compare
+- **Summary:** Multi-modal clustering for exact, perceptual photo/video, acoustic audio, and fuzzy document duplicates.
+- **User-facing behavior:** Users filter groups by media category, switch `DuplicateRulePreset` (`BALANCED`, `BEST_QUALITY`, `NEWEST_KEEPER`, `SPACE_SAVER`), preview audio/video/images, open `CompareScreen` for interactive image curtain sliders or A/B audio playback, toggle keepers, mark false positives ("Not Duplicates"), and batch-trash non-keepers.
+- **Files / components:** `ui/duplicates/{DuplicatesScreen,DuplicatesViewModel,DuplicateGroupCard,DuplicatesListSections,DuplicatesOverlays,DuplicatesSheetsAndDialogs,CompareScreen,CompareViewModel,CompareDialogs,CompareMediaViews,PlayerCoordinator}.kt`, `data/scan/{Hasher,PerceptualHash,AudioFingerprint,VideoSimilarityMatcher,DocumentSimilarity,UnionFind,MetadataReader}.kt`, `domain/usecase/RecommendKeeperUseCase.kt`.
+- **Data / APIs:** Room `DuplicateGroupEntity`, `DuplicateMemberEntity`, `ExclusionEntity`, `ScannedFileEntity`; Media3 `ExoPlayer`, `MediaMetadataRetriever`, `ExifInterface`, Coil, and `SafeCleanupUseCase`.
+- **Edge cases & limitations:** `SafeCleanupUseCase` blocks deleting every member of a group (`SKIPPED_GROUP_GUARD`). Perceptual photo/video matching is skipped on `QUICK`/`DUPLICATES_FAST` profiles.
 - **Status:** ✅ Working
 
-### 4.3 Side-by-Side Media Compare & Audio Visualizer
-- **Summary:** Dedicated comparison screen for inspecting files within a duplicate group before keeping or trashing.
-- **User-Facing Behavior:** Compare images using synchronized pinch-to-zoom loupe or interactive split-curtain slider (`ImageCurtainComparison`), compare two videos in lockstep with ExoPlayer (`VideoComparePlayer`), compare audio tracks with waveform/spectrogram visualizations (`AudioWaveformVisualizer`, `AudioSpectrogramVisualizer`) and `PlayerCoordinator`, inspect metadata (`MetadataEditorDialog`), lock exclusions, or ask Gemini AI (`GeminiAdvisorService.pickBestBurstKeeper`) to pick the sharpest burst shot.
-- **Files:** `ui/duplicates/CompareScreen.kt`, `ui/duplicates/CompareViewModel.kt`, `ui/duplicates/CompareImageComponents.kt`, `ui/duplicates/CompareMediaComponents.kt`, `ui/duplicates/PlayerCoordinator.kt`, `ui/components/ImageCurtainComparison.kt`, `ui/components/VideoComparePlayer.kt`, `ui/components/AudioWaveformVisualizer.kt`, `ui/components/AudioSpectrogramVisualizer.kt`
-- **Data / APIs:** Room (`duplicate_groups`, `duplicate_members`, `exclusions`), Media3 `ExoPlayer`, Coil, `GeminiAdvisorService` (opt-in).
-- **Edge Cases & Limitations:** Depends on valid `groupId` navigation argument; cloud burst-keeper recommendations require explicit user opt-in, network, and Firebase App Check.
+### 4.3 Smart Clean & Simulation
+- **Summary:** One-tap prioritized cleanup planner with dry-run simulation and safe execution.
+- **User-facing behavior:** Users open Smart Clean from `HomeScreen`, `CleanHubScreen`, the Quick Settings tile, or low-space notifications, simulate expected reclaimed vs staged bytes by category, inspect warnings, and run staged cleanup in one action.
+- **Files / components:** `domain/usecase/SmartCleanUseCase.kt`, `ui/home/{HomeSmartCleanSheets,HomeViewModel}.kt`, `domain/usecase/SafeCleanupUseCase.kt`.
+- **Data / APIs:** Aggregates `DuplicateDao`, `ScannedFileDao`, `JunkScanner`, `ApkAndDownloadInspector`, `QuickFolderScanner`, `SocialMediaScanner`, `SettingsRepository`, and `CleanupHistoryRepository`.
+- **Edge cases & limitations:** Ephemeral items (temp/logs, thumbnails, empty dirs) delete permanently while user content (APKs, duplicates, quick folders) stages to Recycle Bin; protected folders are excluded automatically.
 - **Status:** ✅ Working
 
-### 4.4 Junk Cleaner, Orphaned App Data & Large Files
-- **Summary:** Scans temporary/cache files, empty items, `.thumbnails`, old APKs, old Downloads/Screenshots, orphaned `Android/data`/`Android/media` folders, and large files.
-- **User-Facing Behavior:** Scan junk categories (protected by `JunkScanner.isSafeZeroByteJunk` blocking dotfiles/`.nomedia`/`.keep`/`.gitkeep`/`/.git`/`/Android/data` and `JunkScanner.isStaleIncompleteDownload` sparing `<24h` active downloads & `~$` Office locks), toggle selections, view paged large files (`pagedLargeFiles` via Room Paging 3) with sticky folder headers and range drag-select (`RangeDragSelectable`), ignore/protect folders with undo, rename large files, clean selected categories, or clean a single category safely via `SafeCleanupUseCase` (staging user-recoverable assets in Recycle Bin and logging idempotent history + savings metrics).
-- **Files:** `ui/junk/JunkScreen.kt`, `ui/junk/JunkViewModel.kt`, `ui/junk/JunkSections.kt`, `data/junk/JunkScanner.kt`, `data/junk/OrphanedFolderInspector.kt`, `domain/usecase/SafeCleanupUseCase.kt`, `ui/inspector/ApkInspectorScreen.kt`, `ui/inspector/ApkInspectorViewModel.kt`, `data/inspector/ApkAndDownloadInspector.kt`
-- **Data / APIs:** File system traversal (`File.walkTopDown`), SAF persisted tree grants, `PackageManager` (`OrphanedFolderInspector`, `ApkAndDownloadInspector`), Room (`scanned_files`, `scan_sessions`, `cleanup_history`), `SafeCleanupUseCase`, `StatFs`.
-- **Edge Cases & Limitations:** Android 11+ restricts direct access to `Android/data` on many devices unless granted via `ACTION_OPEN_DOCUMENT_TREE` SAF (`FolderAccessStatus.RESTRICTED_BY_ANDROID` is surfaced honestly in UI).
+### 4.4 Junk & Large Files Cleaner
+- **Summary:** Category-based junk scanner (`TEMP_LOG`, `THUMBNAILS`, `EMPTY_FILE`, `EMPTY_FOLDER`, `INCOMPLETE_DOWNLOAD`, `APP_CACHE`, `APK_INSTALLER`, `MESSAGING_MEDIA`, `SCREENSHOTS`, `OLD_DOWNLOADS`, `ORPHANED_FOLDERS`) plus a Large Files tab.
+- **User-facing behavior:** Users scan and inspect junk categories individually or clean all checked items, switch to the Large Files tab above `largeFileThresholdMb`, and jump to `ApkInspector` or `QuickFolders`.
+- **Files / components:** `ui/junk/{JunkScreen,JunkViewModel,JunkCategorySection,JunkLargeFilesTab}.kt`, `data/junk/{JunkScanner,OrphanedFolderInspector}.kt`.
+- **Data / APIs:** Filesystem traversal, `ScannedFileDao`, `PackageManager` (for orphaned app folders), `SafeCleanupUseCase`.
+- **Edge cases & limitations:** Guards `.nomedia`, `.keep`, `.gitkeep`, and `<24h` active downloads; requires `FULL` (`MANAGE_EXTERNAL_STORAGE`) access for full junk/orphan visibility.
 - **Status:** ✅ Working
 
-### 4.5 Photo Quality Audit, Burst Picker, Exif Privacy & Screenshot OCR
-- **Summary:** Identifies blurry, dark, corrupt photos, camera bursts, receipts/documents, and sensitive screenshot text using offline analyzers and ML Kit OCR.
-- **User-Facing Behavior:** Audit camera roll for blurry (`sharpness`), dark (`brightness`), or corrupt media (`CorruptMediaDetector`); inspect burst groups (`BurstShotDetector`); search indexed screenshots by OCR-extracted text or auto-detected tags (OTP, receipts, tickets, QR/UPI); bulk-strip GPS/camera/timestamp EXIF metadata (`ExifPrivacyStripper`) with Recycle Bin backups; or trigger opt-in Gemini burst keeper pick (`pickBestBurstKeeper`).
-- **Files:** `ui/audit/PhotoAuditScreen.kt`, `ui/audit/PhotoAuditViewModel.kt`, `ui/audit/PhotoAuditTabs.kt`, `ui/audit/PhotoAuditCards.kt`, `data/quality/PhotoQualityAnalyzer.kt`, `data/quality/BurstShotDetector.kt`, `data/quality/CorruptMediaDetector.kt`, `data/quality/ReceiptAndBlurDetector.kt`, `data/quality/ScreenshotOcrIndexer.kt`, `data/privacy/ExifPrivacyStripper.kt`
-- **Data / APIs:** Room (`image_quality`, `screenshot_ocr_index`, `scanned_files`), Android `ExifInterface`, `com.google.mlkit.vision.text.TextRecognition`, optional `GeminiAdvisorService`.
-- **Edge Cases & Limitations:** Running ML Kit OCR across thousands of screenshots is CPU-intensive; relies on scan-populated media paths.
+### 4.5 Photo Audit & Offline Receipt OCR
+- **Summary:** Computer-vision photo quality scorer (blur, dark exposure, burst series) paired with on-device ML Kit screenshot OCR.
+- **User-facing behavior:** Users audit blurry photos, underexposed shots, burst clusters, and OCR-tagged screenshots/receipts; compare shots, run optional Cloud AI burst-keeper evaluation, strip EXIF GPS tags, compress, move to Vault, or stage to Recycle Bin.
+- **Files / components:** `ui/audit/{PhotoAuditScreen,PhotoAuditViewModel,PhotoAuditCardsAndBars,PhotoAuditDialogs}.kt`, `data/quality/{PhotoQualityAnalyzer,ReceiptAndBlurDetector,BurstShotDetector,ScreenshotOcrIndexer}.kt`, `data/storage/ImageQuality.kt`.
+- **Data / APIs:** Room `ImageQualityEntity`, `ScreenshotOcrEntity`; Google ML Kit `TextRecognition` (`mlkit-text-recognition:16.0.1`), `ExifInterface`, `BitmapFactory`.
+- **Edge cases & limitations:** OCR indexing runs lazily on screenshots and depends on Latin script ML Kit model availability on device.
 - **Status:** ✅ Working
 
-### 4.6 Storage Analyzer, App Footprint Inspector & Report Exporter
-- **Summary:** Interactive storage breakdown with treemap folder drill-down, app data/cache inspector, folder growth diffs, and PDF/CSV report export.
-- **User-Facing Behavior:** Inspect total/used/free storage, browse category breakdown charts (`StorageBreakdownChart`, `StorageVisualizationDashboard`), drill into folders via interactive squarified treemap (`TreemapStorageHeatmap`), compare folder growth against prior scans (`StorageGrowthDiffCard`, `ComputeStorageDiffUseCase`), inspect installed app storage/cache bloat (`AppStorageFootprintCard` when `PACKAGE_USAGE_STATS` granted), launch multi-pass `SecureShredder` or `FolderZipArchiver`, browse folders (`FileExplorerDrawer`), and export/share CSV or multi-page PDF cleanup reports (`StorageReportExporter`).
-- **Files:** `ui/storage/StorageScreen.kt`, `ui/storage/StorageViewModel.kt`, `data/storage/StorageAnalyzer.kt`, `data/report/StorageReportExporter.kt`, `data/cleaner/FolderZipArchiver.kt`, `data/privacy/SecureShredder.kt`, `ui/components/TreemapStorageHeatmap.kt`, `ui/components/AppStorageFootprintCard.kt`, `ui/components/FileExplorerDrawer.kt`
-- **Data / APIs:** `StorageStatsManager` (`PACKAGE_USAGE_STATS`), `StatFs`, `PdfDocument`, `FileProvider`, Room (`scan_folder_snapshots`, `cleanup_history`, `scanned_files`).
-- **Edge Cases & Limitations:** Per-app cache/data totals require the user to manually grant Usage Access (`PACKAGE_USAGE_STATS`) in Android Settings.
+### 4.6 Storage Analyzer & File Explorer
+- **Summary:** Interactive storage treemap/insights, snapshot growth diffs, and full-filesystem file manager.
+- **User-facing behavior:** Users analyze folder/category footprints, inspect byte changes since prior scans (`ComputeStorageDiffUseCase`), drill down through directories via breadcrumb navigation, batch-rename/move files, archive folders to ZIP, or move items to Recycle Bin with undo snackbars.
+- **Files / components:** `ui/storage/{StorageScreen,StorageViewModel,StorageExplorerTab,StorageInsightsTab}.kt`, `data/storage/StorageAnalyzer.kt`, `data/cleaner/FolderZipArchiver.kt`, `domain/usecase/ComputeStorageDiffUseCase.kt`, `ui/components/FileExplorerDrawer.kt`.
+- **Data / APIs:** Room `ScanFolderSnapshotEntity`, `ScanSessionEntity`, `StorageIndexHolder`, `FileRepository`, `RecycleBinManager`, `TrashUseCase`.
+- **Edge cases & limitations:** `StorageViewModel.moveSelectedToTrash()` and `moveNodesToTrashWithIds()` call `recycleBinManager.moveToTrash()` directly rather than `SafeCleanupUseCase`, bypassing `ProtectedPathMatcher`, `CleanupHistoryRepository` entries, and `ScanSessionEntity.movedToTrashBytes` tracking.
+- **Status:** ⚠️ Partial
+
+### 4.7 Social Media Cleaner
+- **Summary:** Targeted clutter scanner for WhatsApp, Telegram, and other messaging media/voice/sticker folders.
+- **User-facing behavior:** Users scan social app directories grouped by media type, preview files, and safely move redundant social forwards or voice notes to the Recycle Bin.
+- **Files / components:** `ui/social/{SocialCleanerScreen,SocialCleanerViewModel,SocialCleanerComponents}.kt`, `data/social/SocialMediaScanner.kt`.
+- **Data / APIs:** Filesystem paths under `WhatsApp/`, `Android/media/com.whatsapp/`, `Telegram/`, `SafeCleanupUseCase`.
+- **Edge cases & limitations:** Scoped storage without `MANAGE_EXTERNAL_STORAGE` restricts access to `Android/media/` and hidden WhatsApp `.Statuses`/Sent folders on Android 11+.
 - **Status:** ✅ Working
 
-### 4.7 Media Compressor (Image, Audio, Video Transcoding)
-- **Summary:** Shrinks oversized videos, images, and audio tracks via Media3 `Transformer` and bitmap re-encoding while safely backing up originals to Recycle Bin.
-- **User-Facing Behavior:** Browse eligible compressible media (`>1 MB` images, `>3 MB` or `>=256 kbps` audio, `>15 MB` videos), preview side-by-side JPEG/WebP quality compression (`CompressionPreviewResult`), choose video presets (`HEVC_1080P`, `HEVC_720P`, `H264_BALANCED`), run batch or single-file compression with live progress, and preserve originals in Recycle Bin.
-- **Files:** `ui/compress/MediaCompressorScreen.kt`, `ui/compress/MediaCompressorViewModel.kt`, `data/compress/MediaCompressor.kt`
-- **Data / APIs:** Media3 `Transformer` (`androidx.media3:media3-transformer`, `media3-effect`), `BitmapFactory` / `Bitmap.compress`, `RecycleBinManager`, `MediaScannerConnection`.
-- **Edge Cases & Limitations:** Requires device hardware/software codec support for HEVC; batch video transcoding takes noticeable time/battery on long 4K clips.
+### 4.8 Quick Folder Cleaner
+- **Summary:** Age-based cleaner for Downloads, Screenshots, Documents, and Recordings.
+- **User-facing behavior:** Users filter files in high-churn public folders by age (`oldDownloadsDays`, `screenshotsDays`), preview items, or archive/trash stale clutter.
+- **Files / components:** `ui/folders/{QuickFolderCleanerScreen,QuickFolderCleanerViewModel,QuickFolderCleanerComponents}.kt`, `data/cleaner/QuickFolderScanner.kt`.
+- **Data / APIs:** Public directories (`Environment.DIRECTORY_DOWNLOADS`, `DCIM/Screenshots`, `Documents`, `Recordings`), `SafeCleanupUseCase`, `SettingsRepository`.
+- **Edge cases & limitations:** Respects `ProtectedPathMatcher` and skips active recent files (`<24h` downloads).
 - **Status:** ✅ Working
 
-### 4.8 Social Media & Quick Folder Cleaners
-- **Summary:** Specialized cleaners for WhatsApp/Telegram/messaging caches, forwarded memes/status videos, voice notes, and quick folders (Downloads, Screenshots, Bluetooth, Recordings).
-- **User-Facing Behavior:** Inspect WhatsApp/social received vs sent images, videos, documents, voice notes (`Audio` memos), forwarded meme clusters, and hidden `.Statuses` clips; inspect quick folders by age/size (`QuickFolderScanner`), move clutter to Recycle Bin, or zip-archive stale Downloads (`FolderZipArchiver`).
-- **Files:** `ui/social/SocialCleanerScreen.kt`, `ui/social/SocialCleanerViewModel.kt`, `data/social/SocialMediaScanner.kt`, `ui/folders/QuickFolderCleanerScreen.kt`, `ui/folders/QuickFolderCleanerViewModel.kt`, `data/cleaner/QuickFolderScanner.kt`
-- **Data / APIs:** Direct `File` traversal over standard WhatsApp (`Android/media/com.whatsapp/WhatsApp` and legacy `WhatsApp/`), Telegram, Downloads, Screenshots, Recordings paths; `TrashUseCase`, `FolderZipArchiver`.
-- **Edge Cases & Limitations:** Depends on `MANAGE_EXTERNAL_STORAGE` for full folder visibility across `Android/media/` and non-media documents.
+### 4.9 APK & Download Inspector
+- **Summary:** Installer APK analyzer comparing package versions against installed apps.
+- **User-facing behavior:** Users view APK installers classified as already installed (same/older version), upgradeable, or uninstalled leftovers, plus large archive downloads, and move unwanted APKs to Recycle Bin.
+- **Files / components:** `ui/inspector/{ApkInspectorScreen,ApkInspectorViewModel,ApkInspectorComponents}.kt`, `data/inspector/ApkAndDownloadInspector.kt`.
+- **Data / APIs:** `PackageManager.getPackageArchiveInfo()`, `ScannedFileDao`, `SafeCleanupUseCase`.
+- **Edge cases & limitations:** Requires file read access to inspect APK headers cleanly; malformed or partial `.apk` downloads report unknown package metadata.
 - **Status:** ✅ Working
 
-### 4.9 Encrypted Private Vault (Disguise & `.sfvault` Backup)
-- **Summary:** Stores sensitive photos, videos, audio, PDFs, and text files inside an AES-256-GCM encrypted private container with Biometric + PIN/Decoy-PIN protection.
-- **User-Facing Behavior:** Receive files via Android Share sheet (`ShareToVaultAlias`) or import from device storage/SAF picker, authenticate via BiometricPrompt or PIN keypad (with optional Calculator/Security disguise mode + separate Decoy PIN that opens an empty decoy view), preview media in secure temporary cache purged on backgrounding (`SafaiApp.onTrimMemory`), restore files out to storage, or export/import password-encrypted `.sfvault` backup archives (`VaultPinCrypto`).
-- **Files:** `ui/vault/PrivateVaultScreen.kt`, `ui/vault/PrivateVaultViewModel.kt`, `ui/vault/VaultMediaViewer.kt`, `data/vault/VaultRepository.kt`, `data/vault/VaultCryptoManager.kt`, `data/vault/VaultPinCrypto.kt`
-- **Data / APIs:** `AndroidKeyStore` (`safai_private_vault_aes_v1` 256-bit GCM master key), PBKDF2-HMAC-SHA256 (`60k` iters PIN hash / `80k` iters archive key derivation), `BiometricPrompt` (requires `MainActivity : FragmentActivity`), Room (`vault_items`), `filesDir/private_vault/`, `cacheDir/vault_preview_tmp/`.
-- **Edge Cases & Limitations:** Forgetting both PIN and biometrics has no recovery mechanism (by zero-knowledge design). `PrivateVaultScreen` enforces `FLAG_SECURE`, inactivity/background (`ON_STOP`) auto-lock, and PIN/disguise verification when configured.
+### 4.10 Media Compressor & EXIF Privacy Stripper
+- **Summary:** Batch image optimizer (with live preview) and Media3 video transcoder + GPS/EXIF scrubber.
+- **User-facing behavior:** Users select photos or videos, tune JPEG quality or `VideoCompressionPreset` (`HEVC_720P` etc.), inspect side-by-side compressed size & visual quality preview before compressing, optionally back up originals to Recycle Bin, and strip EXIF location/device metadata.
+- **Files / components:** `ui/compress/{MediaCompressorScreen,MediaCompressorViewModel,MediaCompressorComponents}.kt`, `data/compress/MediaCompressor.kt`, `data/privacy/ExifPrivacyStripper.kt`.
+- **Data / APIs:** `BitmapFactory`/JPEG compression, `androidx.media3.transformer.Transformer`, `ExifInterface`, `RecycleBinManager`, `SafeCleanupUseCase`.
+- **Edge cases & limitations:** Verifies `RecycleBinManager.moveToTrash()` succeeds before overwriting an original file; Media3 hardware codec support varies by device chipset.
 - **Status:** ✅ Working
 
-### 4.10 Smart Clean Rules Engine & Simulator
-- **Summary:** User-defined automated cleanup rules with live match preview and scheduled auto-clean opt-in.
-- **User-Facing Behavior:** Create, toggle, edit, and delete rules targeting sources (Downloads, Screenshots, WhatsApp, APKs, etc.) filtered by minimum age (days), minimum size (MB), and filename substring, choosing actions (Trash, Vault, Compress), previewing exact matching files & bytes before running (`SmartCleanRulesScreen`), or opting a rule into weekly Auto-Clean (`includeInAutoClean`).
-- **Files:** `ui/rules/SmartCleanRulesScreen.kt`, `ui/rules/SmartRulesViewModel.kt`, `data/rules/SmartRulesRepository.kt`, `service/AutoCleanWorker.kt`
-- **Data / APIs:** Room (`smart_rules`, `scanned_files`), `QuickFolderScanner`, `SocialMediaScanner`, `SafeCleanupUseCase`, `VaultRepository`, `CleanupHistoryRepository`.
-- **Edge Cases & Limitations:** Rule simulation evaluates disk/cache matches asynchronously on `ioDispatcher` inside `SmartRulesViewModel`.
+### 4.11 Private Vault (Encrypted Safe)
+- **Summary:** AndroidKeyStore AES-256-GCM encrypted media/document safe with biometrics, PIN, Decoy PIN, and `.sfvault` backup/restore.
+- **User-facing behavior:** Users unlock via `BiometricPrompt` or PIN (a configured Decoy PIN opens an empty vault view), import files via picker/scanner or Android Share sheet (`ShareToVaultAlias`), view encrypted photos/videos/docs inside `VaultMediaViewer`, export/import password-encrypted `.safai-vault`/`.sfvault` backups, or restore files back to storage.
+- **Files / components:** `ui/vault/{PrivateVaultScreen,PrivateVaultViewModel,PrivateVaultLockView,PrivateVaultGalleryPane,PrivateVaultSheetsAndDialogs,VaultMediaViewer}.kt`, `data/vault/{VaultCryptoManager,VaultRepository}.kt`, `ui/settings/SettingsDialogs.kt`.
+- **Data / APIs:** `AndroidKeyStore` (`safai_private_vault_aes_v1`), PBKDF2-HMAC-SHA256 (`VaultPinCrypto`), Room `VaultItemEntity`, `BiometricManager`/`BiometricPrompt`, `WindowManager.LayoutParams.FLAG_SECURE`, `ActivityResultContracts.PickVisualMedia` & `OpenMultipleDocuments`.
+- **Edge cases & limitations:** Excluded from Android backup/device transfer; forgetting the Real PIN/passphrase makes encrypted vault items or backups unrecoverable (by design). Temporary decrypted previews in `cacheDir/vault_preview_tmp` are purged on background/lock/low-memory.
 - **Status:** ✅ Working
 
-### 4.11 Recycle Bin & Cleanup Activity History (With Rollback)
-- **Summary:** 30-day safe staging trash bin plus searchable audit timeline with monthly streak heatmap and one-tap batch rollback.
-- **User-Facing Behavior:** Browse trashed files by category/date, inspect preview (`FilePreviewSheet`), restore individual or batch items to original paths with explicit `RestoreConflictPolicy`, export trash contents as ZIP, empty trash, purge expired items automatically via `TrashPurgeWorker`, or inspect `CleanupHistoryScreen` (streaks heatmap, timeline grouped by tool source, and one-tap rollback of Recycle Bin batches).
-- **Files:** `ui/recyclebin/RecycleBinScreen.kt`, `ui/recyclebin/RecycleBinViewModel.kt`, `data/trash/RecycleBinManager.kt`, `domain/usecase/TrashUseCase.kt`, `ui/history/CleanupHistoryScreen.kt`, `ui/history/CleanupHistoryViewModel.kt`, `data/repository/CleanupHistoryRepository.kt`, `ui/components/CleanupTimelineCard.kt`, `service/TrashPurgeWorker.kt`
-- **Data / APIs:** Room (`recycle_bin`, `cleanup_history`), `FileOps` (move + `MediaScannerConnection` rescan), `WorkManager`.
-- **Edge Cases & Limitations:** Rollback is only possible for operations that moved files to Recycle Bin (`trashIdsCsv` non-empty); permanently shredded (`SecureShredder`) or directly deleted temp/cache items cannot be rolled back.
+### 4.12 Recycle Bin & Secure Shredder
+- **Summary:** Soft-delete staging area with collision-aware restore and multi-pass permanent shredding.
+- **User-facing behavior:** Users inspect staged trashed items, restore individual/all files using explicit `RestoreConflictPolicy` handling (`KEEP_BOTH_RENAME`, `SKIP`, `OVERWRITE`, `FAIL_ON_CONFLICT`), permanently purge or securely shred items, or empty Trash.
+- **Files / components:** `ui/recyclebin/{RecycleBinScreen,RecycleBinViewModel}.kt`, `data/trash/{RecycleBinManager,FileOps}.kt`, `data/privacy/SecureShredder.kt`, `service/TrashPurgeWorker.kt`.
+- **Data / APIs:** Room `RecycleBinEntity`, `filesDir/recycle_bin/`, `MediaStore` rescanning, `SafeCleanupUseCase`.
+- **Edge cases & limitations:** Moving items to Recycle Bin occupies the same internal volume until permanently purged (`TrashPurgeWorker` runs daily using `trashRetentionDays = 30`). Flash-storage wear leveling limits forensic guarantees of multi-pass file shredding on SSD/UFS.
 - **Status:** ✅ Working
 
-### 4.12 Cloud AI Advisor (Opt-In) & Ringtone & Sound Studio
-- **Summary:** Consent-gated Gemini (`gemini-3.8-flash`) advisor/tagger/burst-picker plus an offline prompt-driven procedural WAV Ringtone & Sound Studio.
-- **User-Facing Behavior:** Explicitly opt into Cloud AI via Settings Privacy Center or `CloudAiConsentDialog` before calling `GeminiAdvisorService` (`analyzeStorageClutter`, `suggestAudioTagsBatch`, `pickBestBurstKeeper`); or use **Ringtone & Sound Studio** (`AiMusicStudioScreen` + `SoundStudioViewModel`) where `PromptSynthInterpreter` maps natural cues (mood, tempo, scale, harmonic brightness, rhythm texture) into `AudioSynthesizer` WAV synthesis with interactive pointer tap/drag waveform seeking.
-- **Files:** `data/ai/GeminiAdvisorService.kt`, `core/AppCheckInit.kt`, `ui/screens/AiMusicStudioScreen.kt`, `ui/screens/SoundStudioViewModel.kt`, `ui/screens/SoundStudioComponents.kt`, `util/AudioSynthesizer.kt`
-- **Data / APIs:** Opt-in Firebase AI (`Firebase.ai.generativeModel("gemini-3.8-flash")` with JSON `Schema`) + `FirebaseAppCheck`; offline PCM WAV writer (`AudioSynthesizer`) + Android `MediaPlayer`.
-- **Edge Cases & Limitations:** Cloud AI stays disabled (`100%` offline) unless opted in and `app/google-services.json` is supplied; Ringtone & Sound Studio executes deterministically offline.
+### 4.13 Cleanup History & Undo Rollback
+- **Summary:** Idempotent activity ledger tracking staged vs permanently freed bytes with rollback support.
+- **User-facing behavior:** Users browse historical cleanups filtered by tool source, inspect item counts and reclaimed/staged byte breakdowns, and tap Undo/Rollback on Trash-backed operations.
+- **Files / components:** `ui/history/{CleanupHistoryScreen,CleanupHistoryViewModel,CleanupHistoryComponents}.kt`, `data/repository/CleanupHistoryRepository.kt`, `ui/components/CleanupTimelineCard.kt`.
+- **Data / APIs:** Room `CleanupHistoryEntity` (unique `operationKey`), `TrashUseCase.restore()`.
+- **Edge cases & limitations:** Permanent deletions (`DELETE_PERMANENT`) and purged Trash items cannot be rolled back once purged from `filesDir/recycle_bin`.
 - **Status:** ✅ Working
 
-### 4.13 Background Automation, Home Screen Widgets & Quick Settings Tile
-- **Summary:** Periodic charging/idle WorkManager maintenance, storage bloat alerts, 4 Jetpack Glance Home widgets, App Shortcuts, and a Quick Settings tile.
-- **User-Facing Behavior:** Pin 4 home widgets (`StorageWidget`, `SafaiWidget`, `QuickActionsWidget`, `CleanedWidget`) themed with current accent/dark settings and showing weekly goal/streak & low-space badges; add the Android Quick Settings "Smart Clean" tile (`SafaiQuickCleanTileService`); receive low-space (`<threshold%`) alerts deep-linking to `"smart_clean"` and bloat-spike notifications deep-linking directly to `"storage"` (`MainActivity.EXTRA_ROUTE = "route"` with `"launch_route"` fallback).
-- **Files:** `service/AutoScanWorker.kt`, `service/AutoCleanWorker.kt`, `service/TrashPurgeWorker.kt`, `service/CleanupReminderWorker.kt`, `service/StorageAlertWorker.kt`, `service/SafaiQuickCleanTileService.kt`, `widget/SafaiGlanceWidget.kt`, `widget/Widgets.kt`, `widget/WidgetRefreshWorker.kt`, `app/src/main/res/xml/shortcuts.xml`
-- **Data / APIs:** WorkManager (`6` unique periodic jobs in `SafaiApp`), Glance `GlanceAppWidget`, Android `TileService`, `StatFs`, `NotificationManager`.
-- **Edge Cases & Limitations:** Notification deep links rely on `POST_NOTIFICATIONS` grant on Android 13+.
+### 4.14 Smart Clean Rules Engine
+- **Summary:** User-authored cleanup automation rules with live dry-run simulation and weekly worker integration.
+- **User-facing behavior:** Users create rules in `SmartRuleBuilderSheet` matching source folder/category, minimum age (days), minimum size (MB), and filename substring, choose `MOVE_TO_TRASH` / `DELETE_PERMANENT` / `MOVE_TO_VAULT`, preview matching counts/bytes, execute manually, or toggle weekly `includeInAutoClean`.
+- **Files / components:** `ui/rules/{SmartCleanRulesScreen,SmartRuleBuilderSheet,SmartRulesViewModel}.kt`, `data/rules/SmartRulesRepository.kt`, `service/AutoCleanWorker.kt`.
+- **Data / APIs:** Room `SmartRuleEntity`, `ScannedFileDao`, `QuickFolderScanner`, `SocialMediaScanner`, `SafeCleanupUseCase`, `VaultRepository`.
+- **Edge cases & limitations:** Weekly auto-execution runs only when `autoCleanWeekly = true` and `WorkManager` device-idle + charging constraints are met.
 - **Status:** ✅ Working
 
-### 4.14 Settings, Customization, Diagnostics & Onboarding
-- **Summary:** Comprehensive preference suite covering scan filters, duplicate presets, theme/accessibility, exclusions/protected paths, Privacy Center, JSON config backup, and diagnostics.
-- **User-Facing Behavior:** Step through 1st-run `OnboardingScreen`, tune scan/cleaning thresholds, configure Privacy Center (`cloudAiEnabled`, OCR index clear, diagnostics export), manage excluded/priority/protected folders and persisted SAF tree grants, toggle theme/palette/AMOLED/night schedule/font scale/high contrast/reduce motion/haptics, export/import `AppSettings` JSON or duplicate-group CSV reports, and inspect/export `DiagnosticsLogger` logs and `filesDir/crash.log`.
-- **Files:** `ui/onboarding/OnboardingScreen.kt`, `ui/onboarding/OnboardingViewModel.kt`, `ui/settings/SettingsScreen.kt`, `ui/settings/SettingsViewModel.kt`, `ui/settings/SettingsPrivacySection.kt`, `ui/settings/SettingsAppearanceSection.kt`, `ui/settings/SettingsScanRulesSection.kt`, `ui/settings/SettingsBackupDiagnosticsSection.kt`, `data/settings/SettingsRepository.kt`, `core/DiagnosticsLogger.kt`, `core/PermissionHealthGuard.kt`
-- **Data / APIs:** DataStore (`safai_settings`), `FileProvider`, Room (`exclusions`, `duplicate_groups`, `screenshot_ocr_index`).
-- **Edge Cases & Limitations:** Vault PIN hashes/salts and secrets are intentionally omitted from `SettingsRepository.encode` JSON backup and `DiagnosticsLogger`.
+### 4.15 Ringtone & Sound Studio
+- **Summary:** Deterministic offline PCM DSP audio/ringtone synthesizer with waveform scrub & spectrogram display.
+- **User-facing behavior:** Users type a descriptive prompt or pick genre presets (`Lo-Fi Chill`, `Cyberpunk Synthwave`, `Acoustic Sunrise`, `Deep Ambient`, `8-Bit Chiptune`, `Jazz Cafe`), adjust BPM (60–160) and duration, generate a stereo WAV track, scrub playback interactively on `AudioWaveformVisualizer`, inspect frequency energy in `AudioSpectrogramVisualizer`, and save to device `MediaStore` Music/Ringtones.
+- **Files / components:** `ui/screens/{AiMusicStudioScreen,SoundStudioViewModel,SoundStudioComponents}.kt`, `util/{AudioSynthesizer,PromptSynthInterpreter}.kt`, `ui/components/{AudioWaveformVisualizer,AudioSpectrogramVisualizer}.kt`.
+- **Data / APIs:** Pure local Kotlin DSP (`PromptSynthInterpreter` keyword/BPM parser → PCM WAV writer), `ExoPlayer`, `MediaStore.Audio.Media`.
+- **Edge cases & limitations:** Despite the legacy route `"ai_music_studio"`, synthesis is 100% deterministic local DSP (no AI/LLM or network calls).
+- **Status:** ✅ Working
+
+### 4.16 Opt-In Cloud AI Advisor (Gemini)
+- **Summary:** Strictly gated Firebase AI Logic assistant for clutter triage, audio tag normalization, and burst-photo selection.
+- **User-facing behavior:** Disabled by default (`cloudAiEnabled = false`). When users explicitly opt in via `CloudAiConsentDialog` or Settings Privacy Center, they can request prioritized cleanup plans (`analyzeStorageClutter`), batch normalize messy MP3/audio tags (`suggestAudioTagsBatch`), or compare up to 5 burst photos (`pickBestBurstKeeper`) in `PhotoAudit`.
+- **Files / components:** `data/ai/GeminiAdvisorService.kt`, `core/AppCheckInit.kt`, `ui/components/CloudAiConsentDialog.kt`, `ui/home/HomeViewModel.kt`, `ui/duplicates/DuplicatesViewModel.kt`, `ui/audit/PhotoAuditViewModel.kt`.
+- **Data / APIs:** `Firebase.ai.generativeModel` (`gemini-4-hydrogen` primary / `gemini-3.5-flash-lite` fallback) with `Schema` structured JSON output, Firebase App Check (`DebugAppCheckProviderFactory` / `RecaptchaAppCheckProviderFactory`), `app/google-services.json`, `recaptcha_site_key`.
+- **Edge cases & limitations:** Throws `CloudAiConsentRequiredException` if unconsented; gracefully surfaces offline/timeout errors directing users back to offline tools.
+- **Status:** ✅ Working
+
+### 4.17 Home Widgets, Quick Settings Tile & Launcher Shortcuts
+- **Summary:** Four day/night adaptive Glance widgets, a Quick Settings shade tile, and four static app shortcuts.
+- **User-facing behavior:** Users place storage gauge, freed-savings, quick-actions, or combined Safai widgets on their launcher, tap the Quick Settings "Smart Clean" tile (`SafaiQuickCleanTileService`) from the Android notification shade, or long-press the app icon for shortcuts (`smart_clean`, `scan`, `quick_folders`, `private_vault`).
+- **Files / components:** `widget/{SafaiGlanceWidget,Widgets,WidgetRefreshWorker}.kt`, `service/SafaiQuickCleanTileService.kt`, `app/src/main/res/xml/{shortcuts,safai_widget_info,storage_widget_info,quick_actions_widget_info,cleaned_widget_info}.xml`.
+- **Data / APIs:** `androidx.glance`, `DayNightColorProvider`, `StatsRepository`, `StorageVolumeStats`, `WorkManager` (30-minute refresh + reactive refresh on settings/cleanup changes).
+- **Edge cases & limitations:** Glance widgets follow **system** light/dark mode (`UI_MODE_NIGHT_MASK`) paired with the user's `AccentPalette`, rather than the in-app `ThemeMode` schedule override.
+- **Status:** ✅ Working
+
+### 4.18 Onboarding, Weekly Goals, Milestones & Privacy/Diagnostics Center
+- **Summary:** First-run setup, Permission Health Guard, Safety Tour, weekly savings goals/streaks, CSV export, and crash/diagnostic logging.
+- **User-facing behavior:** New users complete 3 onboarding pages + storage permissions; ongoing users track weekly freed-bytes targets (`storageSavingsGoalBytes`), unlock `SavingsMilestone` badges, view Safety Tour explanations, export CSV storage reports (`StorageReportExporter`), inspect `crash.log` / `diagnostics.log`, and manage Cloud AI / SAF grants in Privacy Center.
+- **Files / components:** `ui/onboarding/{OnboardingScreen,OnboardingPages,OnboardingViewModel}.kt`, `ui/settings/{SettingsScreen,SettingsViewModel,SettingsPrivacySection,SettingsAppearanceAndAboutSection,SettingsCleaningSections,SettingsDialogs}.kt`, `core/{DiagnosticsLogger,PermissionHealthGuard}.kt`, `data/report/StorageReportExporter.kt`, `ui/components/{HealthScoreCard,CleanupMilestoneSheet,SafetyTourSheet}.kt`.
+- **Data / APIs:** `SettingsRepository` DataStore, `filesDir/diagnostics.log`, `filesDir/crash.log`, `ACTION_CREATE_DOCUMENT` (`text/csv`).
+- **Edge cases & limitations:** Crash banner surfaces on next cold launch when `SafaiApp`'s uncaught exception handler records `last_run_crashed`.
 - **Status:** ✅ Working
 
 ---
@@ -266,208 +299,216 @@ All versions below are sourced directly from `gradle/libs.versions.toml` and `ap
 
 ### Screen-by-Screen Inventory (19 Routes)
 
-| Route Path (`Routes.kt`) | Screen Composable | ViewModel / Controller | Role & Primary Interactions |
-| :--- | :--- | :--- | :--- |
-| `onboarding` | `OnboardingScreen` | `OnboardingViewModel` | First-run welcome, `MANAGE_EXTERNAL_STORAGE` / scoped media grant flow |
-| `home` | `HomeScreen` | `HomeViewModel` | Dashboard hero ring, live scan progress, Smart Clean, Global Search, AI Advisor, growth cards, customizable tools |
-| `clean` | `CleanHubScreen` | Live `StatsRepository` + `ScanStateHolder` | Primary Clean tab hub: Smart Clean hero, Duplicates, Photo Audit, Junk, Quick Folders, Social Cleaner, APK Inspector |
-| `tools` | `ToolsHubScreen` | Live `StatsRepository` + Vault/Rule DAOs | Primary Tools tab hub: Privacy Center status, Private Vault, Compressor, Sound Studio, Recycle Bin, Smart Rules, History |
-| `duplicates` (`?category={category}`) | `DuplicatesScreen` | `DuplicatesViewModel` | Filterable duplicate groups, rule selector, batch select/trash, audio/metadata batch editor |
-| `compare/{groupId}` | `CompareScreen` | `CompareViewModel` | Photo pinch-zoom/curtain compare, dual ExoPlayer video compare, audio waveform/spectrogram, AI burst pick |
-| `junk` | `JunkScreen` | `JunkViewModel` | Junk categories scan, paged large files with sticky folder headers & drag-select, ignore folder |
-| `storage` | `StorageScreen` | `StorageViewModel` | Primary Storage tab: interactive treemap drill-down, app footprint inspector, storage diffs, ZIP archiver, shredder, PDF/CSV export |
-| `settings` | `SettingsScreen` | `SettingsViewModel` | Top-bar Settings: Privacy Center, scan/cleaning rules, theme/accent/schedule/accessibility, SAF grants, JSON/CSV backup, diagnostics |
-| `recycle_bin` | `RecycleBinScreen` | `RecycleBinViewModel` | Recoverable 30-day trash list, preview, conflict-safe restore, ZIP export, empty bin, link to history |
-| `compressor` | `MediaCompressorScreen` | `MediaCompressorViewModel` | Image/Audio/Video compression list, quality slider preview, HEVC/H.264 presets |
-| `ai_music_studio` | `AiMusicStudioScreen` | `SoundStudioViewModel` | **Ringtone & Sound Studio**: `PromptSynthInterpreter`-driven synth + interactive seekable waveform |
-| `social_cleaner` | `SocialCleanerScreen` | `SocialCleanerViewModel` | WhatsApp/Telegram clutter, voice notes organizer, meme/status clusters |
-| `photo_audit` | `PhotoAuditScreen` | `PhotoAuditViewModel` | Blurry/dark/corrupt/burst photo tabs, ML Kit OCR screenshot search, bulk EXIF stripper |
-| `private_vault` | `PrivateVaultScreen` | `PrivateVaultViewModel` | `FLAG_SECURE` + auto-lock + Disguise/PIN/Biometric gate, encrypted media grid, share-intent import, `.sfvault` export/import |
-| `apk_inspector` | `ApkInspectorScreen` | `ApkInspectorViewModel` | Installed vs obsolete/duplicate APKs and stale installer cleanup |
-| `quick_folders` | `QuickFolderCleanerScreen` | `QuickFolderCleanerViewModel` | Downloads, Screenshots, Recordings, Bluetooth folder age/size cleanup & ZIP archive |
-| `cleanup_history` | `CleanupHistoryScreen` | `CleanupHistoryViewModel` | Monthly streak heatmap, grouped cleanup timeline, idempotent Recycle Bin batch rollback |
-| `smart_rules` | `SmartCleanRulesScreen` | `SmartRulesViewModel` | Custom rule CRUD, live dry-run match preview, execute or schedule in Auto-Clean |
+| Route (`Routes.kt`) | Screen Composable & ViewModel | Purpose & Primary Actions |
+| :--- | :--- | :--- |
+| `onboarding` | `OnboardingScreen` / `OnboardingViewModel` | First-launch walkthrough (3 pages), permission setup, triggers initial scan |
+| `home` | `HomeScreen` / `HomeViewModel` | Hero storage/health card, scan profile & live progress, Global Search + OCR screenshot results, customizable Quick Tools grid, Smart Clean & AI Advisor sheets, permission/crash/bloat alerts |
+| `clean` | `CleanHubScreen` (reads `StatsRepository` & `ScanStateHolder`) | Consolidated cleaning hub linking to Smart Clean, Duplicates, Photo Audit, Junk, Quick Folders, Social Cleaner, APK Inspector |
+| `storage` | `StorageScreen` / `StorageViewModel` | Two tabs: Storage Insights (category breakdown, growth diff, treemap/bars) and File Explorer (drill-down, select, move, rename, ZIP archive, trash) |
+| `tools` | `ToolsHubScreen` (reads `StatsRepository`, `VaultDao`, `SmartRuleDao`) | Utility hub linking to Private Vault, Compressor, Ringtone & Sound Studio, Recycle Bin, Smart Rules, Cleanup History, Settings |
+| `duplicates` (`duplicates?category={category}`) | `DuplicatesScreen` / `DuplicatesViewModel` | Category-filterable duplicate groups, batch selection, rule presets, preview/play, exclusion & move-to-trash |
+| `compare/{groupId}` | `CompareScreen` / `CompareViewModel` | Side-by-side image curtain slider, audio waveform/A-B player, metadata & keeper toggle per group |
+| `junk` | `JunkScreen` / `JunkViewModel` | Junk categories (`TEMP_LOG`, `THUMBNAILS`, `EMPTY_FILE`, `EMPTY_FOLDER`, `INCOMPLETE_DOWNLOAD`, `APP_CACHE`, `APK_INSTALLER`, `MESSAGING_MEDIA`, `SCREENSHOTS`, `OLD_DOWNLOADS`, `ORPHANED_FOLDERS`) + Large Files tab |
+| `photo_audit` | `PhotoAuditScreen` / `PhotoAuditViewModel` | Blurry/dark/burst photo review, OCR receipt tagging, batch EXIF strip / compress / trash / vault move |
+| `social_cleaner` | `SocialCleanerScreen` / `SocialCleanerViewModel` | WhatsApp/Telegram/social clutter cleanup by media subfolder |
+| `quick_folders` | `QuickFolderCleanerScreen` / `QuickFolderCleanerViewModel` | Age-filtered cleanup for Downloads, Screenshots, Documents, Recordings |
+| `apk_inspector` | `ApkInspectorScreen` / `ApkInspectorViewModel` | APK status classification (installed/older/uninstalled) & safe removal |
+| `compressor` | `MediaCompressorScreen` / `MediaCompressorViewModel` | Image quality & Media3 video preset (`HEVC_720P` etc.) batch compressor with live before/after preview & EXIF strip |
+| `private_vault` | `PrivateVaultScreen` / `PrivateVaultViewModel` | PIN / Decoy PIN / Biometric lock gate, encrypted gallery, media viewer, import/restore/export/backup |
+| `recycle_bin` | `RecycleBinScreen` / `RecycleBinViewModel` | Staged items list, restore with conflict policy (`RestoreConflictPolicy`), permanent purge, empty trash |
+| `cleanup_history` | `CleanupHistoryScreen` / `CleanupHistoryViewModel` | Chronological cleanup timeline, tool filters, undo/rollback for Trash actions |
+| `smart_rules` | `SmartCleanRulesScreen` / `SmartRulesViewModel` | Custom rule list, `SmartRuleBuilderSheet`, dry-run preview, manual & auto-clean rule toggles |
+| `ai_music_studio` | `AiMusicStudioScreen` / `SoundStudioViewModel` | Prompt-driven offline WAV synthesizer (genre, BPM, duration), live waveform scrub & spectrogram |
+| `settings` | `SettingsScreen` / `SettingsViewModel` | Scanning, Matching, Cleaning, Protected/Priority/Excluded folders, Vault Disguise PINs, Privacy Center & Cloud AI toggle, Appearance, Diagnostics & CSV Export |
 
-### Design System, Colors, Typography & Spacing
-- **Design System:** **Apple Glass + Material 3** token layer (`ui/theme/GlassTokens.kt`, `Color.kt`, `Theme.kt`, `Type.kt`, `Shape.kt`, `Motion.kt`) paired with reusable `Glass*` primitives (`GlassComponents.kt`, `GlassNavigation.kt`, `GlassOverlays.kt`, `GlassFeedback.kt`, `SafaiScreenChrome.kt`, `CommonComponents.kt`, `TwoPaneSplitLayout`, `QuickActionsModalSheet`). See `SAFAI_DESIGN_SYSTEM.md`.
-- **Color Palette (`ui/theme/Color.kt`, `data/settings/SettingsRepository.kt`):**
-  - **Accents (`AccentPalette`, Dark Primary / Light Primary):**
-    - `TEAL` (Default): `#2DD4BF` / `#0F766E` (Secondary: `#818CF8` / `#4338CA`)
-    - `MONOCHROME`: `#F8FAFC` / `#111827` (Secondary: `#CBD5E1` / `#475569`)
-    - `INDIGO`: `#818CF8` / `#4338CA` (Secondary: `#38BDF8` / `#0369A1`)
-    - `AMBER`: `#FBBF24` / `#B45309` (Secondary: `#2DD4BF` / `#0F766E`)
-    - `ROSE`: `#FB7185` / `#BE123C` (Secondary: `#A78BFA` / `#6D28D9`)
-  - **Surfaces:**
-    - Dark / AMOLED: `DarkBg = #000000`, `DarkCanvas = #080A0E`, `DarkSurface = #101319`, `DarkSurface2 = #171C25`, `DarkSurface3 = #202734`, `DarkOutline = #333D4D`, `DarkText = #FFFFFF`, `DarkTextDim = #CBD5E1`.
-    - Crisp Light: `LightBg = #F8F9FB`, `LightSurface = #FFFFFF`, `LightSurface2 = #F1F3F6`, `LightSurface3 = #E7EAEF`, `LightOutline = #DFE3EA`, `LightText = #111827`, `LightTextDim = #4B5563`.
-    - Warm Paper Light: `WarmPaperBg = #FAF7F2`, `WarmPaperSurface = #FFFFFDF9`, `WarmPaperSurface2 = #F3EDE2`, `WarmPaperSurface3 = #E9E0D1`, `WarmPaperOutline = #E0D6C6`, `WarmPaperText = #1C1917`, `WarmPaperTextDim = #57534E`.
-  - **Semantic & Media Categories:** `Success = #22C55E`, `Warning = #F59E0B`, `Danger = #EF4444`, `Gold400 = #F5C451`, `CatAudio = #8B7CF6`, `CatImage = #0EA5E9`, `CatVideo = #F43F5E`, `CatDocument = #F59E0B`, `CatArchive = #F97316`, `CatApk = #10B981`, `CatOther = #94A3B8`.
-- **Typography (`ui/theme/Type.kt`):**
-  - Bundled fonts in `app/src/main/res/font/`: `SpaceGroteskFamily` (`displayLarge` 42sp, `headlineLarge` 28sp, `headlineMedium` 24sp, `titleLarge` 20sp), `PlusJakartaFamily` (`titleMedium` 16sp through `labelSmall` 11sp), `JetBrainsMonoFamily` (`MonoMetricStyle` 12sp Medium with `fontFeatureSettings = "tnum"`).
-  - Supports user `FontScalePreset` (`COMPACT` 0.92×, `STANDARD` 1.0×, `LARGE` 1.12×) multiplied into `LocalDensity.fontScale`.
-- **Shapes & Spacing (`Shape.kt`, `Color.kt`, `GlassTokens.kt`):**
-  - `SafaiShapes`: `extraSmall = 8.dp`, `small = 12.dp`, `medium = 16.dp`, `large = 24.dp`, `extraLarge = 32.dp`; Apple Glass corners `Chrome = 26.dp`, `Card = 22.dp`, `Sheet = 28.dp`, `Pill = 999.dp`.
-  - `Spacing`: `xxs=4.dp`, `xs=8.dp`, `sm=12.dp`, `md=16.dp`, `lg=20.dp`, `xl=24.dp`, `xxl=32.dp`, `xxxl=48.dp`.
-  - `Sizes`: `touch=48.dp`, `thumb=56.dp`, `thumbLg=72.dp`, `bottomBar=68.dp`, `railWidth=88.dp`, `drawerWidth=280.dp`, `maxContent=1040.dp`, `maxContentNarrow=720.dp`.
+### Design System & Visual Tokens ("Apple Glass")
+
+- **Component Library (`ui/components/`):** `GlassSurface`, `GlassCard`, `GlassButton` (`GlassButtonTone`), `GlassTopBar`, `GlassNavigationBar`, `GlassNavigationRail`, `GlassNavigationDrawerSheet`, `QuickActionsModalSheet`, `SafaiScreenScaffold`, `TwoPaneSplitLayout`, `FilterBars`, `ImageCurtainComparison`, `AudioWaveformVisualizer`, `AudioSpectrogramVisualizer`, `HealthScoreCard`, `ErrorBanner`, `EmptyState`, `SafetyTourSheet`, `CloudAiConsentDialog`.
+- **Blur & Specular Rim Rules (`GlassTokens.kt`):**
+  - `GlassSurfaceLevel`: `Chrome` (26dp radius, 22dp blur), `Card` (22dp radius, no blur), `TonalCard` (22dp radius, no blur), `Pill` (999dp), `Sheet` (28dp radius, 26dp blur), `Recessed` (16dp radius).
+  - Hardware `RenderEffect` blur (`Modifier.glassBackdropBlur`) is restricted strictly to `Chrome` and `Sheet` backdrop layers on Android 12+ (API 31+) and automatically disabled when `highContrastMode`, `reduceTransparency`, `reduceMotion`, or `isPowerSaveMode` is active.
+  - Every glass card/container receives a subtle vertical `glassSpecularRim` border highlight.
+
+### Color Palette (`ui/theme/Color.kt`, `Theme.kt`, `SettingsRepository.kt`)
+
+| Token / Surface Group | Hex Values | Usage |
+| :--- | :--- | :--- |
+| **Brand & Semantic** | `Teal400 #2DD4BF`, `Teal600 #0D9488`, `Teal900 #0B3B36`, `Violet400 #8B7CF6`, `Violet600 #4F46E5`, `Gold400 #F5C451`, `Gold700 #B7791F`, `Success #22C55E`, `Warning #F59E0B`, `Danger #EF4444` | Status indicators, streaks/goals, destructive warnings |
+| **Dark / AMOLED Surfaces** | `DarkBg #000000`, `DarkCanvas #080A0E`, `DarkSurface #101319`, `DarkSurface2 #171C25`, `DarkSurface3 #202734`, `DarkOutline #333D4D`, `DarkText #FFFFFF`, `DarkTextDim #CBD5E1` | OLED pure-black or slate dark canvas |
+| **Crisp White Light Surfaces** | `LightBg #F8F9FB`, `LightSurface #FFFFFF`, `LightSurface2 #F1F3F6`, `LightSurface3 #E7EAEF`, `LightOutline #DFE3EA`, `LightText #111827`, `LightTextDim #4B5563` | Default high-contrast light mode |
+| **Warm Paper Light Surfaces** | `WarmPaperBg #FAF7F2`, `WarmPaperSurface #FFFFFDF9`, `WarmPaperSurface2 #F3EDE2`, `WarmPaperSurface3 #E9E0D1`, `WarmPaperOutline #E0D6C6`, `WarmPaperText #1C1917`, `WarmPaperTextDim #57534E` | Soft paper light theme option |
+| **Category Colors** | `CatAudio #8B7CF6`, `CatImage #0EA5E9`, `CatVideo #F43F5E`, `CatDocument #F59E0B`, `CatArchive #F97316`, `CatApk #10B981`, `CatOther #94A3B8`, `CatSystem #64748B` | Charts, storage bars, category chips |
+| **Accent Palettes (`AccentPalette`)** | `MONOCHROME` (Dark `#F8FAFC`, Light `#111827`), `TEAL` (`#2DD4BF` / `#0F766E`), `INDIGO` (`#818CF8` / `#4338CA`), `AMBER` (`#FBBF24` / `#B45309`), `ROSE` (`#FB7185` / `#BE123C`) | User-selectable palette + optional Material You `dynamicColor` (API 31+) |
+
+### Typography, Shapes & Spacing (`Type.kt`, `Shape.kt`, `Color.kt`)
+
+- **Bundled Font Families (`app/src/main/res/font/`):** `SpaceGroteskFamily` (`space_grotesk.ttf`) for `displayLarge` (42sp, `tnum`), `headlineLarge` (28sp), `headlineMedium` (24sp, `tnum`), `titleLarge` (20sp); `PlusJakartaFamily` (`plus_jakarta_sans.ttf`) for `titleMedium`/`Small`, `bodyLarge`/`Medium`/`Small`, `labelLarge`/`Medium`/`Small`; `JetBrainsMonoFamily` (`jetbrains_mono.ttf`) for `MonoMetricStyle` (12sp, `tnum`).
+- **Font Scale Presets:** `COMPACT (0.92f)`, `STANDARD (1.0f)`, `LARGE (1.12f)` applied via `LocalDensity`.
+- **Shapes (`SafaiShapes`):** `extraSmall = 8.dp`, `small = 12.dp`, `medium = 16.dp`, `large = 24.dp`, `extraLarge = 32.dp`.
+- **Spacing Scale (`Spacing`):** `xxs = 4.dp`, `xs = 8.dp`, `sm = 12.dp`, `md = 16.dp`, `lg = 20.dp`, `xl = 24.dp`, `xxl = 32.dp`, `xxxl = 48.dp`.
+- **Sizing (`Sizes`):** `touch = 48.dp`, `bottomBar = 68.dp`, `railWidth = 88.dp`, `drawerWidth = 280.dp`, `maxContent = 1040.dp`, `maxContentNarrow = 720.dp`.
 
 ### Navigation, Responsiveness, Accessibility & Motion
-- **Navigation Model:** 4 top-level tabs (`home`, `clean`, `storage`, `tools`) in `AdaptiveScaffold.kt` + persistent top-bar **Global Search** (`LocalOpenGlobalSearch`) and **Settings** (`LocalOpenSettings`) actions, `QuickActionsModalSheet` (`LocalOpenQuickActions`), and hub cards for all 19 routes.
-- **Responsiveness (`WindowWidthSizeClass`):**
-  - `Compact`: Frosted bottom `GlassNavigationBar` (only shown on the 4 top-level destinations, respecting `WindowInsets.navigationBars`).
-  - `Medium`: `88.dp` `GlassNavigationRail` + vertical divider.
-  - `Expanded`: `280.dp` `GlassNavigationDrawerSheet` + `TwoPaneSplitLayout` (`ui/components/AdaptivePaneLayout.kt`).
-- **Accessibility:** Minimum `48.dp` touch target (`Sizes.touch`, `minimumInteractiveComponentSize()`), high-contrast / `LocalReduceTransparency` / `LocalIsPowerSaveMode` fallbacks (`useBlur = false`, `alpha >= 0.98f`), `ReduceMotion` (`settings.reduceMotion` OR system `ANIMATOR_DURATION_SCALE == 0f`), and `SafaiHaptics`.
-- **Animations & Look/Feel:** Frosted Apple Glass chrome with API 31+ backdrop-only `RenderEffect` blur (`22.dp` chrome / `26.dp` sheet), specular `1.dp` vertical highlight rims, `260ms` animated theme transitions, spring transitions, `0.97f` tactile press scale, and tabular numerals (`tnum`).
+
+- **Adaptive Navigation Model (`AdaptiveScaffold.kt`):** Evaluates `WindowWidthSizeClass`:
+  - `Compact`: Floating bottom `GlassNavigationBar` on top-level tabs (`home`, `clean`, `storage`, `tools`) + `SafaiTopBar` consolidating global Search & Settings into overflow menu on compact screens.
+  - `Medium`: Permanent `GlassNavigationRail` (88dp) + divider + main pane.
+  - `Expanded`: `PermanentNavigationDrawer` (`GlassNavigationDrawerSheet`, 280dp) + `TwoPaneSplitLayout` on wide screens (e.g., Settings, Private Vault, Home).
+- **Accessibility:** Enforces 48dp touch targets (`Modifier.minimumInteractiveComponentSize()`), semantic roles (`Role.Tab`, `selected`), `testTag` identifiers across interactive controls, `highContrastMode` (opaque glass surfaces, 1.5dp outlines, higher-contrast text), `FontScalePreset`, and system animator scale / `reduceMotion` checks (`rememberAnimatorScaleZero()`).
+- **Motion & Haptics (`Motion.kt`):** `Motion.Short = 150ms`, `Medium = 300ms`, `Long = 500ms`, `Emphasized` cubic bezier (`0.2f, 0f, 0f, 1f`), `pressScaleClickable` (0.97f scale + 300ms double-tap debounce), `Modifier.shimmer()` (auto-disabled under `reduceMotion` or power-save mode), and `SafaiHaptics` (`tap`, `snap`, `confirm`, `warning`, `celebrate`).
 
 ---
 
 ## 6. Data & State
 
-### Room Database Schema (`safai_db`, Version `9`, `exportSchema = true`)
-Defined in `app/src/main/java/com/example/data/db/Entities.kt` & `AppDatabase.kt` (14 tables, 13 DAOs in `Daos.kt`, full migrations `1_2`..`8_9`):
+### Room Database (`AppDatabase` v9, `"safai_db"`, `Data` Layer)
 
-| Table Name (`@Entity`) | Primary Key | Key Columns & Types | Purpose |
+Located in `app/src/main/java/com/example/data/db/Entities.kt`, `Daos.kt`, and `AppDatabase.kt`. All migrations `MIGRATION_1_2` through `MIGRATION_8_9` are registered in `DefaultAppContainer`.
+
+| Table / Entity | Primary Key | Key Columns & Types | Purpose |
 | :--- | :--- | :--- | :--- |
-| `scanned_files` | `path: String` | `name`, `sizeBytes: Long`, `modifiedMs: Long`, `category`, `mime?`, `extension`, `durationMs?`, `bitrateKbps?`, `sampleRateHz?`, `title?`, `artist?`, `album?`, `width?`, `height?`, `quickHash?`, `fullHash?`, `pHash: Long?`, `docSimHash: Long?`, `videoFrameHash?`, `burstGroupKey?`, `uri?`, `lastSeenScanId: Long` | Central file catalog & fingerprint cache (`Indices`: `category`, `sizeBytes`, `fullHash`) |
-| `duplicate_groups` | `id: Long` (auto) | `category`, `matchType`, `score: Float`, `reclaimableBytes: Long`, `scanId: Long`, `resolved: Boolean` | Detected duplicate clusters |
-| `duplicate_members` | `(groupId, path)` | `groupId: Long` (FK CASCADE `duplicate_groups.id`), `path: String`, `recommendedKeep: Boolean`, `reason: String?` | Cluster membership & keeper recommendation |
-| `exclusions` | `(hashA, hashB)` | `hashA: String`, `hashB: String`, `createdAt: Long` | User-ignored non-duplicate pairs |
-| `recycle_bin` | `id: Long` (auto) | `originalPath`, `trashPath`, `name`, `sizeBytes: Long`, `category`, `mime?`, `deletedAt: Long` | Recoverable 30-day trash registry |
-| `scan_sessions` | `id: Long` (auto) | `startedAt`, `finishedAt?`, `filesScanned`, `groupsFound`, `reclaimableBytes`, `unreadableFiles`, `junkBytes`, `freedBytes`, `movedToTrashBytes`, `healthScore?`, `freeBytesSnapshot?` | Scan telemetry, distinct freed vs trashed counters & health score |
-| `image_quality` | `path: String` | `sizeBytes: Long`, `modifiedMs: Long`, `sharpness: Float`, `brightness: Float` | Cached blur & exposure scores |
-| `vault_items` | `id: Long` (auto) | `displayName`, `originalPath`, `vaultFileName`, `sizeBytes: Long`, `category`, `mime?`, `addedAt: Long` | Encrypted Private Vault manifest |
-| `scan_folder_snapshots` | `id: Long` (auto) | `scanId: Long`, `folderPath`, `category`, `fileCount: Int`, `totalBytes: Long`, `capturedAt: Long` | Folder size snapshots for bloat-spike & growth diffs |
-| `cleanup_history` | `id: Long` (auto) | `timestampMs`, `toolSource`, `summaryTitle`, `itemCount`, `bytesFreed`, `movedToTrashBytes`, `actionType`, `operationKey?` (unique), `trashIdsCsv`, `sampleNames`, `rolledBack: Boolean` | Idempotent audit trail + batch Recycle Bin rollback IDs |
-| `screenshot_ocr_index` | `path: String` | `fileName`, `extractedText`, `detectedTagsCsv`, `fileModifiedMs: Long`, `indexedAt: Long` | ML Kit OCR full-text index & receipt/OTP tags |
-| `folder_sync_stamps` | `folderPath: String` | `folderModifiedMs: Long`, `fileCount: Int`, `lastSyncedScanId: Long`, `updatedAtMs: Long` | Delta-sync mtime cache skipping unchanged directories |
-| `scan_checkpoints` | `id: Int = 1` | `scanId: Long`, `accessMode`, `phase`, `totalCandidates`, `processedCount`, `lastProcessedPath`, `updatedAtMs`, `isCompleted: Boolean` | Single-row resume checkpoint for interrupted scans |
-| `smart_rules` | `id: Long` (auto) | `name`, `sourceType`, `minAgeDays`, `minSizeMb`, `nameContains`, `actionType`, `enabled`, `includeInAutoClean`, `lastMatchCount`, `lastMatchedBytes`, `createdAtMs` | User-authored automated cleanup rules |
+| `scanned_files` (`ScannedFileEntity`) | `path: String` | `name: String`, `sizeBytes: Long`, `modifiedMs: Long`, `category: String`, `mime: String?`, `extension: String`, `durationMs: Long?`, `bitrateKbps: Int?`, `width/height: Int?`, `quickHash/fullHash: String?`, `pHash/docSimHash: Long?`, `uri: String?`, `lastSeenScanId: Long`, `videoFrameHash: String?`, `burstGroupKey: String?` | Indexed catalog of scanned media/docs/APKs (`category`, `sizeBytes`, `fullHash` indices) |
+| `duplicate_groups` (`DuplicateGroupEntity`) | `id: Long` (auto) | `category: String`, `matchType: String`, `score: Float`, `reclaimableBytes: Long`, `scanId: Long`, `resolved: Boolean` | Detected duplicate clusters |
+| `duplicate_members` (`DuplicateMemberEntity`) | `(groupId, path)` | `groupId: Long` (FK CASCADE), `path: String`, `recommendedKeep: Boolean`, `reason: String?` | Files belonging to each duplicate group + keeper flag |
+| `exclusions` (`ExclusionEntity`) | `(hashA, hashB)` | `hashA: String`, `hashB: String`, `createdAt: Long` | User-marked "Not Duplicates" pair suppressions |
+| `recycle_bin` (`RecycleBinEntity`) | `id: Long` (auto) | `originalPath: String`, `trashPath: String`, `name: String`, `sizeBytes: Long`, `category: String`, `mime: String?`, `deletedAt: Long` | Staged recoverable deleted files |
+| `scan_sessions` (`ScanSessionEntity`) | `id: Long` (auto) | `startedAt: Long`, `finishedAt: Long?`, `filesScanned: Int`, `groupsFound: Int`, `reclaimableBytes: Long`, `unreadableFiles: Int`, `junkBytes: Long`, `freedBytes: Long`, `healthScore: Int?`, `freeBytesSnapshot: Long?`, `movedToTrashBytes: Long` | Historical scan telemetry & cleanup ledger |
+| `image_quality` (`ImageQualityEntity`) | `path: String` | `sizeBytes: Long`, `modifiedMs: Long`, `sharpness: Float`, `brightness: Float` | Cached blur & exposure scores |
+| `vault_items` (`VaultItemEntity`) | `id: Long` (auto) | `displayName: String`, `originalPath: String`, `vaultFileName: String`, `sizeBytes: Long`, `category: String`, `mime: String?`, `addedAt: Long` | Metadata for encrypted Private Vault blobs |
+| `scan_folder_snapshots` (`ScanFolderSnapshotEntity`) | `id: Long` (auto) | `scanId: Long`, `folderPath: String`, `category: String`, `fileCount: Int`, `totalBytes: Long`, `capturedAt: Long` | Per-folder size snapshots for storage diff/bloat detection |
+| `cleanup_history` (`CleanupHistoryEntity`) | `id: Long` (auto) | `timestampMs: Long`, `toolSource: String`, `summaryTitle: String`, `itemCount: Int`, `bytesFreed: Long`, `trashIdsCsv: String`, `sampleNames: String`, `rolledBack: Boolean`, `movedToTrashBytes: Long`, `actionType: String`, `operationKey: String?` (unique) | Activity timeline & idempotency/rollback log |
+| `screenshot_ocr_index` (`ScreenshotOcrEntity`) | `path: String` | `fileName: String`, `extractedText: String`, `detectedTagsCsv: String`, `fileModifiedMs: Long`, `indexedAt: Long` | Offline ML Kit OCR searchable text & tags |
+| `folder_sync_stamps` (`FolderSyncStampEntity`) | `folderPath: String` | `folderModifiedMs: Long`, `fileCount: Int`, `lastSyncedScanId: Long`, `updatedAtMs: Long` | Delta-sync mtime/count cache |
+| `scan_checkpoints` (`ScanCheckpointEntity`) | `id: Int` (= 1) | `scanId: Long`, `accessMode: String`, `phase: String`, `totalCandidates: Int`, `processedCount: Int`, `lastProcessedPath: String`, `updatedAtMs: Long`, `isCompleted: Boolean` | Resumable scan progress state |
+| `smart_rules` (`SmartRuleEntity`) | `id: Long` (auto) | `name: String`, `sourceType: String`, `minAgeDays: Int`, `minSizeMb: Int`, `nameContains: String`, `actionType: String`, `enabled: Boolean`, `includeInAutoClean: Boolean`, `lastMatchCount: Int`, `lastMatchedBytes: Long`, `createdAtMs: Long` | User-defined automated cleanup rules |
 
-### Other Local Storage & Caches
-- **DataStore (`safai_settings` via `SettingsRepository.kt`):** ~60 keys covering scan scope, duplicate similarity/presets, Smart Clean auto-rules (`autoScanWeekly`, `autoCleanWeekly`, etc.), weekly goals & streaks, Vault PIN/decoy PBKDF2 hashes & salts, theme/accent/font/accessibility flags, delta-sync watermark, bloat spike thresholds, and customizable Home tool order.
-- **File System Directories:**
-  - `filesDir/private_vault/*.enc` — Chunked `256 KB` AES-256-GCM encrypted vault blobs (`"SAFV"` magic header).
-  - `cacheDir/vault_preview_tmp/` — Temporary decrypted preview files purged in `SafaiApp.onTrimMemory`.
-  - `filesDir/recycle_bin/` (or external files fallback) — Staged Recycle Bin files managed by `RecycleBinManager`.
-  - `filesDir/crash.log` & `filesDir/diagnostics*` — Local crash stack traces (capped at `200 KB`) and rolling structured warnings/errors (`DiagnosticsLogger`).
-  - `cacheDir/image_cache/` — Coil `48 MB` disk cache (`15%` heap memory cache).
-- **SharedPreferences:** `safai_crash_prefs`, `safai_bootstrap_prefs` (`workers_version`), `safai_alerts` (`last_bloat_spike`).
+### Preferences & File Storage
 
-### Cloud AI & System Service Calls
-- **Firebase AI Logic (`data/ai/GeminiAdvisorService.kt`):** Only cloud network integration; calls `Firebase.ai.generativeModel("gemini-3.8-flash")` with structured JSON `Schema` for:
-  1. `analyzeStorageClutter(ClutterSummarySnapshot)` -> `AiCleanupAdvice` (`45s` timeout)
-  2. `suggestAudioTagsBatch(List<MediaFile>)` -> `List<SuggestedAudioTag>` (`45s` timeout, max 25 tracks)
-  3. `pickBestBurstKeeper(List<MediaFile>)` -> `BurstKeeperRecommendation` (`60s` timeout, max 5 downscaled 768px bitmaps)
-- **App Check (`core/AppCheckInit.kt`):** Configures Play Integrity / ReCAPTCHA or Debug provider on startup.
+- **DataStore (`SettingsRepository.kt`):** Persists `AppSettings` (`safai_settings.preferences_pb`) covering Scan toggles/thresholds, Auto-Scan/Auto-Clean toggles, Goals & Weekly Streaks (`storageSavingsGoalBytes`, `weeklyGoalProgressBytes`, `cleanupStreakWeeks`), Cleaning/Trash retention (`trashRetentionDays = 30`), Folder sets (`excludedFolders`, `priorityFolders`, `protectedFolders`), Vault Disguise PIN hashes/salts (`vaultPinHash`, `vaultDecoyPinHash`), Appearance (`ThemeMode`, `LightSurfaceStyle`, `AccentPalette`, `amoledBlack`, `dynamicColor`, `FontScalePreset`, `highContrastMode`, `reduceMotion`), Home Tool ordering, and Cloud AI opt-in (`cloudAiEnabled = false`, `cloudAiConsentGrantedAtMs`).
+- **App-Private Directories:** `filesDir/private_vault/` (encrypted `.enc` items), `filesDir/recycle_bin/` (staged trashed files), `filesDir/diagnostics.log`, `filesDir/crash.log`, `cacheDir/vault_preview_tmp/`, `cacheDir/image_cache/`. All sensitive stores are excluded from Android cloud backup & device transfer in `app/src/main/res/xml/backup_rules.xml` and `data_extraction_rules.xml` (and `android:allowBackup="false"` in `AndroidManifest.xml`).
 
-### State Management & Permissions Model
-- **State Management:** ViewModels expose `StateFlow` (UI state + `settingsRepository.flow` via `stateIn(WhileSubscribed(5000))`). Long-running background scan progress lives in singleton `ScanStateHolder.state` (`MutableStateFlow<ScanState>`).
-- **Permissions (`AndroidManifest.xml`, `core/StorageAccess.kt`, `core/PermissionHealthGuard.kt`):**
-  - **Full Access Mode:** `MANAGE_EXTERNAL_STORAGE` (All Files Access, granted via system settings) enables `FileScanner` across all folders, APKs, documents, archives, and direct moves.
-  - **Media-Only Fallback Mode:** `READ_MEDIA_AUDIO`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` (or `READ_EXTERNAL_STORAGE` <= API 32) enables `MediaStoreScanner` with limited cleanup capabilities (`SafeFileActions`).
-  - **Optional / Feature Permissions:** `POST_NOTIFICATIONS` (scan FGS, alerts, reminders), `PACKAGE_USAGE_STATS` (app cache/data footprint in `StorageStatsManager`), `USE_BIOMETRIC` (vault unlock), `FOREGROUND_SERVICE_DATA_SYNC`, `VIBRATE`.
+### External APIs & System Services
+
+- **Cloud AI (`GeminiAdvisorService.kt`):** Uses `Firebase.ai.generativeModel(...)` (`firebase-ai`, configured via `app/google-services.json` and `recaptcha_site_key` in `app/src/main/res/values/firebase_applet_config.xml`) with `DebugAppCheckProviderFactory` (debug) / `RecaptchaAppCheckProviderFactory` (release).
+- **Android Platform APIs:** `MediaStore` (`ContentResolver` queries & `createDeleteRequest`/`createTrashRequest` fallbacks in `FileOps.kt`), `StorageManager` / `StorageStatsManager` (per-app footprint in `AppStorageFootprintCard.kt`), `DocumentsContract` / SAF tree URIs, `StatFs`, `PowerManager` (thermal & battery-saver listeners), `PackageManager` (`ApkAndDownloadInspector`), `BiometricPrompt`, `MediaExtractor`/`MediaMetadataRetriever`/`Media3 Transformer`.
+
+### Permissions Model (`app/src/main/AndroidManifest.xml`)
+
+- **Storage:** `READ_MEDIA_AUDIO`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`, `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`), `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="29"`), `MANAGE_EXTERNAL_STORAGE` (requested via system settings for full non-media/junk/document cleanup).
+- **System / Security / Background:** `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `VIBRATE`, `USE_BIOMETRIC`, `INTERNET`, `ACCESS_NETWORK_STATE`, `PACKAGE_USAGE_STATS` (optional; enables accurate per-app cache/data metrics).
 
 ---
 
 ## 7. How to Run / Build / Test / Deploy
 
 ### Prerequisites
-- **Android SDK:** Compile SDK `36` (`36.1` minor release supported), Build Tools compatible with AGP `9.1.1`, `minSdk 26`.
-- **JDK:** Java `17` (`JavaVersion.VERSION_17` in `app/build.gradle.kts`, Foojay toolchain resolver `1.0.0` in `settings.gradle.kts`).
-- **Environment:** `ANDROID_SDK_ROOT` configured (do **not** add a `local.properties` file in this workspace). Use system `gradle` CLI (`./gradlew` wrapper is not present/supported in this repo).
-- **Optional Firebase AI Setup:** A valid `app/google-services.json` is required for `Firebase.ai` calls to succeed at runtime (`com.google.gms.google-services` is configured with `googleServices.missing.passthrough=true` in `gradle.properties`, so builds succeed even without one, though cloud AI calls will fail at runtime).
 
-### Install / Sync Steps
-No separate package install step is needed; Gradle resolves dependencies from `google()` and `mavenCentral()` on first build:
+- **JDK:** Java 17 (`sourceCompatibility = JavaVersion.VERSION_17`)
+- **Android SDK:** Compile SDK 36 (minor API level 1), Build Tools compatible with AGP `9.1.1` (`ANDROID_SDK_ROOT` configured in environment; **do not** create `local.properties` in this container environment)
+- **Gradle:** Wrapper included (`./gradlew`, pinned to Gradle `9.3.1`)
+
+### Install / Sync Dependencies
 
 ```bash
-gradle --version
+./gradlew --version
 ```
+*(Dependencies resolve automatically via `google()` and `mavenCentral()` configured in `settings.gradle.kts` during any Gradle build/test command.)*
 
 ### Build Commands
-```bash
-# Compile debug APK (uses bundled debug.keystore)
-gradle :app:assembleDebug
-
-# Compile debug Android Kotlin compilation check
-gradle :app:compileDebugKotlin
-
-# Compile release APK (requires KEYSTORE_PATH, STORE_PASSWORD, KEY_PASSWORD env vars or root my-upload-key.jks)
-gradle :app:assembleRelease
-```
-
-### Dev Server / Running the App
-- Native Android app — there is no web dev server. Install `:app:assembleDebug` output (`app/build/outputs/apk/debug/app-debug.apk`) onto an Android 8.0+ (`API 26+`) device or emulator.
-
-### Test Commands
-All `55` test suites (`182` tests) under `app/src/test/java/com/example/` run locally on the JVM using JUnit4 + Robolectric (`isIncludeAndroidResources = true`, no emulator required):
 
 ```bash
-# Run full JVM + Robolectric unit/UI test suite
-gradle :app:testDebugUnitTest
+# Compile & package debug APK (signed with ./debug.keystore)
+./gradlew :app:assembleDebug
 
-# Run Android Lint & Release Kotlin/DEX checks
-gradle :app:lintDebug :app:lintVitalRelease :app:compileReleaseKotlin :app:dexBuilderRelease
+# Compile Kotlin & verify release build without upload keystore
+./gradlew :app:compileReleaseKotlin
+
+# Run Android Lint on debug variant
+./gradlew :app:lintDebug
 ```
 
-### Deployment Process
-- Release signing in `app/build.gradle.kts` reads `KEYSTORE_PATH` (fallback `${rootDir}/my-upload-key.jks`), `STORE_PASSWORD`, and `KEY_PASSWORD` environment variables with `keyAlias = "upload"`.
-- Note: `isMinifyEnabled = false` and `isCrunchPngs = false` are currently set in `buildTypes.release`. Before Play Store AAB distribution (`gradle :app:bundleRelease`), provide release signing credentials, verify `proguard-rules.pro`, and evaluate enabling R8 shrinking.
-- Google Play policy note: `MANAGE_EXTERNAL_STORAGE` and `PACKAGE_USAGE_STATS` require Play Console declaration forms for public distribution.
+### Run & Test Commands
+
+- **Unit & Robolectric JVM Tests (55 test files, 201 tests):**
+```bash
+./gradlew :app:testDebugUnitTest
+```
+- **Deploying / Running on Device (standard local environment):**
+```bash
+./gradlew :app:installDebug
+# Or install the output APK at app/build/outputs/apk/debug/app-debug.apk via Android Studio / adb
+```
+*(Note: In the cloud container environment, there is no ADB or direct emulator CLI access; users preview the APK via the Streaming Android Emulator.)*
+
+### Release Build & Deployment Process
+
+- **Signing Configuration (`app/build.gradle.kts`):** `release` signing config reads `KEYSTORE_PATH` (default `${rootDir}/my-upload-key.jks`), `STORE_PASSWORD`, `keyAlias = "upload"`, and `KEY_PASSWORD` from environment variables.
+- **Release Bundle Command:**
+```bash
+KEYSTORE_PATH=/path/to/my-upload-key.jks STORE_PASSWORD=... KEY_PASSWORD=... ./gradlew :app:bundleRelease
+```
+- **Deployment Target & Play Store Notes:** Google Play / Android App Bundle (`com.aistudio.duplicatemusic.remover`, `minSdk 26`, `targetSdk 36`). Google Play distribution requires Play Console policy declarations for `MANAGE_EXTERNAL_STORAGE` and `PACKAGE_USAGE_STATS`. Note that `isMinifyEnabled` is currently `false` for `release` (`app/proguard-rules.pro` keeps `com.example.data.db.**`; verify R8 shrinking if enabled before shipping — see Section 9).
 
 ---
 
 ## 8. Conventions & Code Style
 
-- **Package Namespace vs `applicationId`:** Source files live under `package com.example.*` (`namespace = "com.example"`), while `applicationId` is `"com.aistudio.duplicatemusic.remover"` in `app/build.gradle.kts`. Keep `namespace` unchanged.
-- **Formatting & Kotlin Style:** `gradle.properties` sets `kotlin.code.style=official`, `android.useAndroidX=true`, and `android.nonTransitiveRClass=true`. Standard 4-space indentation.
+- **Kotlin Official Formatting (`gradle.properties`):** `kotlin.code.style=official`, `android.nonTransitiveRClass=true`, KSP Room schema export enabled to `app/schemas/`.
+- **Package Structure:** Feature-based packages under `ui/` (`audit`, `clean`, `compress`, `duplicates`, `folders`, `history`, `home`, `inspector`, `junk`, `nav`, `onboarding`, `recyclebin`, `rules`, `screens`, `settings`, `social`, `storage`, `theme`, `tools`, `vault`), clean layer separation across `core/`, `data/`, `domain/`, `service/`, `util/`, `widget/`.
 - **Naming Conventions:**
-  - Feature packages grouped by domain under `ui/<feature>/` pairing `<Feature>Screen.kt` + `<Feature>ViewModel.kt` plus modular sub-files (`Home*Section.kt`, `Settings*Section.kt`, etc.).
-  - Data engines grouped by capability under `data/<capability>/` (`scan`, `junk`, `compress`, `quality`, `privacy`, `vault`, `ai`, `report`, `social`, `rules`, `inspector`, `cleaner`, `storage`, `trash`, `repository`, `settings`, `db`).
-  - Room tables use `snake_case`, suffixed with `Entity`/`Dao`.
-  - Compose interactive components carry `Modifier.testTag("<snake_case_tag>")` (verified by Robolectric UI tests).
-- **UI & Theme Rules:** Always consume colors via `MaterialTheme.colorScheme` and `GlassTokens`, spacing via `Spacing.*` / `Sizes.*`, typography via `SafaiTypography` / `MonoMetricStyle`, and haptics/motion via `rememberSafaiHaptics()` and `LocalReduceMotion.current` / `LocalReduceTransparency.current`.
-- **Navigation Backhandling:** All secondary screens call `onNavigateBack` wired to `navController.popBackStack()` with fallback to `Route.Home.path` (or `Route.Duplicates.path` for `CompareScreen`).
-- **Commit / Branch Conventions:** `⚠️ UNCLEAR — verify` (no git commit guidelines or `.git` hook templates are present in workspace).
+  - `*Screen.kt` + `*ViewModel.kt` + modular `*Components.kt` / `*Dialogs.kt` / `*Sheets*.kt` per feature (`ui/<feature>/`).
+  - `Route` sealed class in `ui/nav/Routes.kt`; lowercase `snake_case` route strings (`photo_audit`, `private_vault`) and `testTag` modifiers (`clean_hub_duplicates_card`, `top_bar_back`).
+  - Drawable resources prefixed by category (`ic_` for vector icons, `img_` for bundled JPEGs, `widget_` for Glance backgrounds).
+  - ViewModels expose immutable `StateFlow`s (`uiState`, `errorState: StateFlow<UiError?>`) and never hold `Activity` references.
+- **UI & Theme Rules:** Always consume `MaterialTheme.colorScheme`, `Spacing`, `Sizes`, `SafaiTypography`, and `GlassTokens.resolveStyle(...)`; use `Icons.AutoMirrored` for directional icons; enforce `48.dp` minimum touch targets.
+- **Git / Commit / Branch Conventions:** `⚠️ UNCLEAR — verify` (no `.git` directory or commit history exists in this workspace).
 
 ---
 
 ## 9. Known Issues, TODOs & Tech Debt
 
-### Resolved in Phases 1–7
-- **Phases 1–4:** Standardized `MainActivity.EXTRA_ROUTE = "route"` deep links; unified cleanup accounting & rollback via `SafeCleanupUseCase` + `RestoreConflictPolicy`; upgraded Room to `v9` (`MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_8_9`, `schemas/9.json`); wired **Ringtone & Sound Studio** (`PromptSynthInterpreter` + `SoundStudioViewModel` + pointer waveform seeking); hardened Private Vault (`FLAG_SECURE`, auto-lock, `.sfvault` path sanitization); gated Cloud AI behind opt-in + Privacy Center; added `FolderAccessStatus` + persisted SAF grants; modularized 8 monolithic screens; added Apple Glass `Glass*` UI system & 4-tab `[Home, Clean, Storage, Tools]` navigation.
-- **Phase 5:** Completed screen-by-screen Apple Glass adoption (`GlassDialog`, `GlassBottomSheet`, `GlassProgressIndicator`, `GlassSegmentedControl`) across all 19 routes, sheets, dialogs, and Glance widgets, plus Vault `"PIN Disguise"` safety badge.
-- **Phase 6:** Added 5 `ScanProfile` scan modes (`FULL`, `QUICK`, `MEDIA_ONLY`, `DUPLICATES_FAST`, `DEEP_AUDIT`), `.nomedia`/`.keep`/`.gitkeep`/`<24h` active-download safety guards in `JunkScanner`, `RulePresetPreviewDialog` keeper-flip dry-run preview before applying duplicate rule presets, and `PermissionUpgradeBannerCard` when transitioning from `MEDIA_ONLY` to `FULL` storage access.
-- **Phase 7:** Added `Phase7QaAndPolicyTest` (19-route completeness, `shortcuts.xml`, manifest receivers/services, Play Policy branding checks) and fixed all Android Lint errors (`NewApi` cutout mode, `StartActivityAndCollapseDeprecated` pre-API 34 helper, `LocalActivity`) achieving `0` lint errors and `55` suites / `182` passing tests.
-
-### Remaining Environment / Distribution Notes
-1. **Release Signing Keystore & R8 Flag (`app/build.gradle.kts`):** `isMinifyEnabled = false` remains configurable and `my-upload-key.jks` is provided via CI/environment variables (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`) at distribution time.
-2. **Optional Cloud AI Config:** `app/google-services.json` is omitted for 100% offline default operation; add it only when deploying opt-in Gemini features.
-3. **`data_extraction_rules.xml` Explicit Rules:** `android:allowBackup="false"` keeps backups disabled safely until encrypted cloud settings transfer is desired.
-4. **Legacy File Note:** `DuplicateMusicRemoverUpUntilNow.md` remains in repo root for historical context.
+- **`TODO` / `FIXME` / `HACK` Scan:** `grep -rnIE "TODO|FIXME|HACK|XXX" app/src build.gradle.kts app/build.gradle.kts` returned **0 matches** across all source and Gradle files.
+- **Known Bugs & Configuration Defects:**
+  1. **Release minification disabled (`app/build.gradle.kts`):** `isMinifyEnabled` is `false` for the `release` build type. `app/proguard-rules.pro` keeps `com.example.data.db.**` (matching `Entities.kt`, `Daos.kt`, and `AppDatabase.kt`), ViewModels, domain models, Media3, Glance, WorkManager, ML Kit, and Firebase AI Logic; enabling R8 shrinking still requires verifying a full release build.
+  2. **`StorageViewModel` bypasses `SafeCleanupUseCase` (`app/src/main/java/com/example/ui/storage/StorageViewModel.kt` L220–353):** `moveSelectedToTrash()` and `moveNodesToTrashWithIds()` call `recycleBinManager.moveToTrash()` directly instead of `SafeCleanupUseCase.execute()`. As a result, deletions from Storage Explorer skip `ProtectedPathMatcher` guards, `CleanupHistoryRepository` entries, deterministic `operationKey` idempotency, and `ScanSessionEntity.movedToTrashBytes` updates.
+  3. **Hardcoded English strings remain in several Compose UI files:** Although `app/src/main/res/values/strings.xml` contains 525 lines of string resources, many hub cards, labels, snackbars, and dialog strings in files like `CleanHubScreen.kt`, `ToolsHubScreen.kt`, `SettingsScreen.kt`, and `SafaiQuickCleanTileService.kt` still use inline Kotlin string literals.
+  4. **Legacy `applicationId` & route naming vs UI copy:** `applicationId` is `com.aistudio.duplicatemusic.remover` (kept for upgrade continuity) and the Sound Studio route is `"ai_music_studio"` (`AiMusicStudioScreen.kt`), even though the screen is branded "Ringtone & Sound Studio" and performs offline DSP synthesis.
+  5. **Runtime verification status on physical hardware / emulator:** Debug compilation and JVM/Robolectric tests pass (`./gradlew :app:testDebugUnitTest` — 55 suites, 201 tests, 0 failures, 0 errors, 0 skipped, including `CrashFixesAndUiPolishRegressionTest.kt`). Live UI flows on a physical device or Android emulator (e.g., Media3 hardware codecs, `MANAGE_EXTERNAL_STORAGE` system settings, biometric prompt, and Quick Settings tile) are `⚠️ UNCLEAR — verify` until exercised on device.
+- **Performance Concerns:**
+  - `FileScanner.enumerateDelta()` and `StorageAnalyzer.build()` perform recursive `java.io.File` walks; very deep or FUSE-mounted SD cards can take noticeable time on initial full scans before `folder_sync_stamps` populate.
+  - `SafaiTheme` registers a `BroadcastReceiver` for `ACTION_POWER_SAVE_MODE_CHANGED` and runs a 60-second `LaunchedEffect` loop when `ThemeMode.SCHEDULE` is active.
 
 ---
 
-## 10. Open Areas for Improvement (Post-v2.0 Backlog)
+## 10. Open Areas for Improvement
 
-### 🚀 New Feature Ideas
-1. **Gemini-Guided Rule Builder in `SmartCleanRulesScreen`:** Use opt-in `GeminiAdvisorService` to convert natural-language intents (e.g., *"Archive downloads older than 60 days over 20MB except PDFs"*) into structured `SmartRuleEntity` drafts with live dry-run preview.
-2. **Live Photo (`MVIMG`) & Companion Sidecar Sweeper:** Extend `ScanUseCase` to pair Motion Photos and unreferenced `.dng`/`.aae`/`.tmp` camera artifacts safely.
-3. **Scheduled Monthly Storage Digest Export:** Automatically surface `StorageReportExporter` summary sheets when a monthly cleanup milestone completes so users can share/save PDF reports in one tap.
-4. **Encrypted Cross-Device Settings Sync:** Add explicit opt-in backup rules in `data_extraction_rules.xml` excluding Vault secrets and raw file manifests.
+### 🚀 New Feature Ideas (Grounded in Existing App)
+1. **Scheduled Custom Smart Rules Notifications & Dry-Run Digest:** Surface a preview notification showing exactly what `AutoCleanWorker` + user `SmartRuleEntity` rules will stage before auto-running, with an "Approve & Run" action.
+2. **Encrypted Vault Cloud/SAF Auto-Backup Reminder:** Add periodic reminders or 1-tap SAF export (`VaultPinCrypto` `.sfvault`) so users don't permanently lose Vault files on factory reset (currently Vault is excluded from backups).
+3. **App Cache & Leftover APK Auto-Watcher (`StorageStatsManager`):** Extend `ApkAndDownloadInspector` and `AppStorageFootprintCard` to highlight apps with oversized caches when `PACKAGE_USAGE_STATS` is granted and deep-link directly to their App Info storage settings.
+4. **Ringtone & Notification Assignment Integration:** Extend `AiMusicStudioScreen` beyond saving WAV files to `MediaStore` by adding an in-app "Set as Ringtone / Notification / Alarm" flow (`RingtoneManager` + `WRITE_SETTINGS` check).
 
 ### ✨ Existing-Feature Enhancements
-5. **Direct SAF Tree Browsing Inside `OrphanedFolderInspector` & `StorageScreen`:** Deepen DocumentFile traversal for persisted `ACTION_OPEN_DOCUMENT_TREE` grants so users can inspect and trash orphaned files directly inside granted `Android/data` subtrees.
-6. **Ringtone & Sound Studio Preset Packs & Fade Curves:** Add export fade-in/fade-out envelope controls and custom ringtone length presets (`15s` notification, `30s` ringtone, `60s` alarm) in `AudioSynthesizer` + `SoundStudioViewModel`.
-7. **Automated Storage Snapshot Comparison Alerts:** Trigger opt-in weekly digest notifications summarizing top growing folders via `ComputeStorageDiffUseCase`.
+5. **Unify `StorageViewModel` onto `SafeCleanupUseCase`:** Route `StorageViewModel.moveSelectedToTrash()` and `moveNodesToTrashWithIds()` through `SafeCleanupUseCase.execute()` so Explorer deletions respect `ProtectedPathMatcher`, record `CleanupHistoryEntity` rollback entries, and update `StatsRepository`.
+6. **Upgrade `AiMusicStudioScreen` with Optional Opt-In Gemini Lyrics/Chord Presets:** Allow consented Cloud AI users (`cloudAiEnabled`) to convert natural-language mood descriptions into structured `SynthParameters` chords/timings while preserving offline `PromptSynthInterpreter` as the zero-network fallback.
+7. **Support SAF Tree URIs in `JunkScanner` & `QuickFolderScanner`:** Currently SAF grants enrich `FileScanner` folder status; extending scanners to inspect granted `DocumentFile` trees lets scoped-storage users clean Downloads/SD volumes without `MANAGE_EXTERNAL_STORAGE`.
+8. **Side-by-Side Video & Document Diff in `CompareScreen`:** Enhance `CompareViewModel`/`CompareMediaViews` so `CompareScreen` also previews text diffs for fuzzy `DocumentSimilarity` matches alongside photos and audio tracks.
 
-### 🎨 UI & UX Polish Opportunities
-8. **Dynamic Accent & High-Contrast Canvas Audits:** Continuously verify custom `Canvas` charts (`StorageHealthRingCard`, `TreemapStorageHeatmap`, `AudioSpectrogramVisualizer`) across new OEM dark/dynamic palettes.
-9. **2-Step Hold-to-Confirm on Permanent `SecureShredder`:** Add an explicit press-and-hold confirmation affordance whenever invoking non-recoverable deletion from `StorageScreen` or `RecycleBinScreen`.
+### 🎨 UI Polish Opportunities
+9. **Complete `strings.xml` Localization Extraction:** Move remaining hardcoded literals in `CleanHubScreen.kt`, `ToolsHubScreen.kt`, `SettingsScreen.kt`, `SafaiQuickCleanTileService.kt`, and ViewModel error/snackbar messages into `res/values/strings.xml` for full multi-language readiness.
+10. **True Multi-Pane Master-Detail for `DuplicatesScreen` & `StorageScreen`:** On `WindowWidthSizeClass.Expanded`, render `DuplicatesScreen` + `CompareScreen` side-by-side in `TwoPaneSplitLayout` instead of pushing a separate route.
+11. **Dynamic Color Contrast Audit on Light `GlassCard`s:** Verify WCAG AA contrast across all 5 `AccentPalette`s + `WarmPaper` + `dynamicColor` when `GlassTokens` applies semi-transparent surfaces over `heroBrushFor`.
 
-### ⚡ Performance & Release QA Wins
-10. **Enable R8 Code & Resource Shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`):** Exercise signed release APK/AAB packaging once upload keystore credentials are supplied in CI and verify `proguard-rules.pro` against runtime reflection paths.
-11. **Screenshot OCR & Video Keyframe Incremental Throttling:** Tune batch ML Kit OCR and `VideoSimilarityMatcher` frame decoding budgets dynamically across device thermal tiers (`ThermalThrottleController`).
+### 🧭 UX Flow Improvements
+12. **Guided Recovery Tour for Decoy PIN & Non-Recoverable Vault Warning:** Add an explicit test-your-PIN confirmation step when setting up `vaultPinHash` and `vaultDecoyPinHash` in `SettingsDialogs.kt` so users don't lock themselves out.
+13. **In-Place Smart Clean Category Drill-Down:** Let users tap any category row inside `HomeSmartCleanSheets` to jump directly into pre-filtered `DuplicatesScreen`, `JunkScreen`, or `ApkInspectorScreen` before committing.
+
+### 🐛 Likely Bug Fixes
+14. **Enable & Verify Release Shrinking (R8):** `app/proguard-rules.pro` already keeps `com.example.data.db.**`; enable `isMinifyEnabled = true` and `isShrinkResources = true` in the `release` build type and verify `:app:assembleRelease` / `:app:bundleRelease` across Room, Media3, Glance, and Firebase AI Logic reflection paths.
+15. **Verify `Room` Schema JSON Completeness:** `app/schemas/com.example.data.db.AppDatabase/` currently has `5.json`, `6.json`, and `9.json`; generate or audit `1.json..4.json`, `7.json`, `8.json` and run `MigrationTest` suites if available.
+
+### ⚡ Performance & Code-Quality Wins
+16. **Share `CleanHubScreen` / `ToolsHubScreen` Metrics via Dedicated Hub ViewModels or Immutable Snapshot Models:** Prevent repeated `statsRepository.stats` + `smartRuleDao` recalculations inside Composables during tab switches.
 
 ---
 
@@ -475,30 +516,25 @@ gradle :app:lintDebug :app:lintVitalRelease :app:compileReleaseKotlin :app:dexBu
 
 | If you want to change… | Look at… |
 | :--- | :--- |
-| **App name, strings, shortcuts, tile label** | `app/src/main/res/values/strings.xml`, `metadata.json`, `app/src/main/res/xml/shortcuts.xml` |
-| **Permissions, exported components, share targets** | `app/src/main/AndroidManifest.xml`, `app/src/main/java/com/example/core/StorageAccess.kt` |
-| **Dependencies, SDK versions, build types** | `gradle/libs.versions.toml`, `app/build.gradle.kts`, `gradle.properties` |
-| **Dependency Injection graph** | `app/src/main/java/com/example/di/AppContainer.kt` |
-| **App startup, crash handler, Coil, WorkManager schedule** | `app/src/main/java/com/example/SafaiApp.kt` |
-| **Intent routing, bottom/rail/drawer chrome** | `app/src/main/java/com/example/MainActivity.kt`, `ui/nav/Routes.kt`, `ui/nav/AdaptiveScaffold.kt`, `ui/nav/SafaiNavHost.kt` |
-| **Colors, accents, fonts, spacing, shapes, haptics** | `ui/theme/Color.kt`, `ui/theme/Theme.kt`, `ui/theme/Type.kt`, `ui/theme/Shape.kt`, `ui/theme/Motion.kt` |
-| **Room tables, DAOs, migrations** | `data/db/AppDatabase.kt`, `data/db/Entities.kt`, `data/db/Daos.kt`, `app/schemas/` |
-| **Settings keys, defaults, JSON backup** | `data/settings/SettingsRepository.kt`, `ui/settings/SettingsScreen.kt`, `ui/settings/SettingsViewModel.kt` |
-| **File scanning, delta-sync, checkpoints, hashing, thermal throttle** | `domain/usecase/ScanUseCase.kt`, `data/scan/FileScanner.kt`, `data/scan/Hasher.kt`, `data/scan/ThermalThrottleController.kt`, `service/ScanService.kt` |
-| **Duplicate matching & keeper scoring** | `domain/usecase/RecommendKeeperUseCase.kt`, `data/scan/PerceptualHash.kt`, `AudioFingerprint.kt`, `DocumentSimilarity.kt`, `VideoSimilarityMatcher.kt` |
-| **Duplicate review & media compare** | `ui/duplicates/DuplicatesScreen.kt`, `ui/duplicates/CompareScreen.kt`, `ui/duplicates/PlayerCoordinator.kt` |
-| **Junk, large files, APKs, orphaned app folders** | `data/junk/JunkScanner.kt`, `OrphanedFolderInspector.kt`, `data/inspector/ApkAndDownloadInspector.kt`, `ui/junk/JunkViewModel.kt` |
-| **Photo blur/dark/burst, OCR receipts, EXIF strip** | `data/quality/PhotoQualityAnalyzer.kt`, `BurstShotDetector.kt`, `ScreenshotOcrIndexer.kt`, `data/privacy/ExifPrivacyStripper.kt` |
-| **Media compression (images, audio, HEVC/H.264)** | `data/compress/MediaCompressor.kt`, `ui/compress/MediaCompressorViewModel.kt` |
-| **Private Vault encryption, PINs, `.sfvault` backup** | `data/vault/VaultCryptoManager.kt`, `VaultPinCrypto.kt`, `VaultRepository.kt`, `ui/vault/PrivateVaultScreen.kt` |
-| **Recycle Bin, rollback history, shredder, Smart Clean** | `data/trash/RecycleBinManager.kt`, `domain/usecase/TrashUseCase.kt`, `SmartCleanUseCase.kt`, `data/repository/CleanupHistoryRepository.kt`, `data/privacy/SecureShredder.kt` |
-| **Gemini AI features (`gemini-3.8-flash`) & AppCheck** | `data/ai/GeminiAdvisorService.kt`, `core/AppCheckInit.kt` |
-| **Storage treemap, app footprint, PDF/CSV reports** | `ui/storage/StorageScreen.kt`, `ui/components/TreemapStorageHeatmap.kt`, `data/report/StorageReportExporter.kt` |
-| **Home screen widgets & Quick Settings tile** | `widget/SafaiGlanceWidget.kt`, `widget/Widgets.kt`, `widget/WidgetRefreshWorker.kt`, `service/SafaiQuickCleanTileService.kt` |
-| **Unit & Robolectric tests** | `app/src/test/java/com/example/*Test.kt` |
+| App name, package ID, SDK versions, signing, or dependencies | `app/build.gradle.kts`, `gradle/libs.versions.toml`, `settings.gradle.kts`, `app/src/main/res/values/strings.xml`, `metadata.json` |
+| Dependency injection graph (`AppContainer`) | `app/src/main/java/com/example/di/AppContainer.kt` |
+| Navigation routes & bottom bar / rail / drawer chrome | `app/src/main/java/com/example/ui/nav/Routes.kt`, `SafaiNavHost.kt`, `AdaptiveScaffold.kt`, `ui/components/GlassNavigation.kt` |
+| Apple Glass tokens, colors, fonts, shapes, motion & haptics | `app/src/main/java/com/example/ui/theme/{Color,Type,Shape,GlassTokens,Motion,Theme}.kt` |
+| Room database entities, DAOs, and migrations | `app/src/main/java/com/example/data/db/{Entities,Daos,AppDatabase}.kt` |
+| DataStore settings keys, defaults & JSON export/import | `app/src/main/java/com/example/data/settings/SettingsRepository.kt` |
+| File scanning, hashing, perceptual/acoustic/video matching | `app/src/main/java/com/example/domain/usecase/ScanUseCase.kt`, `data/scan/*`, `service/ScanService.kt` |
+| Safe deletion, Recycle Bin, protected paths & Cleanup History | `app/src/main/java/com/example/domain/usecase/SafeCleanupUseCase.kt`, `data/trash/RecycleBinManager.kt`, `core/ProtectedPathMatcher.kt`, `data/repository/CleanupHistoryRepository.kt` |
+| Smart Clean planner & custom automated rules | `domain/usecase/SmartCleanUseCase.kt`, `data/rules/SmartRulesRepository.kt`, `ui/rules/*`, `service/AutoCleanWorker.kt` |
+| Private Vault encryption, PIN/decoy crypto & lock UI | `data/vault/{VaultCryptoManager,VaultRepository}.kt`, `ui/vault/*` |
+| Opt-in Gemini AI prompts, schemas, fallback & App Check | `data/ai/GeminiAdvisorService.kt`, `core/AppCheckInit.kt`, `ui/components/CloudAiConsentDialog.kt` |
+| Photo blur/brightness audit & offline ML Kit receipt OCR | `data/quality/{PhotoQualityAnalyzer,ReceiptAndBlurDetector,BurstShotDetector,ScreenshotOcrIndexer}.kt`, `ui/audit/*` |
+| Image/Video compression & EXIF stripping | `data/compress/MediaCompressor.kt`, `data/privacy/ExifPrivacyStripper.kt`, `ui/compress/*` |
+| Offline Ringtone & Sound Studio DSP synthesizer | `util/{AudioSynthesizer,PromptSynthInterpreter}.kt`, `ui/screens/{AiMusicStudioScreen,SoundStudioViewModel,SoundStudioComponents}.kt` |
+| Home-screen Glance widgets & Quick Settings tile | `widget/{SafaiGlanceWidget,Widgets,WidgetRefreshWorker}.kt`, `service/SafaiQuickCleanTileService.kt` |
+| ProGuard / R8 release rules | `app/proguard-rules.pro` |
 
 ---
 
 ## How to Use This Document
 
-Read sections 1–6 for context, then jump to section 10 to pick an improvement area. When modifying code, verify behavior against the exact files listed in Section 11 and run `gradle :app:testDebugUnitTest` plus `gradle :app:compileDebugKotlin` to catch regressions early without requiring an Android emulator.
+Read sections 1–6 for context, then jump to section 10 to pick an improvement area.

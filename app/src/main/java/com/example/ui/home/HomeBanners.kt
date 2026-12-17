@@ -31,13 +31,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.Formatters
 import com.example.ui.theme.GlassTokens
+import com.example.ui.theme.LightText
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Warning
@@ -76,13 +78,13 @@ fun LowSpaceAlertBanner(
                     Icon(Icons.Rounded.Warning, contentDescription = null, tint = Warning)
                     Column {
                         Text(
-                            text = "Low Storage Alert ($freePercent% free)",
+                            text = stringResource(R.string.home_low_space_title, freePercent),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${Formatters.formatBytes(freeBytes)} available · free up space safely",
+                            text = stringResource(R.string.home_low_space_desc, Formatters.formatBytes(freeBytes)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -92,7 +94,7 @@ fun LowSpaceAlertBanner(
                     onClick = onDismiss,
                     modifier = Modifier.size(48.dp).testTag("home_low_space_dismiss_btn")
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss low-space alert for 24h")
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_dismiss))
                 }
             }
             Row(
@@ -103,7 +105,7 @@ fun LowSpaceAlertBanner(
                     onClick = onCleanNow,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Warning,
-                        contentColor = Color(0xFF0F172A)
+                        contentColor = LightText
                     ),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
@@ -113,7 +115,7 @@ fun LowSpaceAlertBanner(
                 ) {
                     Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Clean Now", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.action_clean_now), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onSmartRules,
@@ -125,7 +127,7 @@ fun LowSpaceAlertBanner(
                 ) {
                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Smart Rules", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.home_smart_rules), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -160,13 +162,13 @@ fun ResumeScanBanner(
                 Icon(Icons.Rounded.RestorePage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Interrupted Deep Scan Saved",
+                        text = stringResource(R.string.home_resume_scan_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     val progressText = if (totalCandidates > 0) "$processedCount / $totalCandidates files ($phase)" else phase
                     Text(
-                        text = "Checkpoint at $progressText · cached hashes preserved",
+                        text = stringResource(R.string.home_resume_scan_checkpoint, progressText),
                         style = MonoMetricStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -187,7 +189,7 @@ fun ResumeScanBanner(
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Resume Scan", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.home_resume_scan_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(
                     onClick = onDiscard,
@@ -196,7 +198,7 @@ fun ResumeScanBanner(
                         .heightIn(min = 48.dp)
                         .testTag("home_discard_checkpoint_btn")
                 ) {
-                    Text("Dismiss", maxLines = 1)
+                    Text(stringResource(R.string.action_dismiss), maxLines = 1)
                 }
             }
         }

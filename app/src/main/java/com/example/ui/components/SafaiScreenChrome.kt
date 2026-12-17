@@ -17,10 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.HealthGuardLevel
 import com.example.core.HealthGuardReport
 import com.example.core.StorageAccess
@@ -189,7 +191,7 @@ fun PreScanGuardDialog(
                 )
                 if (report.storageMode == StorageAccess.Mode.MEDIA_ONLY) {
                     Text(
-                        text = "All Files Access lets Safai verify APKs, archives, documents, and empty caches.",
+                        text = stringResource(R.string.guard_all_files_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -205,7 +207,7 @@ fun PreScanGuardDialog(
                         .heightIn(min = 48.dp)
                         .testTag("guard_continue_btn")
                 ) {
-                    Text("Scan Anyway", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.guard_scan_anyway), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 Button(
@@ -215,7 +217,7 @@ fun PreScanGuardDialog(
                         .heightIn(min = 48.dp)
                         .testTag("guard_grant_btn")
                 ) {
-                    Text("Grant Access", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.guard_grant_access), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         },
@@ -232,7 +234,7 @@ fun PreScanGuardDialog(
                             .heightIn(min = 48.dp)
                             .testTag("guard_grant_btn")
                     ) {
-                        Text("Grant Full Access", maxLines = 1)
+                        Text(stringResource(R.string.guard_grant_full_access), maxLines = 1)
                     }
                 }
                 TextButton(
@@ -240,7 +242,7 @@ fun PreScanGuardDialog(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel", maxLines = 1)
+                    Text(stringResource(R.string.action_cancel), maxLines = 1)
                 }
             }
         }

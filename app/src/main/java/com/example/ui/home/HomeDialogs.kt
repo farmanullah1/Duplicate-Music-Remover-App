@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,12 +30,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.components.GlassDialog
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
-import com.example.ui.theme.Warning
 
 @Composable
 internal fun SelectFolderScanDialog(
@@ -58,7 +58,7 @@ internal fun SelectFolderScanDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.Folder,
-        title = "Select Folder to Scan",
+        title = stringResource(R.string.home_folder_dialog_title),
         text = {
             Column(
                 modifier = Modifier
@@ -68,15 +68,15 @@ internal fun SelectFolderScanDialog(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Text(
-                    "Scan only a specific directory instead of the whole storage:",
+                    stringResource(R.string.home_folder_dialog_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = customPath,
                     onValueChange = { customPath = it },
-                    label = { Text("Custom Folder Path") },
-                    placeholder = { Text("/storage/emulated/0/...") },
+                    label = { Text(stringResource(R.string.home_folder_dialog_label)) },
+                    placeholder = { Text(stringResource(R.string.home_folder_dialog_placeholder)) },
                     shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -86,13 +86,13 @@ internal fun SelectFolderScanDialog(
                                 onClick = { customPath = "" },
                                 modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                                Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear))
                             }
                         }
                     }
                 )
                 Text(
-                    "Or choose a common folder:",
+                    stringResource(R.string.home_folder_dialog_common),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -103,7 +103,7 @@ internal fun SelectFolderScanDialog(
                     items(commonFolders.size) { idx ->
                         val (name, path) = commonFolders[idx]
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                             color = if (customPath == path) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -137,7 +137,7 @@ internal fun SelectFolderScanDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Scan Folder")
+                Text(stringResource(R.string.home_folder_dialog_scan))
             }
         },
         dismissButton = {
@@ -146,7 +146,7 @@ internal fun SelectFolderScanDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
         }
     )
@@ -160,7 +160,7 @@ internal fun UnreadableFilesDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.Warning,
-        title = "Unreadable Files (${issues.size})",
+        title = stringResource(R.string.home_unreadable_dialog_title, issues.size),
         text = {
             Column(
                 modifier = Modifier
@@ -169,17 +169,17 @@ internal fun UnreadableFilesDialog(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Text(
-                    "These files could not be opened or hashed due to Android permission restrictions, broken symlinks, or file system errors:",
+                    stringResource(R.string.home_unreadable_dialog_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (issues.isEmpty()) {
-                    Text("No detailed issues logged.", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.home_unreadable_dialog_empty), style = MaterialTheme.typography.bodyMedium)
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(issues.size) { idx ->
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -200,7 +200,7 @@ internal fun UnreadableFilesDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Close")
+                Text(stringResource(R.string.action_close))
             }
         }
     )

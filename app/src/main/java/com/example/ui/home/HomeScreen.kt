@@ -28,7 +28,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,26 +47,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.R
-import com.example.core.Formatters
 import com.example.core.HealthGuardLevel
 import com.example.core.HealthGuardReport
 import com.example.core.PermissionHealthGuard
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
 import com.example.data.ai.AdvisorTargetTool
-import com.example.data.db.ScannedFileEntity
-import com.example.data.scan.ScanState
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.domain.model.MediaFile
-import com.example.ui.components.CleanupSummaryMilestoneSheet
-import com.example.ui.components.CloudAiConsentDialog
-import com.example.ui.components.FileExplorerDrawer
-import com.example.ui.components.FilePreviewSheet
-import com.example.ui.components.PreScanGuardDialog
-import com.example.ui.components.QuickAppearanceSheet
 import com.example.ui.components.SafaiScreenScaffold
-import com.example.ui.components.SafetyTourSheet
 import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.safaiKeyboardShortcuts
@@ -76,8 +65,6 @@ import com.example.ui.theme.LocalAccentPalette
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.rememberSafaiHaptics
-import kotlinx.coroutines.launch
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -513,244 +500,42 @@ fun HomeScreen(
         )
     }
 
-    val runSmartCleanWithSnackbar: (Set<String>) -> Unit = { selectedPaths ->
-        viewModel.executeSmartClean(selectedPaths) { batch ->
-            haptics.celebrate()
-            if (batch.failed.isNotEmpty() && batch.succeeded.isEmpty()) {
-                onShowSnackbar("Could not clean: ${batch.failed.first()}")
-            } else if (batch.succeeded.isNotEmpty()) {
-                val ids = batch.succeeded.map { it.id }
-                onShowSnackbarWithAction("Cleaned ${Formatters.formatBytes(batch.bytes)} safely", "Undo") {
-                    viewModel.undoTrash(ids) { restoredMsg -> onShowSnackbar(restoredMsg) }
-                }
-            } else {
-                onShowSnackbar("Cleaned ${Formatters.formatBytes(batch.bytes)} successfully")
-            }
-        }
-    }
-
-    smartPlan?.let { plan ->
-        if (simulationReport == null) {
-            SmartCleanPlanSheet(
-                plan = plan,
-                hasScannedOnce = stats?.lastScanAt != null,
-                onConfirm = runSmartCleanWithSnackbar,
-                onScanNow = {
-                    viewModel.clearSmartPlan()
-                    triggerScan()
-                },
-                onDismiss = { viewModel.clearSmartPlan() },
-                onSimulate = { selectedPaths ->
-                    haptics.tap()
-                    pendingSimulationPaths = selectedPaths
-                    viewModel.simulateSmartPlan(selectedPaths)
-                }
-            )
-        }
-    }
-
-    simulationReport?.let { report ->
-        SmartSimulationSheet(
-            report = report,
-            onConfirmExecute = {
-                viewModel.dismissSimulation()
-                runSmartCleanWithSnackbar(pendingSimulationPaths)
-            },
-            onDismiss = { viewModel.dismissSimulation() }
-        )
-    }
-
-    if (showFolderDialog) {
-        SelectFolderScanDialog(
-            onScanFolder = { target ->
-                showFolderDialog = false
-                viewModel.scanFolder(target)
-            },
-            onDismiss = { showFolderDialog = false }
-        )
-    }
-
-    if (showUnreadableDialog) {
-        val issues by produceState<List<String>>(initialValue = emptyList()) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                viewModel.readScanIssues()
-            }
-        }
-        UnreadableFilesDialog(
-            issues = issues,
-            onDismiss = { showUnreadableDialog = false }
-        )
-    }
-
-    if (showAppearanceSheet) {
-        QuickAppearanceSheet(
-            settings = settings,
-            onSelectThemeMode = viewModel::setThemeMode,
-            onSelectLightSurfaceStyle = viewModel::setLightSurfaceStyle,
-            onUpdateNightHours = viewModel::setNightHours,
-            onSelectPalette = viewModel::setAccentPalette,
-            onToggleAmoled = viewModel::setAmoledBlack,
-            onToggleDynamicColor = viewModel::setDynamicColor,
-            onToggleBatterySaverDark = viewModel::setAutoDarkOnBatterySaver,
-            onSelectFontScale = viewModel::setFontScalePreset,
-            onToggleHighContrast = viewModel::setHighContrastMode,
-            onDismiss = { showAppearanceSheet = false }
-        )
-    }
-
-    cleanupSummary?.let { summary ->
-        CleanupSummaryMilestoneSheet(
-            freedThisRunBytes = summary.freedThisRunBytes,
-            filesCleanedCount = summary.filesCount,
-            totalFreedBytes = summary.totalFreedBytes,
-            unlockedMilestone = summary.unlockedMilestone,
-            onDismiss = { viewModel.dismissCleanupSummary() }
-        )
-    }
-
-    pendingGuardAction?.let { (report, action) ->
-        PreScanGuardDialog(
-            report = report,
-            onGrantStorage = {
-                pendingGuardAction = null
-                val outcome = SafeFileActions.openSystemIntent(
-                    context = context,
-                    primaryIntent = StorageAccess.allFilesIntent(context),
-                    fallbackIntent = StorageAccess.appDetailsIntent(context),
-                    diagnostics = appContainer.diagnosticsLogger
-                )
-                if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
-            },
-            onContinueAnyway = {
-                pendingGuardAction = null
-                action()
-            },
-            onDismiss = { pendingGuardAction = null }
-        )
-    }
-
-    previewingFile?.let { file ->
-        val matchedEntity = searchResults.firstOrNull { it.path == file.path }
-        val matchedOcr = ocrSearchMatches.firstOrNull { it.path == file.path }
-            ?: previewOcrEntry?.takeIf { it.path == file.path }
-        val ocrTags = matchedOcr?.detectedTagsCsv
-            ?.split(',')
-            ?.map { it.trim() }
-            ?.filter { it.isNotBlank() }
-            .orEmpty()
-        FilePreviewSheet(
-            file = file,
-            onDismiss = {
-                previewingFile = null
-                viewModel.loadPreviewOcr(null)
-            },
-            ocrTextSnippet = matchedOcr?.extractedText,
-            ocrTags = ocrTags,
-            onOpen = {
-                val outcome = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, file.uri)
-                if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
-            },
-            onShare = {
-                val outcome = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, file.uri)
-                if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
-            },
-            onRename = matchedEntity?.let { entity ->
-                { newName -> viewModel.renameSearchItem(entity, newName) { onShowSnackbar(it) } }
-            },
-            onLockInVault = matchedEntity?.let { entity ->
-                { viewModel.vaultSearchItem(entity) { onShowSnackbar(it) } }
-            },
-            onMoveToTrash = matchedEntity?.let { entity ->
-                {
-                    viewModel.trashSearchItemWithIds(entity) { msg, ids ->
-                        if (ids.isNotEmpty()) {
-                            onShowSnackbarWithAction(msg, "Undo") {
-                                viewModel.undoTrash(ids) { restoredMsg -> onShowSnackbar(restoredMsg) }
-                            }
-                        } else {
-                            onShowSnackbar(msg)
-                        }
-                    }
-                }
-            }
-        )
-    }
-
-    if (showExplorerDrawer) {
-        FileExplorerDrawer(
-            preselectedPaths = explorerStartPaths,
-            initialMoveMode = explorerMoveMode,
-            onDismiss = { showExplorerDrawer = false },
-            onShareFiles = { files ->
-                val outcome = SafeFileActions.shareFiles(context, files, appContainer.diagnosticsLogger)
-                if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
-            },
-            onMoveFiles = { paths, targetDir ->
-                viewModel.moveFilesToDirectory(paths, targetDir) { res ->
-                    if (res.movedPairs.isNotEmpty()) {
-                        onShowSnackbarWithAction("Moved ${res.movedPairs.size} file(s) to ${targetDir.name}", "Undo") {
-                            viewModel.undoMove(res.movedPairs) { restored -> onShowSnackbar("Moved back $restored file(s)") }
-                        }
-                    } else if (res.failed.isNotEmpty()) {
-                        onShowSnackbar(res.failed.first())
-                    }
-                }
-            },
-            onTrashPaths = { paths ->
-                viewModel.trashPathsWithIds(paths) { count, ids ->
-                    if (ids.isNotEmpty()) {
-                        onShowSnackbarWithAction("Moved $count file(s) to Recycle Bin", "Undo") {
-                            viewModel.undoTrash(ids) { restoredMsg -> onShowSnackbar(restoredMsg) }
-                        }
-                    } else {
-                        onShowSnackbar("No files were moved to Recycle Bin")
-                    }
-                }
-            },
-            onOpenFile = { file ->
-                val outcome = SafeFileActions.openFile(context, file, null, appContainer.diagnosticsLogger)
-                if (!outcome.success && outcome.message != null) onShowSnackbar(outcome.message)
-            }
-        )
-    }
-
-    if (showToolCustomizerSheet) {
-        HomeToolCustomizerSheet(
-            order = settings.homeToolOrder,
-            hiddenTools = settings.hiddenHomeTools,
-            onUpdateTools = viewModel::updateHomeTools,
-            onResetDefaults = viewModel::resetHomeTools,
-            onDismiss = { showToolCustomizerSheet = false }
-        )
-    }
-
-    if (settings.onboardingDone && !settings.safetyTourCompleted) {
-        SafetyTourSheet(
-            onFinish = {
-                viewModel.completeSafetyTour()
-                onShowSnackbar("Safety guardrails confirmed")
-            },
-            onDismiss = viewModel::completeSafetyTour
-        )
-    }
-
-    if (showCloudAiConsentDialog) {
-        CloudAiConsentDialog(
-            featureTitle = "Analyze Storage with Cloud AI",
-            sharedDataSummary = "Sends aggregate storage totals (free/total bytes, duplicate count, junk bytes, health score) and up to 6 largest file names to Gemini. File contents are never uploaded.",
-            onAllowAndContinue = {
-                showCloudAiConsentDialog = false
-                coroutineScope.launch {
-                    appContainer.settingsRepository.update { s ->
-                        s.copy(
-                            cloudAiEnabled = true,
-                            cloudAiConsentGrantedAtMs = System.currentTimeMillis()
-                        )
-                    }
-                    viewModel.analyzeWithAi()
-                }
-            },
-            onDismiss = { showCloudAiConsentDialog = false }
-        )
-    }
+    HomeOverlaysHost(
+        context = context,
+        appContainer = appContainer,
+        viewModel = viewModel,
+        haptics = haptics,
+        coroutineScope = coroutineScope,
+        settings = settings,
+        hasScannedOnce = stats?.lastScanAt != null,
+        smartPlan = smartPlan,
+        simulationReport = simulationReport,
+        pendingSimulationPaths = pendingSimulationPaths,
+        onUpdatePendingSimulationPaths = { pendingSimulationPaths = it },
+        showFolderDialog = showFolderDialog,
+        onDismissFolderDialog = { showFolderDialog = false },
+        showUnreadableDialog = showUnreadableDialog,
+        onDismissUnreadableDialog = { showUnreadableDialog = false },
+        showAppearanceSheet = showAppearanceSheet,
+        onDismissAppearanceSheet = { showAppearanceSheet = false },
+        cleanupSummary = cleanupSummary,
+        pendingGuardAction = pendingGuardAction,
+        onClearPendingGuardAction = { pendingGuardAction = null },
+        previewingFile = previewingFile,
+        onDismissPreviewingFile = { previewingFile = null },
+        searchResults = searchResults,
+        ocrSearchMatches = ocrSearchMatches,
+        previewOcrEntry = previewOcrEntry,
+        showExplorerDrawer = showExplorerDrawer,
+        explorerStartPaths = explorerStartPaths,
+        explorerMoveMode = explorerMoveMode,
+        onDismissExplorerDrawer = { showExplorerDrawer = false },
+        showToolCustomizerSheet = showToolCustomizerSheet,
+        onDismissToolCustomizerSheet = { showToolCustomizerSheet = false },
+        showCloudAiConsentDialog = showCloudAiConsentDialog,
+        onDismissCloudAiConsentDialog = { showCloudAiConsentDialog = false },
+        onTriggerScan = triggerScan,
+        onShowSnackbar = onShowSnackbar,
+        onShowSnackbarWithAction = onShowSnackbarWithAction
+    )
 }

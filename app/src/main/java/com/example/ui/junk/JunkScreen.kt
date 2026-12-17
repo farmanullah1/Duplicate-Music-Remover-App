@@ -139,7 +139,7 @@ fun JunkScreen(
                         size = selectedBytes,
                         onClear = { viewModel.clearSelectedKinds() },
                         onDelete = { showConfirmDialog = true },
-                        label = "Clean"
+                        label = stringResource(R.string.junk_bar_clean)
                     )
                 }
             } else if (selectedTab == 1 && selectedLargeFiles.isNotEmpty()) {
@@ -157,7 +157,7 @@ fun JunkScreen(
                     size = selectedBytes,
                     onClear = { viewModel.clearSelectedLargeFiles() },
                     onDelete = { showConfirmLargeFilesDialog = true },
-                    label = "To Trash"
+                    label = stringResource(R.string.junk_bar_to_trash)
                 )
             }
         },
@@ -286,9 +286,9 @@ fun JunkScreen(
         GlassDialog(
             onDismissRequest = { showConfirmLargeFilesDialog = false },
             icon = Icons.Rounded.DeleteSweep,
-            title = "Move Large Files to Recycle Bin?",
+            title = stringResource(R.string.junk_confirm_large_title),
             text = {
-                Text("Move ${selectedLargeFiles.size} selected file(s) (${Formatters.formatBytes(selectedBytes)}) to the Recycle Bin? You can restore them anytime within 30 days.")
+                Text(stringResource(R.string.junk_confirm_large_msg, selectedLargeFiles.size, Formatters.formatBytes(selectedBytes)))
             },
             confirmButton = {
                 Button(
@@ -309,14 +309,14 @@ fun JunkScreen(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) { Text("Move to Trash") }
+                ) { Text(stringResource(R.string.junk_move_to_trash)) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showConfirmLargeFilesDialog = false },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -326,12 +326,9 @@ fun JunkScreen(
         GlassDialog(
             onDismissRequest = { showConfirmDialog = false },
             icon = Icons.Rounded.CleaningServices,
-            title = "Clean Selected Junk?",
+            title = stringResource(R.string.junk_confirm_clean_title),
             text = {
-                Text(
-                    "You are about to free approximately ${Formatters.formatBytes(selectedBytes)}.\n\n" +
-                        "Temporary files, cache, and empty folders will be deleted permanently. Any APK files, screenshots, old downloads, or messaging media will be moved safely to your Recycle Bin."
-                )
+                Text(stringResource(R.string.junk_confirm_clean_msg, Formatters.formatBytes(selectedBytes)))
             },
             confirmButton = {
                 Button(
@@ -352,14 +349,14 @@ fun JunkScreen(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) { Text("Clean Now") }
+                ) { Text(stringResource(R.string.junk_clean_confirm_btn)) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showConfirmDialog = false },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }

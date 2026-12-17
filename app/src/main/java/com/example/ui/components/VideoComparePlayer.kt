@@ -81,7 +81,8 @@ import java.io.File
  * Keeps both video streams locked to the same playhead millisecond and provides
  * seamless instant audio switching between Video A and Video B.
  */
-@OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VideoComparePlayer(
     fileA: MediaFile,
@@ -505,7 +506,7 @@ fun VideoComparePlayer(
     }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun VideoPlayerPanel(
     player: ExoPlayer?,
@@ -518,7 +519,7 @@ private fun VideoPlayerPanel(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .background(Color.Black)
             .border(
                 width = if (isAudioActive) 1.5.dp else 1.dp,

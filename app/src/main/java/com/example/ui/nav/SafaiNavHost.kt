@@ -35,6 +35,8 @@ import com.example.ui.screens.AiMusicStudioScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.social.SocialCleanerScreen
 import com.example.ui.storage.StorageScreen
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import com.example.ui.tools.ToolsHubScreen
 import com.example.ui.vault.PrivateVaultScreen
 import kotlinx.coroutines.launch
@@ -101,30 +103,38 @@ fun SafaiNavHost(
         navController.navigateSafely(Route.Settings.path, popToHomeIfPresent = true, restore = true)
     }
 
+    val reduceMotion = LocalReduceMotion.current
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            fadeIn(tween(260)) + slideInHorizontally(
+            if (reduceMotion) EnterTransition.None
+            else fadeIn(tween(Motion.Medium)) + slideInHorizontally(
                 animationSpec = spring(
                     dampingRatio = 0.86f,
                     stiffness = Spring.StiffnessMediumLow,
                     visibilityThreshold = IntOffset.VisibilityThreshold
                 )
-            ) { it / 12 }
+            ) { it / 14 }
         },
-        exitTransition = { fadeOut(tween(180)) },
+        exitTransition = {
+            if (reduceMotion) ExitTransition.None
+            else fadeOut(tween(Motion.Short))
+        },
         popEnterTransition = {
-            fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))
+            if (reduceMotion) EnterTransition.None
+            else fadeIn(tween(240)) + scaleIn(initialScale = 0.97f, animationSpec = tween(240))
         },
         popExitTransition = {
-            fadeOut(tween(180)) + scaleOut(targetScale = 0.92f, animationSpec = tween(180)) + slideOutHorizontally(
+            if (reduceMotion) ExitTransition.None
+            else fadeOut(tween(Motion.Short)) + scaleOut(targetScale = 0.95f, animationSpec = tween(Motion.Short)) + slideOutHorizontally(
                 animationSpec = spring(
                     dampingRatio = 0.88f,
                     stiffness = Spring.StiffnessMedium,
                     visibilityThreshold = IntOffset.VisibilityThreshold
                 )
-            ) { it / 12 }
+            ) { it / 14 }
         },
         modifier = modifier.padding(innerPadding)
     ) {

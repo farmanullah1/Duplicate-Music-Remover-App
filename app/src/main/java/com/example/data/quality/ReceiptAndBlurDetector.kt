@@ -36,7 +36,9 @@ object ReceiptAndBlurDetector {
             if (fileExists) {
                 BitmapFactory.decodeFile(path, bounds)
             } else {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                val safeCtx = context ?: return@runCatching null
+                val safeUri = contentUri ?: return@runCatching null
+                safeCtx.contentResolver.openInputStream(safeUri)?.use { inp ->
                     BitmapFactory.decodeStream(inp, null, bounds)
                 }
             }
@@ -55,7 +57,9 @@ object ReceiptAndBlurDetector {
             val bmp = if (fileExists) {
                 BitmapFactory.decodeFile(path, opts)
             } else {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                val safeCtx = context ?: return@runCatching null
+                val safeUri = contentUri ?: return@runCatching null
+                safeCtx.contentResolver.openInputStream(safeUri)?.use { inp ->
                     BitmapFactory.decodeStream(inp, null, opts)
                 }
             } ?: return@runCatching null

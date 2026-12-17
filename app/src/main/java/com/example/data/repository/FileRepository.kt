@@ -1,7 +1,5 @@
 package com.example.data.repository
 
-import com.example.core.DefaultDispatcher
-import com.example.core.IoDispatcher
 import com.example.data.db.*
 import com.example.domain.model.*
 import kotlinx.coroutines.CoroutineDispatcher

@@ -179,7 +179,7 @@ fun FileExplorerDrawer(
 
             if (pickingDestination) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                 ) {
@@ -246,7 +246,7 @@ fun FileExplorerDrawer(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                                 .combinedClickable(
                                     onClick = {
                                         if (entry.isDirectory) {
@@ -263,7 +263,7 @@ fun FileExplorerDrawer(
                                         }
                                     }
                                 ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                         ) {

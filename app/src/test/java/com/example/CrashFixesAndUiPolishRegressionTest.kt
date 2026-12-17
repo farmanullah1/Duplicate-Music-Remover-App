@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,12 +45,17 @@ import com.example.data.ai.GeminiAdvisorService
 import com.example.data.db.AppDatabase
 import com.example.data.db.CategoryTotal
 import com.example.data.db.RecycleBinEntity
+import com.example.data.quality.CorruptMediaDetector
 import com.example.data.repository.HomeStats
+import com.example.data.scan.AudioFingerprint
+import com.example.data.scan.DocumentSimilarity
 import com.example.data.scan.MediaStoreScanner
+import com.example.data.scan.PerceptualHash
 import com.example.data.scan.ScanProgress
 import com.example.data.scan.ScanProfile
 import com.example.data.scan.ScanState
 import com.example.data.scan.ScanStateHolder
+import com.example.data.scan.VideoSimilarityMatcher
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
 import com.example.data.settings.DuplicateRulePreset
@@ -63,6 +69,7 @@ import com.example.domain.model.MediaFile
 import com.example.domain.model.MemberUi
 import com.example.domain.usecase.RecommendKeeperUseCase
 import com.example.service.ScanService
+import com.example.ui.clean.CleanHubContent
 import com.example.ui.components.AudioSpectrogramVisualizer
 import com.example.ui.components.DualSynchronizedWaveformScrubber
 import com.example.ui.components.LocalOpenGlobalSearch
@@ -84,12 +91,15 @@ import com.example.ui.settings.SettingsAppearanceCard
 import com.example.ui.theme.GlassSurfaceLevel
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.SafaiTheme
+import com.example.ui.tools.ToolsHubContent
 import com.example.ui.vault.findFragmentActivity
+import com.example.widget.resolveWidgetColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -606,5 +616,85 @@ class CrashFixesAndUiPolishRegressionTest {
             .assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Saved")[0].assertIsDisplayed()
         composeTestRule.onNodeWithText("Theme Mode").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun glanceWidgetFollowsSystemLightAndDarkTheme() = runBlocking {
+        val dayCfg = Configuration(context.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_NO
+        }
+        val nightCfg = Configuration(context.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        }
+        val dayCtx = context.createConfigurationContext(dayCfg)
+        val nightCtx = context.createConfigurationContext(nightCfg)
+
+        val dayColors = resolveWidgetColors(dayCtx)
+        val nightColors = resolveWidgetColors(nightCtx)
+
+        assertFalse(dayColors.isDark)
+        assertTrue(nightColors.isDark)
+        assertNotEquals(dayColors.surface.getColor(dayCtx), nightColors.surface.getColor(nightCtx))
+        assertNotEquals(dayColors.onSurface.getColor(dayCtx), nightColors.onSurface.getColor(nightCtx))
+    }
+
+    @Test
+    fun nullSafeDetectorsAndHashersHandleInvalidAndContentUriSafely() {
+        val missingContentPath = "content://media/external/images/media/999999"
+        assertNull(PerceptualHash.dHash(missingContentPath, context = null, uri = missingContentPath))
+        assertNull(AudioFingerprint.compute(missingContentPath, durationMs = 10_000L, context = null, uri = missingContentPath))
+        assertNull(VideoSimilarityMatcher.computeSignature(missingContentPath, context = null, uri = missingContentPath))
+        assertNull(DocumentSimilarity.computeSimHash(missingContentPath, ext = "pdf", context = null, uri = missingContentPath))
+        val badMedia = MediaFile(
+            path = missingContentPath,
+            name = "missing.jpg",
+            sizeBytes = 512L,
+            modifiedMs = 1_700_000_000L,
+            category = MediaCategory.IMAGE,
+            extension = "jpg",
+            mime = "image/jpeg",
+            uri = missingContentPath
+        )
+        assertNull(CorruptMediaDetector.inspectFile(badMedia, context = null))
+    }
+
+    @Test
+    fun nanoBananaArtworkAndModularHubScreensRenderWithoutCrash() {
+        composeTestRule.setContent {
+            SafaiTheme(settings = AppSettings(reduceMotion = true)) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    CleanHubContent(
+                        stats = null,
+                        isScanning = false,
+                        onSmartClean = {},
+                        onNavigateToDuplicates = {},
+                        onNavigateToPhotoAudit = {},
+                        onNavigateToJunk = {},
+                        onNavigateToQuickFolders = {},
+                        onNavigateToSocialCleaner = {},
+                        onNavigateToApkInspector = {},
+                        onNavigateToScan = {},
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolsHubContent(
+                        stats = null,
+                        settings = AppSettings(reduceMotion = true),
+                        vaultCount = 2,
+                        activeRulesCount = 1,
+                        onNavigateToPrivateVault = {},
+                        onNavigateToCompressor = {},
+                        onNavigateToStudio = {},
+                        onNavigateToRecycleBin = {},
+                        onNavigateToSmartRules = {},
+                        onNavigateToCleanupHistory = {},
+                        onNavigateToSettings = {},
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("clean_hub_hero_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tools_hub_privacy_card").assertIsDisplayed()
     }
 }

@@ -21,8 +21,8 @@ object PerceptualHash {
         runCatching {
             if (hasDirectFile) {
                 BitmapFactory.decodeFile(path, b)
-            } else {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { s ->
+            } else if (context != null && contentUri != null) {
+                context.contentResolver.openInputStream(contentUri)?.use { s ->
                     BitmapFactory.decodeStream(s, null, b)
                 }
             }
@@ -34,10 +34,12 @@ object PerceptualHash {
         val bmp = runCatching {
             if (hasDirectFile) {
                 BitmapFactory.decodeFile(path, o)
-            } else {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { s ->
+            } else if (context != null && contentUri != null) {
+                context.contentResolver.openInputStream(contentUri)?.use { s ->
                     BitmapFactory.decodeStream(s, null, o)
                 }
+            } else {
+                null
             }
         }.getOrNull() ?: return null
         return try {

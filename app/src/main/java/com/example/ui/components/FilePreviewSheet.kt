@@ -198,7 +198,7 @@ fun FilePreviewContent(
         }
 
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
@@ -239,7 +239,7 @@ fun FilePreviewContent(
 
         if (!ocrTextSnippet.isNullOrBlank() || ocrTags.isNotEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
@@ -566,7 +566,7 @@ private fun InlineMediaPreviewPlayer(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier

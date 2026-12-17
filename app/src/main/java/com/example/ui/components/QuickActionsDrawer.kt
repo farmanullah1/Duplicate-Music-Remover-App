@@ -21,18 +21,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.Formatters
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
 import com.example.data.settings.ThemeMode
 import com.example.ui.nav.Route
 import com.example.ui.nav.matchesRoute
+import com.example.ui.theme.LightText
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 
@@ -99,13 +103,13 @@ fun QuickActionsModalSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Quick Actions Hub",
+                        text = stringResource(R.string.quick_hub_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Jump to any Safai cleaner, theme mode, or goal status",
+                        text = stringResource(R.string.quick_hub_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -121,7 +125,7 @@ fun QuickActionsModalSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Settings & Diagnostics",
+                        contentDescription = stringResource(R.string.quick_hub_settings_cd),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -129,7 +133,7 @@ fun QuickActionsModalSheet(
 
             // Weekly savings goal + streak card
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -145,7 +149,7 @@ fun QuickActionsModalSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Weekly Savings Goal",
+                            text = stringResource(R.string.quick_hub_goal_title),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -183,7 +187,7 @@ fun QuickActionsModalSheet(
 
             // Instant Theme Mode + Palette strip
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -223,7 +227,7 @@ fun QuickActionsModalSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Accent",
+                            text = stringResource(R.string.quick_hub_accent),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -246,10 +250,11 @@ fun QuickActionsModalSheet(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (selected) {
+                                            val swatchColor = Color(pal.darkPrimaryHex)
                                             Icon(
                                                 imageVector = Icons.Rounded.Check,
                                                 contentDescription = "${pal.label} selected",
-                                                tint = Color(0xFF0B0F14),
+                                                tint = if (swatchColor.luminance() > 0.5f) LightText else Color.White,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -277,7 +282,7 @@ fun QuickActionsModalSheet(
                             onDismiss()
                             if (!active) onNavigateRoute(tile.route)
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = if (active) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                         } else {

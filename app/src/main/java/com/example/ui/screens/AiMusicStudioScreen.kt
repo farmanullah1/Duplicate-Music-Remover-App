@@ -47,7 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.R
 import com.example.SafaiApp
 import com.example.di.viewModelFactory
 import com.example.ui.components.PrimaryButton
@@ -146,24 +151,31 @@ fun AiMusicStudioScreen(
         modifier = modifier
     ) { contentModifier ->
         val heroCard: @Composable () -> Unit = {
+            val heroDensity = LocalDensity.current
+            val studioArtReq = remember(context, heroDensity.density) {
+                val px = with(heroDensity) { 56.dp.roundToPx().coerceAtLeast(84) }
+                ImageRequest.Builder(context)
+                    .data(R.drawable.img_sound_studio)
+                    .size(px)
+                    .crossfade(true)
+                    .build()
+            }
             SafaiCard(brush = heroBrushFor(LocalAccentPalette.current, LocalIsDarkTheme.current)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(CatAudio.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        modifier = Modifier.size(56.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
+                        AsyncImage(
+                            model = studioArtReq,
                             contentDescription = null,
-                            tint = CatAudio,
-                            modifier = Modifier.size(28.dp)
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {

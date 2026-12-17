@@ -229,7 +229,7 @@ fun BatchMetadataAndRenameDialog(
                             label = { Text("Find Text") },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
                         )
                         OutlinedTextField(
                             value = replaceText,
@@ -237,7 +237,7 @@ fun BatchMetadataAndRenameDialog(
                             label = { Text("Replace With") },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
                         )
                     }
 
@@ -301,7 +301,7 @@ fun BatchMetadataAndRenameDialog(
                         placeholder = { Text("e.g. Pink Floyd") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
                     )
 
                     OutlinedTextField(
@@ -311,7 +311,7 @@ fun BatchMetadataAndRenameDialog(
                         placeholder = { Text("e.g. The Dark Side of the Moon") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
                     )
 
                     AssistChip(

@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,7 +116,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
             settings.homeToolOrder.filter { it !in settings.hiddenHomeTools }
         }
         SectionHeader(
-            title = "Clean & Utility Tools",
+            title = stringResource(R.string.home_tools_header),
             action = {
                 TextButton(
                     onClick = {
@@ -133,7 +134,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("Customize", maxLines = 1)
+                    Text(stringResource(R.string.home_tools_customize), maxLines = 1)
                 }
             }
         )
@@ -145,7 +146,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "All quick tools are hidden",
+                        text = stringResource(R.string.home_tools_all_hidden),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -157,7 +158,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Restore Defaults", maxLines = 1)
+                        Text(stringResource(R.string.home_tools_restore), maxLines = 1)
                     }
                 }
             }
@@ -260,13 +261,13 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                             .build()
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.size(48.dp)
                     ) {
                         AsyncImage(
                             model = shieldRequest,
-                            contentDescription = "Private Vault Shield",
+                            contentDescription = stringResource(R.string.vault_title),
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
@@ -280,7 +281,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Private Vault",
+                                text = stringResource(R.string.vault_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -289,13 +290,13 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             SafetyBadgeChip(
-                                text = "AES-256",
+                                text = stringResource(R.string.home_private_vault_badge),
                                 icon = Icons.Rounded.Lock,
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         Text(
-                            text = "Encrypt sensitive photos, docs & clips behind fingerprint or PIN",
+                            text = stringResource(R.string.home_private_vault_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -303,7 +304,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = "Open Private Vault",
+                    contentDescription = stringResource(R.string.vault_title),
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -344,13 +345,13 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                     }
                     Column {
                         Text(
-                            text = "Sound Studio",
+                            text = stringResource(R.string.tab_studio),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                         Text(
-                            text = "Synthesize custom ringtones & lossless WAV loops offline",
+                            text = stringResource(R.string.home_sound_studio_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -358,7 +359,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = "Open Sound Studio",
+                    contentDescription = stringResource(R.string.tab_studio),
                     tint = Color.White
                 )
             }
@@ -371,7 +372,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                     .clickable(onClick = onToggleCategories)
                     .padding(vertical = 2.dp)
                     .testTag("home_categories_toggle"),
@@ -380,32 +381,33 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
             ) {
                 Column {
                     Text(
-                        text = "File Categories",
+                        text = stringResource(R.string.home_categories_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (totalIndexed > 0) "$totalIndexed indexed files across 6 types" else "Run a scan to categorize files",
+                        text = if (totalIndexed > 0) stringResource(R.string.home_categories_indexed, totalIndexed)
+                        else stringResource(R.string.home_categories_empty),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Icon(
                     imageVector = if (categoriesExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (categoriesExpanded) "Hide categories" else "Show categories",
+                    contentDescription = stringResource(if (categoriesExpanded) R.string.action_collapse else R.string.action_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             AnimatedVisibility(visible = categoriesExpanded) {
                 val categories = listOf(
-                    MediaCategory.AUDIO to ("Audio" to CatAudio),
-                    MediaCategory.IMAGE to ("Photos" to CatImage),
-                    MediaCategory.VIDEO to ("Videos" to CatVideo),
-                    MediaCategory.DOCUMENT to ("Documents" to CatDocument),
-                    MediaCategory.ARCHIVE to ("Archives" to CatArchive),
-                    MediaCategory.APK to ("APKs" to CatApk)
+                    MediaCategory.AUDIO to (stringResource(R.string.cat_audio) to CatAudio),
+                    MediaCategory.IMAGE to (stringResource(R.string.cat_image) to CatImage),
+                    MediaCategory.VIDEO to (stringResource(R.string.cat_video) to CatVideo),
+                    MediaCategory.DOCUMENT to (stringResource(R.string.cat_document) to CatDocument),
+                    MediaCategory.ARCHIVE to (stringResource(R.string.cat_archive) to CatArchive),
+                    MediaCategory.APK to (stringResource(R.string.cat_apk) to CatApk)
                 )
 
                 Column(

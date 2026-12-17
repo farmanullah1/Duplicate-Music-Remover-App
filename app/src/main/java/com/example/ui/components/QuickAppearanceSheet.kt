@@ -43,13 +43,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
 import com.example.data.settings.FontScalePreset
 import com.example.data.settings.LightSurfaceStyle
 import com.example.data.settings.ThemeMode
+import com.example.ui.theme.LightText
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.rememberSafaiHaptics
@@ -94,7 +97,7 @@ fun QuickAppearanceSheet(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Appearance & Readability",
+                    text = stringResource(R.string.appearance_sheet_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -104,7 +107,7 @@ fun QuickAppearanceSheet(
             // 1. Theme Mode Tiles (4 options)
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
-                    text = "Display Mode",
+                    text = stringResource(R.string.appearance_display_mode),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -175,7 +178,10 @@ fun QuickAppearanceSheet(
             // 2. Curated Accent Swatches
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
-                    text = if (settings.dynamicColor) "Accent Palette (Dynamic Color Active)" else "Curated Accent Palette",
+                    text = stringResource(
+                        if (settings.dynamicColor) R.string.appearance_accent_dynamic
+                        else R.string.appearance_accent_curated
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -220,8 +226,8 @@ fun QuickAppearanceSheet(
                                         val isLightSwatch = (swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f) > 0.55f
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
-                                            contentDescription = "Selected",
-                                            tint = if (isLightSwatch) Color(0xFF0F172A) else Color.White,
+                                            contentDescription = stringResource(R.string.action_selected),
+                                            tint = if (isLightSwatch) LightText else Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -243,7 +249,7 @@ fun QuickAppearanceSheet(
             // 3. Text Size Comfort Presets
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(
-                    text = "Text Size Comfort",
+                    text = stringResource(R.string.appearance_text_size_comfort),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -293,22 +299,22 @@ fun QuickAppearanceSheet(
             ) {
                 Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
                     SheetToggleRow(
-                        title = "AMOLED Pure Black",
-                        subtitle = "True #000000 canvas in Dark Mode",
+                        title = stringResource(R.string.appearance_amoled_title),
+                        subtitle = stringResource(R.string.appearance_amoled_sub),
                         checked = settings.amoledBlack,
                         onCheckedChange = onToggleAmoled
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SheetToggleRow(
-                        title = "Auto-Dark on Battery Saver",
-                        subtitle = "Switch to Dark Mode when power saver turns on",
+                        title = stringResource(R.string.appearance_auto_dark_title),
+                        subtitle = stringResource(R.string.appearance_auto_dark_sub),
                         checked = settings.autoDarkOnBatterySaver,
                         onCheckedChange = onToggleBatterySaverDark
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SheetToggleRow(
-                        title = "High-Contrast Borders",
-                        subtitle = "Crisper card outlines and brighter secondary text",
+                        title = stringResource(R.string.appearance_high_contrast_title),
+                        subtitle = stringResource(R.string.appearance_high_contrast_sub),
                         checked = settings.highContrastMode,
                         onCheckedChange = onToggleHighContrast
                     )
@@ -316,8 +322,8 @@ fun QuickAppearanceSheet(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         SheetToggleRow(
-                            title = "Material You Dynamic Color",
-                            subtitle = "Match your system wallpaper colors",
+                            title = stringResource(R.string.appearance_dynamic_color_title),
+                            subtitle = stringResource(R.string.appearance_dynamic_color_sub),
                             checked = settings.dynamicColor,
                             onCheckedChange = onToggleDynamicColor
                         )

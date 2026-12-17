@@ -78,15 +78,15 @@ internal fun PermissionsModeCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Storage Permission Mode",
+                    text = stringResource(R.string.settings_storage_perm_mode),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = when (mode) {
-                        StorageAccess.Mode.FULL -> "All Files Access (deep disk & junk cleaning enabled)"
-                        StorageAccess.Mode.MEDIA_ONLY -> "Media Only Access (system dialog required for deletes)"
-                        StorageAccess.Mode.NONE -> "No storage permissions granted"
+                        StorageAccess.Mode.FULL -> stringResource(R.string.settings_perm_full)
+                        StorageAccess.Mode.MEDIA_ONLY -> stringResource(R.string.settings_perm_media)
+                        StorageAccess.Mode.NONE -> stringResource(R.string.settings_perm_none)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -107,7 +107,7 @@ internal fun PermissionsModeCard(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Grant All", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.settings_grant_all), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -134,16 +134,16 @@ internal fun PrivacyCenterCard(
             .testTag("privacy_center_card")
     ) {
         CollapsibleSectionHeader(
-            title = "Privacy & Data Control Center",
+            title = stringResource(R.string.settings_privacy_title),
             subtitle = if (settings.cloudAiEnabled) {
-                "Core offline · Cloud AI opted in · Backup isolated"
+                stringResource(R.string.settings_privacy_sub_ai)
             } else {
-                "100% Offline mode · Vault & DB excluded from backups"
+                stringResource(R.string.settings_privacy_sub_offline)
             },
             expanded = expanded,
             onToggle = onToggleExpanded,
             tag = "privacy_center_toggle",
-            badgeText = if (settings.cloudAiEnabled) "Cloud AI On" else "Offline",
+            badgeText = if (settings.cloudAiEnabled) stringResource(R.string.settings_privacy_badge_ai) else stringResource(R.string.settings_privacy_badge_offline),
             badgeTint = if (settings.cloudAiEnabled) Warning else Success
         )
         AnimatedVisibility(visible = expanded) {
@@ -158,7 +158,7 @@ internal fun PrivacyCenterCard(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = Spacing.sm)) {
                         Text(
-                            text = "Optional Cloud AI Advisor",
+                            text = stringResource(R.string.settings_privacy_cloud_advisor),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -166,7 +166,7 @@ internal fun PrivacyCenterCard(
                             text = if (settings.cloudAiEnabled && settings.cloudAiConsentGrantedAtMs > 0L) {
                                 "Enabled on ${Formatters.formatDate(settings.cloudAiConsentGrantedAtMs)}. Only runs when you tap an AI button."
                             } else {
-                                "Off by default. Core scanning, duplicate matching, and cleaning stay 100% offline."
+                                stringResource(R.string.settings_privacy_ai_off_desc)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -182,24 +182,24 @@ internal fun PrivacyCenterCard(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Text(
-                    text = "• Backup isolation: Private Vault, Recycle Bin, PIN hashes, Room database, and diagnostics logs are excluded from Android cloud backups.",
+                    text = stringResource(R.string.settings_privacy_backup_iso),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "• Vault keys stay on-device in Hardware Keystore. Export .safai-vault backups before uninstalling.",
+                    text = stringResource(R.string.settings_privacy_keystore),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(Modifier.height(Spacing.xxs))
                 Text(
-                    text = "Scoped Folder Grants (${safGrants.size})",
+                    text = stringResource(R.string.settings_privacy_saf_title, safGrants.size),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Android 11+ restricts direct access to Android/data and Android/obb. Optionally grant persistent access to specific folders or SD cards.",
+                    text = stringResource(R.string.settings_privacy_saf_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -222,7 +222,7 @@ internal fun PrivacyCenterCard(
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Revoke", color = Danger, maxLines = 1)
+                            Text(stringResource(R.string.settings_privacy_revoke), color = Danger, maxLines = 1)
                         }
                     }
                 }
@@ -241,7 +241,7 @@ internal fun PrivacyCenterCard(
                     ) {
                         Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Grant Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_privacy_grant_folder), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = onOpenDiagnostics,
@@ -252,7 +252,7 @@ internal fun PrivacyCenterCard(
                     ) {
                         Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Logs ($diagnosticsCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_privacy_logs_btn, diagnosticsCount), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -275,7 +275,7 @@ internal fun ScanningSettingsCard(
     SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
         CollapsibleSectionHeader(
             title = stringResource(R.string.settings_section_scanning),
-            subtitle = "Min ${settings.minFileSizeKb} KB · ${settings.excludedFolders.size} excluded",
+            subtitle = stringResource(R.string.settings_scan_subtitle, settings.minFileSizeKb, settings.excludedFolders.size),
             expanded = expanded,
             onToggle = onToggleExpanded,
             tag = "settings_scanning_toggle"
@@ -300,16 +300,16 @@ internal fun ScanningSettingsCard(
                 SettingSwitchRow(stringResource(R.string.settings_skip_hidden), settings.skipHiddenFolders) {
                     onUpdateSettings { s -> s.copy(skipHiddenFolders = it) }
                 }
-                SettingSwitchRow("Delta-sync fast rescan (skip unchanged folders)", settings.deltaSyncEnabled) {
+                SettingSwitchRow(stringResource(R.string.settings_scan_delta), settings.deltaSyncEnabled) {
                     onUpdateSettings { s -> s.copy(deltaSyncEnabled = it) }
                 }
-                SettingSwitchRow("Similar re-encoded video detection (keyframe dHash)", settings.videoSimilarityEnabled) {
+                SettingSwitchRow(stringResource(R.string.settings_scan_video_sim), settings.videoSimilarityEnabled) {
                     onUpdateSettings { s -> s.copy(videoSimilarityEnabled = it) }
                 }
 
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
-                    text = "Minimum file size: ${settings.minFileSizeKb} KB",
+                    text = stringResource(R.string.settings_scan_min_size, settings.minFileSizeKb),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -322,8 +322,8 @@ internal fun ScanningSettingsCard(
 
                 Spacer(Modifier.height(Spacing.xs))
                 SettingActionRow(
-                    title = "Scan keeps stopping?",
-                    subtitle = "Allow Safai to run in the background (ignore battery optimization)",
+                    title = stringResource(R.string.settings_scan_stopping_title),
+                    subtitle = stringResource(R.string.settings_scan_stopping_sub),
                     onClick = {
                         val res = SafeFileActions.openSystemIntent(
                             context = context,
@@ -338,7 +338,7 @@ internal fun ScanningSettingsCard(
 
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
-                    text = "Excluded Folders (${settings.excludedFolders.size})",
+                    text = stringResource(R.string.settings_scan_excluded_title, settings.excludedFolders.size),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -359,7 +359,7 @@ internal fun ScanningSettingsCard(
                             onClick = { onRemoveExcludedFolder(folder) },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Danger, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.settings_scan_remove_cd), tint = Danger, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -368,7 +368,7 @@ internal fun ScanningSettingsCard(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Add Excluded Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.settings_scan_add_excluded), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

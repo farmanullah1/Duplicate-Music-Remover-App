@@ -197,7 +197,7 @@ fun SafaiTheme(
     }
 }
 
-internal fun buildDarkScheme(
+fun buildDarkScheme(
     palette: AccentPalette,
     amoledBlack: Boolean,
     highContrast: Boolean
@@ -270,7 +270,7 @@ internal fun buildDarkScheme(
     )
 }
 
-internal fun buildLightScheme(
+fun buildLightScheme(
     palette: AccentPalette,
     highContrast: Boolean,
     lightSurfaceStyle: LightSurfaceStyle = LightSurfaceStyle.CRISP_WHITE

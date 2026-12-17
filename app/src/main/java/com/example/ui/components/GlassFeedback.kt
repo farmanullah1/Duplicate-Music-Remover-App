@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.R
 import com.example.core.UiError
 import com.example.ui.theme.*
 
@@ -171,7 +173,7 @@ fun GlassErrorState(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Dismiss error",
+                        contentDescription = stringResource(R.string.err_dismiss_cd),
                         tint = MaterialTheme.colorScheme.onErrorContainer
                     )
                 }
@@ -192,7 +194,7 @@ fun GlassErrorState(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Retry", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.action_retry), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (onOpenDiagnostics != null) {
@@ -203,7 +205,7 @@ fun GlassErrorState(
                                 .heightIn(min = 48.dp)
                                 .testTag("error_banner_diagnostics")
                         ) {
-                            Text("View Log", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.action_view_log), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -215,7 +217,7 @@ fun GlassErrorState(
 @Composable
 fun GlassSkeleton(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(14.dp)
+    shape: Shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
 ) {
     Box(
         modifier = modifier

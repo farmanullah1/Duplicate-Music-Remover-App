@@ -73,6 +73,7 @@ import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.Danger
 import com.example.ui.theme.GlassTokens
+import com.example.ui.theme.LightText
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
@@ -97,7 +98,7 @@ internal fun SettingsAppearanceCard(
         DualThemePreviewCard(settings = settings)
         Spacer(Modifier.height(Spacing.sm))
 
-        Text("Theme Mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.settings_theme_mode), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -105,7 +106,7 @@ internal fun SettingsAppearanceCard(
         ) {
             ThemeMode.entries.forEach { mode ->
                 val label = when (mode) {
-                    ThemeMode.SCHEDULE -> "Night"
+                    ThemeMode.SCHEDULE -> stringResource(R.string.settings_theme_night)
                     else -> mode.name.lowercase().replaceFirstChar { it.uppercase() }
                 }
                 val selected = settings.themeMode == mode
@@ -136,7 +137,7 @@ internal fun SettingsAppearanceCard(
 
         Spacer(Modifier.height(Spacing.xs))
         Text(
-            text = if (settings.dynamicColor) "Accent Palette (Dynamic Color Active)" else "Curated Accent Palette",
+            text = if (settings.dynamicColor) stringResource(R.string.appearance_accent_dynamic) else stringResource(R.string.appearance_accent_curated),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold
         )
@@ -177,13 +178,13 @@ internal fun SettingsAppearanceCard(
                         ) {
                             if (selected) {
                                 val checkTint = if (swatchColor.luminance() > 0.5f) {
-                                    Color(0xFF0F172A)
+                                    LightText
                                 } else {
                                     Color.White
                                 }
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription = stringResource(R.string.action_selected),
                                     tint = checkTint,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -203,7 +204,7 @@ internal fun SettingsAppearanceCard(
         }
 
         Spacer(Modifier.height(Spacing.xs))
-        Text("Text Size Comfort", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.appearance_text_size_comfort), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -224,38 +225,38 @@ internal fun SettingsAppearanceCard(
         }
 
         Spacer(Modifier.height(Spacing.xs))
-        SettingSwitchRow("AMOLED pure black background", settings.amoledBlack) {
+        SettingSwitchRow(stringResource(R.string.settings_amoled_long), settings.amoledBlack) {
             onUpdateSettings { s -> s.copy(amoledBlack = it) }
         }
-        SettingSwitchRow("Auto-Dark on Battery Saver", settings.autoDarkOnBatterySaver) {
+        SettingSwitchRow(stringResource(R.string.appearance_auto_dark_title), settings.autoDarkOnBatterySaver) {
             onUpdateSettings { s -> s.copy(autoDarkOnBatterySaver = it) }
         }
-        SettingSwitchRow("High-contrast card borders & text", settings.highContrastMode) {
+        SettingSwitchRow(stringResource(R.string.settings_high_contrast_long), settings.highContrastMode) {
             onUpdateSettings { s -> s.copy(highContrastMode = it) }
         }
-        SettingSwitchRow("Material You dynamic color", settings.dynamicColor) {
+        SettingSwitchRow(stringResource(R.string.settings_dynamic_color_long), settings.dynamicColor) {
             onUpdateSettings { s -> s.copy(dynamicColor = it) }
         }
-        SettingSwitchRow("Haptic feedback", settings.haptics) {
+        SettingSwitchRow(stringResource(R.string.settings_haptics), settings.haptics) {
             onUpdateSettings { s -> s.copy(haptics = it) }
         }
-        SettingSwitchRow("Reduce motion (instant animations)", settings.reduceMotion) {
+        SettingSwitchRow(stringResource(R.string.settings_reduce_motion), settings.reduceMotion) {
             onUpdateSettings { s -> s.copy(reduceMotion = it) }
         }
 
         if (settings.dismissedTips.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.xs))
             SettingActionRow(
-                title = "Show guided tips again",
-                subtitle = "${settings.dismissedTips.size} dismissed tip(s) will reappear",
+                title = stringResource(R.string.settings_restore_tips_title),
+                subtitle = stringResource(R.string.settings_restore_tips_sub, settings.dismissedTips.size),
                 onClick = onRestoreTips
             )
         }
 
         Spacer(Modifier.height(Spacing.xs))
         SettingActionRow(
-            title = "Replay Interactive Safety Tour",
-            subtitle = "Review Protected Folders, 30-day Recycle Bin Undo, Simulator & Shredder",
+            title = stringResource(R.string.settings_replay_safety_tour),
+            subtitle = stringResource(R.string.settings_replay_safety_tour_sub),
             onClick = onReplaySafetyTour
         )
     }
@@ -276,13 +277,13 @@ internal fun SettingsHistoryCard(
 
         if (history.isEmpty()) {
             Text(
-                text = "No scan sessions recorded yet.",
+                text = stringResource(R.string.settings_history_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
             Text(
-                text = "Recent Space Freed (Bytes per session)",
+                text = stringResource(R.string.settings_history_chart_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -330,8 +331,8 @@ internal fun HowMatchingWorksCard(
 ) {
     SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
         CollapsibleSectionHeader(
-            title = "How Matching Works",
-            subtitle = "Exact bytes · visual similarity · audio tags",
+            title = stringResource(R.string.settings_matching_title),
+            subtitle = stringResource(R.string.settings_matching_subtitle),
             expanded = expanded,
             onToggle = onToggle,
             tag = "settings_matching_toggle"
@@ -342,22 +343,22 @@ internal fun HowMatchingWorksCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Text(
-                    text = "• Exact matches: Verified byte-for-byte so identical copies are 100% safe to clean.",
+                    text = stringResource(R.string.settings_matching_exact),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "• Similar photos: Visual similarity catches resized, burst, and slightly cropped shots.",
+                    text = stringResource(R.string.settings_matching_photos),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "• Audio tracks: Groups matching songs using embedded tags and duration across formats.",
+                    text = stringResource(R.string.settings_matching_audio),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "• Copy names: Flags accidental re-downloads like '(1)' or '- Copy'.",
+                    text = stringResource(R.string.settings_matching_copy_names),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -379,12 +380,12 @@ internal fun QuickSettingsTileCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Quick Settings Shade Tile",
+                    text = stringResource(R.string.settings_qs_tile_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Launch Smart Clean and view reclaimable junk directly from your notification shade.",
+                    text = stringResource(R.string.settings_qs_tile_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -425,7 +426,7 @@ internal fun QuickSettingsTileCard(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Add Tile", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.settings_qs_add_tile), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -444,12 +445,12 @@ internal fun DiagnosticsSummaryCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Diagnostics & Health",
+                    text = stringResource(R.string.settings_diagnostics_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "$entryCount recent event(s) logged locally",
+                    text = stringResource(R.string.settings_diag_logged, entryCount),
                     style = MonoMetricStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -463,7 +464,7 @@ internal fun DiagnosticsSummaryCard(
             ) {
                 Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("View Log", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.action_view_log), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -499,7 +500,7 @@ internal fun SettingsAboutCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "100% offline duplicate detection, 30-day Recycle Bin recovery, and zero data tracking.",
+            text = stringResource(R.string.settings_about_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -529,14 +530,14 @@ internal fun SettingsAboutCard(
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Share Crash Log", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.settings_share_crash_log), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(
                     onClick = onClearCrashLog,
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Clear", color = Danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.action_clear), color = Danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

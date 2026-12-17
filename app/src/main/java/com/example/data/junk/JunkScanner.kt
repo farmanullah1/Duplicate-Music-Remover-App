@@ -1,14 +1,11 @@
 package com.example.data.junk
 
 import android.content.Context
-import android.os.Environment
-import com.example.core.IoDispatcher
 import com.example.data.scan.FileScanner
 import com.example.data.settings.AppSettings
 import com.example.domain.model.JunkCategoryResult
 import com.example.domain.model.JunkItem
 import com.example.domain.model.JunkKind
-import com.example.domain.model.MediaFile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext

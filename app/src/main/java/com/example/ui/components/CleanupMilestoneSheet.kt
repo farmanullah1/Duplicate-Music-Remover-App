@@ -254,7 +254,7 @@ fun CleanupSummaryMilestoneSheet(
 
                 if (unlockedMilestone != null) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = Gold400.copy(alpha = 0.16f),
                         border = BorderStroke(1.5.dp, Gold400.copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth()
@@ -283,7 +283,7 @@ fun CleanupSummaryMilestoneSheet(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()

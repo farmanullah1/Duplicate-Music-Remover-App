@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import com.example.core.Formatters
 import com.example.ui.components.SafaiCard
 import com.example.ui.theme.GlassTokens
+import com.example.ui.theme.LocalIsPowerSaveMode
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
@@ -215,16 +217,20 @@ internal fun InteractiveSynthWaveform(
     barCount: Int = 36,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "synth_wave")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.8f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(350, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "synth_pulse"
-    )
+    val reduceMotion = LocalReduceMotion.current || LocalIsPowerSaveMode.current
+    val pulse = if (isPlaying && !reduceMotion) {
+        val infiniteTransition = rememberInfiniteTransition(label = "synth_wave")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.8f,
+            targetValue = 1.3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(350, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "synth_pulse"
+        )
+        animated
+    } else 1.0f
 
     val activeWaveColor = MaterialTheme.colorScheme.primary
     val inactiveWaveColor = MaterialTheme.colorScheme.surfaceContainerHighest

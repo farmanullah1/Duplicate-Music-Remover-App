@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.provider.Settings
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -130,6 +131,11 @@ fun Modifier.pressScaleClickable(debounceMs: Long = 300L, onClick: () -> Unit): 
 }
 
 fun Modifier.shimmer(): Modifier = composed {
+    val reduce = LocalReduceMotion.current || LocalIsPowerSaveMode.current
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    if (reduce) {
+        return@composed background(base)
+    }
     val t = rememberInfiniteTransition(label = "shimmer")
     val x by t.animateFloat(
         initialValue = -1f,
@@ -137,8 +143,7 @@ fun Modifier.shimmer(): Modifier = composed {
         animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
         label = "x"
     )
-    val base = MaterialTheme.colorScheme.surfaceContainerHigh
-    val hi = MaterialTheme.colorScheme.outlineVariant
+    val hi = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
     drawWithCache {
         val w = size.width
         val brush = Brush.linearGradient(

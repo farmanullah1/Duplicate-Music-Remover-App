@@ -596,7 +596,7 @@ fun TreemapStorageHeatmap(
                                     .padding(2.dp)
                                     .testTag("treemap_tile_${item.node.name}")
                             ) {
-                                val tileTextColor = if (item.color.luminance() > 0.55f) Color(0xFF0F172A) else Color.White
+                                val tileTextColor = if (item.color.luminance() > 0.55f) com.example.ui.theme.LightText else Color.White
                                 Column {
                                     Text(
                                         text = item.node.name,

@@ -304,7 +304,7 @@ class MediaCompressor(
      * Compresses a video using Media3 Transformer (HEVC/H.265 with H.264 fallback).
      * Backs up original video to Recycle Bin before replacing.
      */
-    @OptIn(UnstableApi::class)
+    @androidx.annotation.OptIn(UnstableApi::class)
     suspend fun compressVideoFile(
         file: MediaFile,
         preset: VideoCompressionPreset = VideoCompressionPreset.HEVC_720P,
@@ -434,7 +434,7 @@ class MediaCompressor(
         }
     }
 
-    @OptIn(UnstableApi::class)
+    @androidx.annotation.OptIn(UnstableApi::class)
     private suspend fun runTransformerAttempt(
         sourceFile: File,
         outputFile: File,

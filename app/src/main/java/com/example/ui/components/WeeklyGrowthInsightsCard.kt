@@ -146,7 +146,7 @@ fun WeeklyGrowthInsightsCard(
 
             if (topAnomaly != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = Danger.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, Danger.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
@@ -177,7 +177,7 @@ fun WeeklyGrowthInsightsCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(horizontal = Spacing.sm, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,

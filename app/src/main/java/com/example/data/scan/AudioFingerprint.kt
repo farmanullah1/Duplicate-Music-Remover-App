@@ -35,7 +35,9 @@ object AudioFingerprint {
             if (hasDirectFile) {
                 extractor.setDataSource(path)
             } else {
-                extractor.setDataSource(context!!, contentUri!!, null)
+                val safeCtx = context ?: return null
+                val safeUri = contentUri ?: return null
+                extractor.setDataSource(safeCtx, safeUri, null)
             }
             var audioTrack = -1
             for (i in 0 until extractor.trackCount) {

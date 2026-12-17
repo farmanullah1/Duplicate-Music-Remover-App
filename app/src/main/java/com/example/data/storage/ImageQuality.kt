@@ -21,27 +21,32 @@ object ImageQuality {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val boundsOk = if (fileExists) {
             runCatching { BitmapFactory.decodeFile(path, bounds) }.isSuccess && bounds.outWidth > 0
-        } else {
+        } else if (context != null && contentUri != null) {
             runCatching {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                context.contentResolver.openInputStream(contentUri)?.use { inp ->
                     BitmapFactory.decodeStream(inp, null, bounds)
                 }
             }.isSuccess && bounds.outWidth > 0
+        } else {
+            false
         }
         if (!boundsOk || bounds.outWidth <= 0) return null
 
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= 256 && bounds.outHeight / (sample * 2) >= 256) sample *= 2
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bmp: Bitmap = if (fileExists) {
+        val decodedBmp: Bitmap? = if (fileExists) {
             runCatching { BitmapFactory.decodeFile(path, decodeOpts) }.getOrNull()
-        } else {
+        } else if (context != null && contentUri != null) {
             runCatching {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+                context.contentResolver.openInputStream(contentUri)?.use { inp ->
                     BitmapFactory.decodeStream(inp, null, decodeOpts)
                 }
             }.getOrNull()
-        } ?: return null
+        } else {
+            null
+        }
+        val bmp = decodedBmp ?: return null
 
         val w = bmp.width
         val h = bmp.height

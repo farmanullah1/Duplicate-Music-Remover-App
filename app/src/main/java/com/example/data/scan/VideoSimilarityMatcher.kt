@@ -40,7 +40,9 @@ object VideoSimilarityMatcher {
             if (hasDirectFile) {
                 retriever.setDataSource(file.absolutePath)
             } else {
-                retriever.setDataSource(context!!, contentUri!!)
+                val safeCtx = context ?: return null
+                val safeUri = contentUri ?: return null
+                retriever.setDataSource(safeCtx, safeUri)
             }
             val durationMs = durationMsHint?.takeIf { it > 0L }
                 ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()

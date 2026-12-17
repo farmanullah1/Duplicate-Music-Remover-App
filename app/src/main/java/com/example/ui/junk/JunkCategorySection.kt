@@ -50,7 +50,7 @@ internal fun JunkCleanupTabContent(
         if (!hasFullAccess) {
             PermissionCard(
                 title = stringResource(R.string.perm_all_files_title),
-                text = "To find and clean junk documents, temp files, cache, and empty folders, All Files Access is required.",
+                text = stringResource(R.string.junk_all_files_desc),
                 buttonLabel = stringResource(R.string.perm_all_files_button),
                 onClick = {
                     val res = com.example.core.SafeFileActions.openSystemIntent(
@@ -100,14 +100,14 @@ internal fun JunkCleanupTabContent(
                                 IconBadge(Icons.Rounded.FolderDelete, CatAudio, size = 40.dp)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Quick Folder Cleaner",
+                                        text = stringResource(R.string.junk_quick_folders_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "WhatsApp, Downloads & Screenshots",
+                                        text = stringResource(R.string.junk_quick_folders_sub),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -137,14 +137,14 @@ internal fun JunkCleanupTabContent(
                                 IconBadge(Icons.Rounded.InstallMobile, Gold400, size = 40.dp)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Inspect APK Installers & Downloads",
+                                        text = stringResource(R.string.junk_apk_inspector_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Detect superseded versions & corrupt installers",
+                                        text = stringResource(R.string.junk_apk_inspector_sub),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -159,29 +159,63 @@ internal fun JunkCleanupTabContent(
                 item { Spacer(Modifier.height(Spacing.lg)) }
             }
         } else if (isScanning) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(Spacing.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .testTag("junk_scanning_skeleton"),
+                contentPadding = PaddingValues(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
-                Spacer(Modifier.height(Spacing.lg))
-                Text(
-                    text = "Analyzing storage for junk files…",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                if (scanningDir.isNotBlank()) {
-                    Spacer(Modifier.height(Spacing.xs))
-                    Text(
-                        text = scanningDir,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                item {
+                    SafaiCard(tonal = true) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                        ) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp),
+                                strokeWidth = 3.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.junk_analyzing_storage),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (scanningDir.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = scanningDir,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                items(3) {
+                    SafaiCard(tonal = true) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            GlassSkeleton(
+                                modifier = Modifier.size(40.dp),
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                GlassSkeleton(modifier = Modifier.fillMaxWidth(0.65f).height(16.dp))
+                                GlassSkeleton(modifier = Modifier.fillMaxWidth(0.45f).height(12.dp))
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -199,7 +233,7 @@ internal fun JunkCleanupTabContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Junk & Cache Detected",
+                                text = stringResource(R.string.junk_detected_title),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -212,7 +246,7 @@ internal fun JunkCleanupTabContent(
                             )
                             Spacer(Modifier.height(6.dp))
                             SafetyBadgeChip(
-                                text = "Safe to clean · App data untouched",
+                                text = stringResource(R.string.junk_safe_badge),
                                 tint = Success
                             )
                         }
@@ -224,7 +258,7 @@ internal fun JunkCleanupTabContent(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(Sizes.iconSm))
                             Spacer(Modifier.width(4.dp))
-                            Text("Rescan", maxLines = 1)
+                            Text(stringResource(R.string.action_rescan), maxLines = 1)
                         }
                     }
                 }
@@ -262,13 +296,13 @@ internal fun JunkCleanupTabContent(
                             Spacer(Modifier.height(Spacing.xs))
                             Column {
                                 Text(
-                                    text = "Review Before Cleaning",
+                                    text = stringResource(R.string.junk_review_before_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Nothing here is auto-checked — selected items move safely to your 30-day Recycle Bin.",
+                                    text = stringResource(R.string.junk_review_before_desc),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -325,8 +359,8 @@ internal fun JunkCleanupTabContent(
                                 ) {
                                     IconBadge(Icons.Rounded.FolderDelete, CatAudio, size = 36.dp)
                                     Column {
-                                        Text("Quick Folder Cleaner", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Text("WhatsApp, Downloads & Screenshots", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.junk_quick_folders_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.junk_quick_folders_sub), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null)
@@ -345,8 +379,8 @@ internal fun JunkCleanupTabContent(
                                 ) {
                                     IconBadge(Icons.Rounded.InstallMobile, Gold400, size = 36.dp)
                                     Column {
-                                        Text("APK & Old Downloads", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Text("Detect superseded installers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.junk_apk_short_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(stringResource(R.string.junk_apk_short_sub), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null)
@@ -371,17 +405,17 @@ internal fun JunkCategoryCard(
     var expanded by remember { mutableStateOf(false) }
 
     val (title, icon, color) = when (category.kind) {
-        JunkKind.TEMP_LOG -> Triple("Junk Documents & Temp Logs", Icons.Rounded.Description, CatDocument)
-        JunkKind.THUMBNAILS -> Triple("Cached Thumbnails", Icons.Rounded.Image, CatImage)
-        JunkKind.EMPTY_FILE -> Triple("Empty Zero-Byte Files", Icons.AutoMirrored.Rounded.InsertDriveFile, CatOther)
-        JunkKind.EMPTY_FOLDER -> Triple("Empty Folders", Icons.Rounded.Folder, CatArchive)
-        JunkKind.INCOMPLETE_DOWNLOAD -> Triple("Unfinished Downloads (>24h)", Icons.Rounded.Download, CatAudio)
-        JunkKind.APP_CACHE -> Triple("App Cache", Icons.Rounded.Cached, MaterialTheme.colorScheme.primary)
-        JunkKind.APK_INSTALLER -> Triple("Old APK Installers", Icons.Rounded.Android, CatApk)
-        JunkKind.MESSAGING_MEDIA -> Triple("Old WhatsApp Media (>30d)", Icons.AutoMirrored.Rounded.Message, CatVideo)
-        JunkKind.SCREENSHOTS -> Triple("Old Screenshots (>30d)", Icons.Rounded.Screenshot, CatImage)
-        JunkKind.OLD_DOWNLOADS -> Triple("Old Downloads (>90d)", Icons.Rounded.FolderZip, CatArchive)
-        JunkKind.ORPHANED_FOLDERS -> Triple("Orphaned App Folders (>14d)", Icons.Rounded.FolderOff, CatOther)
+        JunkKind.TEMP_LOG -> Triple(stringResource(R.string.junk_cat_temp_log), Icons.Rounded.Description, CatDocument)
+        JunkKind.THUMBNAILS -> Triple(stringResource(R.string.junk_cat_thumbnails), Icons.Rounded.Image, CatImage)
+        JunkKind.EMPTY_FILE -> Triple(stringResource(R.string.junk_cat_empty_file), Icons.AutoMirrored.Rounded.InsertDriveFile, CatOther)
+        JunkKind.EMPTY_FOLDER -> Triple(stringResource(R.string.junk_cat_empty_folder), Icons.Rounded.Folder, CatArchive)
+        JunkKind.INCOMPLETE_DOWNLOAD -> Triple(stringResource(R.string.junk_cat_incomplete_dl), Icons.Rounded.Download, CatAudio)
+        JunkKind.APP_CACHE -> Triple(stringResource(R.string.junk_cat_app_cache), Icons.Rounded.Cached, MaterialTheme.colorScheme.primary)
+        JunkKind.APK_INSTALLER -> Triple(stringResource(R.string.junk_cat_apk), Icons.Rounded.Android, CatApk)
+        JunkKind.MESSAGING_MEDIA -> Triple(stringResource(R.string.junk_cat_messaging), Icons.AutoMirrored.Rounded.Message, CatVideo)
+        JunkKind.SCREENSHOTS -> Triple(stringResource(R.string.junk_cat_screenshots), Icons.Rounded.Screenshot, CatImage)
+        JunkKind.OLD_DOWNLOADS -> Triple(stringResource(R.string.junk_cat_old_dl), Icons.Rounded.FolderZip, CatArchive)
+        JunkKind.ORPHANED_FOLDERS -> Triple(stringResource(R.string.junk_cat_orphaned), Icons.Rounded.FolderOff, CatOther)
         else -> Triple(category.kind.name, Icons.Rounded.CleaningServices, CatOther)
     }
 
@@ -424,7 +458,7 @@ internal fun JunkCategoryCard(
             IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand"
+                    contentDescription = if (expanded) stringResource(R.string.action_collapse) else stringResource(R.string.action_expand)
                 )
             }
         }
@@ -442,9 +476,9 @@ internal fun JunkCategoryCard(
                 ) {
                     Text(
                         text = if (category.kind == JunkKind.EMPTY_FOLDER) {
-                            "Safe to remove without deleting files"
+                            stringResource(R.string.junk_empty_folder_hint)
                         } else {
-                            "Zero-byte leftover files (.nomedia / .keep protected)"
+                            stringResource(R.string.junk_empty_file_hint)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -459,7 +493,7 @@ internal fun JunkCategoryCard(
                         Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = if (category.kind == JunkKind.EMPTY_FOLDER) "Purge Folders" else "Purge Files",
+                            text = if (category.kind == JunkKind.EMPTY_FOLDER) stringResource(R.string.junk_purge_folders) else stringResource(R.string.junk_purge_files),
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1
                         )
@@ -510,7 +544,7 @@ internal fun JunkCategoryCard(
                 }
                 if (category.items.size > 20) {
                     Text(
-                        text = "…and ${category.items.size - 20} more",
+                        text = stringResource(R.string.junk_more_items, category.items.size - 20),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )

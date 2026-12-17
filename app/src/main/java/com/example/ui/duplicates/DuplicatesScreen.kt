@@ -10,28 +10,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Deselect
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,10 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.R
-import com.example.SafaiApp
-import com.example.core.DiagnosticsSubsystem
 import com.example.core.Formatters
-import com.example.core.SafeFileActions
 import com.example.data.scan.ScanState
 import com.example.data.scan.ScanStateHolder
 import com.example.data.settings.AppSettings
@@ -66,13 +48,8 @@ import com.example.di.viewModelFactory
 import com.example.domain.model.DuplicateGroupUi
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
-import com.example.ui.components.BatchAudioMetadataEditorDialog
-import com.example.ui.components.BatchMetadataAndRenameDialog
-import com.example.ui.components.CloudAiConsentDialog
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FastScrollThumb
-import com.example.ui.components.FilePreviewSheet
-import com.example.ui.components.MetadataEditorDialog
 import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafaiScreenScaffold
 import com.example.ui.components.SelectionBottomBar
@@ -80,12 +57,7 @@ import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.rangeDragSelectable
 import com.example.ui.components.safaiKeyboardShortcuts
-import com.example.ui.theme.CatAudio
-import com.example.ui.theme.CatImage
-import com.example.ui.theme.Gold400
 import com.example.ui.theme.Spacing
-import com.example.ui.theme.Success
-import com.example.ui.theme.Violet400
 import com.example.ui.theme.rememberSafaiHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -187,19 +159,19 @@ fun DuplicatesScreen(
         overflowActions = listOf(
             TopBarOverflowAction(
                 id = "dup_sort_space",
-                label = "Sort: Most space reclaimable",
+                label = stringResource(R.string.dup_sort_space),
                 icon = Icons.AutoMirrored.Rounded.Sort,
                 onClick = { viewModel.setSort(DupSort.MOST_SPACE) }
             ),
             TopBarOverflowAction(
                 id = "dup_sort_files",
-                label = "Sort: Most duplicate files",
+                label = stringResource(R.string.dup_sort_files),
                 icon = Icons.AutoMirrored.Rounded.Sort,
                 onClick = { viewModel.setSort(DupSort.MOST_FILES) }
             ),
             TopBarOverflowAction(
                 id = "dup_sort_name",
-                label = "Sort: File name (A-Z)",
+                label = stringResource(R.string.dup_sort_name),
                 icon = Icons.AutoMirrored.Rounded.Sort,
                 onClick = { viewModel.setSort(DupSort.NAME) }
             )
@@ -208,87 +180,20 @@ fun DuplicatesScreen(
             if (uiState.allGroups.isNotEmpty()) {
                 Box {
                     IconButton(onClick = { showBatchMenu = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Batch selection tools")
+                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = stringResource(R.string.dup_batch_tools_cd))
                     }
-                    DropdownMenu(
+                    DuplicatesBatchActionsMenu(
                         expanded = showBatchMenu,
-                        onDismissRequest = { showBatchMenu = false },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Keep Sharpest Photo") },
-                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = CatImage) },
-                            onClick = {
-                                showBatchMenu = false
-                                viewModel.selectSharpestPhotos { groupsCount ->
-                                    if (groupsCount > 0) {
-                                        onShowSnackbar("Selected sharpest keepers across $groupsCount photo group(s)")
-                                    } else {
-                                        onShowSnackbar("No image duplicate groups in current filter")
-                                    }
-                                }
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Keep Best Bitrate") },
-                            leadingIcon = { Icon(Icons.Rounded.Star, contentDescription = null, tint = Gold400) },
-                            onClick = { showBatchMenu = false; viewModel.selectBestBitrate() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Purge Copies (Keep Oldest)") },
-                            leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
-                            onClick = { showBatchMenu = false; viewModel.selectPurgeCopiesOldest() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Keep Complete Tags") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, tint = Violet400) },
-                            onClick = { showBatchMenu = false; viewModel.selectKeepCompleteTags() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Keep Newest") },
-                            leadingIcon = { Icon(Icons.Rounded.NewReleases, contentDescription = null) },
-                            onClick = { showBatchMenu = false; viewModel.selectKeepNewest() }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        DropdownMenuItem(
-                            text = { Text("Select All Duplicates") },
-                            leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null) },
-                            onClick = { showBatchMenu = false; viewModel.selectAllDuplicates() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Deselect All") },
-                            leadingIcon = { Icon(Icons.Rounded.Deselect, contentDescription = null) },
-                            onClick = { showBatchMenu = false; viewModel.deselectAllDuplicates() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Invert Selection") },
-                            leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
-                            onClick = { showBatchMenu = false; viewModel.invertSelection() }
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        DropdownMenuItem(
-                            text = { Text("Batch Rename & Tags") },
-                            leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null, tint = Success) },
-                            onClick = { showBatchMenu = false; showBatchRenameDialog = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Batch ID3 Tags") },
-                            leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null, tint = CatAudio) },
-                            onClick = {
-                                showBatchMenu = false
-                                val audioFiles = uiState.filteredGroups
-                                    .filter { it.category == MediaCategory.AUDIO }
-                                    .flatMap { g -> g.files.map { it.file } }
-                                    .distinctBy { it.path }
-                                if (audioFiles.isNotEmpty()) {
-                                    batchAudioTargetFiles = audioFiles
-                                    showBatchAudioMetadataDialog = true
-                                } else {
-                                    onShowSnackbar("No audio duplicate entries found in current filter")
-                                }
-                            }
-                        )
-                    }
+                        onDismiss = { showBatchMenu = false },
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        onOpenBatchRename = { showBatchRenameDialog = true },
+                        onOpenBatchAudioTags = { files ->
+                            batchAudioTargetFiles = files
+                            showBatchAudioMetadataDialog = true
+                        },
+                        onShowSnackbar = onShowSnackbar
+                    )
                 }
             }
         },
@@ -304,12 +209,12 @@ fun DuplicatesScreen(
                     onClear = viewModel::deselectAllDuplicates,
                     onDelete = {
                         if (scanState is ScanState.Running) {
-                            onShowSnackbar("Wait for the scan to finish")
+                            onShowSnackbar(context.getString(R.string.dup_wait_scan))
                         } else {
                             viewModel.setReviewSheetOpen(true)
                         }
                     },
-                    label = "Review & Clean"
+                    label = stringResource(R.string.dup_review_and_clean)
                 )
             }
         },
@@ -339,7 +244,7 @@ fun DuplicatesScreen(
                 illustrationRes = R.drawable.img_empty_clean,
                 title = stringResource(R.string.dup_empty_noscan_title),
                 message = stringResource(R.string.dup_empty_noscan_message),
-                actionLabel = "Scan Now",
+                actionLabel = stringResource(R.string.action_scan_now),
                 onAction = onNavigateToScan,
                 modifier = contentModifier
             )
@@ -413,6 +318,84 @@ fun DuplicatesScreen(
                 }
             }
 
+            fun androidx.compose.foundation.lazy.LazyListScope.controlsSection() {
+                addDuplicatesControlsSection(
+                    context = context,
+                    diagnostics = appContainer.diagnosticsLogger,
+                    uiState = uiState,
+                    scanState = scanState,
+                    dismissedTips = settings.dismissedTips,
+                    visibleGroups = visibleGroups,
+                    orderedVisibleGroupIds = orderedVisibleGroupIds,
+                    groupsById = groupsById,
+                    catOptions = catOptions,
+                    presetOptions = presetOptions,
+                    hasFilters = hasFilters,
+                    groupByFolder = groupByFolder,
+                    onSetGroupByFolder = { groupByFolder = it },
+                    onSearchFocusChange = { isSearchFocused = it },
+                    onSearchQueryChange = viewModel::setSearchQuery,
+                    onDismissTip = {
+                        coroutineScope.launch {
+                            appContainer.settingsRepository.update {
+                                it.copy(dismissedTips = it.dismissedTips + "tip_duplicates_longpress")
+                            }
+                        }
+                    },
+                    onSelectCategory = viewModel::setCategory,
+                    onResetFilters = viewModel::resetFilters,
+                    onToggleConfidence = viewModel::toggleConfidence,
+                    onApplyRulePreset = { preset -> viewModel.requestRulePresetPreview(preset) },
+                    onSelectRecommendedForCertain = viewModel::selectRecommendedForCertain,
+                    onOpenReviewSheet = { viewModel.setReviewSheetOpen(true) },
+                    onSetGroupSelection = viewModel::setGroupSelection,
+                    onSelectAllDuplicates = viewModel::selectAllDuplicates,
+                    onDeselectAllDuplicates = viewModel::deselectAllDuplicates,
+                    onSelectFormatFilter = viewModel::setFormatFilter,
+                    onShowSnackbar = onShowSnackbar
+                )
+            }
+
+            fun androidx.compose.foundation.lazy.LazyListScope.groupsList(
+                prefix: String,
+                showEmpty: Boolean
+            ) {
+                addDuplicateGroupListItems(
+                    headerPrefix = prefix,
+                    uiState = uiState,
+                    visibleGroups = visibleGroups,
+                    groupedVisible = groupedVisible,
+                    groupedByFolder = groupedByFolder,
+                    groupByFolder = groupByFolder,
+                    showEmptyStateInList = showEmpty,
+                    currentlyPlayingPath = currentlyPlayingPath,
+                    auditionProgressMs = auditionProgressMs,
+                    exoPlayer = exoPlayer,
+                    onSetCurrentlyPlayingPath = { currentlyPlayingPath = it },
+                    onToggleKeep = { group, path ->
+                        if (!viewModel.toggleFileKeep(group, path)) {
+                            onShowSnackbar("At least one file must be kept")
+                        }
+                    },
+                    onCompare = onNavigateToCompare,
+                    onNotDuplicate = handleNotDuplicate,
+                    onCleanGroup = handleCleanGroupClick,
+                    onSelectStrategy = viewModel::applyGroupStrategy,
+                    onEditTags = { fileToEditMetadata = it },
+                    onBatchEditTags = { files ->
+                        batchAudioTargetFiles = files
+                        showBatchAudioMetadataDialog = true
+                    },
+                    onInspectFile = { previewingFile = it },
+                    onShowMessage = onShowSnackbar,
+                    onIgnoreFolder = handleIgnoreFolder,
+                    onAiPickBest = handleAiPickBest,
+                    onResetFilters = viewModel::resetFilters,
+                    onToggleFolderSelection = viewModel::setFolderGroupSelection,
+                    onLoadMore = { renderLimit += 500 }
+                )
+            }
+
             TwoPaneSplitLayout(
                 modifier = contentModifier,
                 primaryWeight = 0.42f,
@@ -423,43 +406,7 @@ fun DuplicatesScreen(
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                         contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                     ) {
-                        addDuplicatesControlsSection(
-                            context = context,
-                            diagnostics = appContainer.diagnosticsLogger,
-                            uiState = uiState,
-                            scanState = scanState,
-                            dismissedTips = settings.dismissedTips,
-                            visibleGroups = visibleGroups,
-                            orderedVisibleGroupIds = orderedVisibleGroupIds,
-                            groupsById = groupsById,
-                            catOptions = catOptions,
-                            presetOptions = presetOptions,
-                            hasFilters = hasFilters,
-                            groupByFolder = groupByFolder,
-                            onSetGroupByFolder = { groupByFolder = it },
-                            onSearchFocusChange = { isSearchFocused = it },
-                            onSearchQueryChange = viewModel::setSearchQuery,
-                            onDismissTip = {
-                                coroutineScope.launch {
-                                    appContainer.settingsRepository.update {
-                                        it.copy(dismissedTips = it.dismissedTips + "tip_duplicates_longpress")
-                                    }
-                                }
-                            },
-                            onSelectCategory = viewModel::setCategory,
-                            onResetFilters = viewModel::resetFilters,
-                            onToggleConfidence = viewModel::toggleConfidence,
-                            onApplyRulePreset = { preset ->
-                                viewModel.requestRulePresetPreview(preset)
-                            },
-                            onSelectRecommendedForCertain = viewModel::selectRecommendedForCertain,
-                            onOpenReviewSheet = { viewModel.setReviewSheetOpen(true) },
-                            onSetGroupSelection = viewModel::setGroupSelection,
-                            onSelectAllDuplicates = viewModel::selectAllDuplicates,
-                            onDeselectAllDuplicates = viewModel::deselectAllDuplicates,
-                            onSelectFormatFilter = viewModel::setFormatFilter,
-                            onShowSnackbar = onShowSnackbar
-                        )
+                        controlsSection()
                     }
                 },
                 secondaryPane = {
@@ -468,8 +415,8 @@ fun DuplicatesScreen(
                             icon = Icons.Rounded.SearchOff,
                             illustrationRes = R.drawable.img_empty_clean,
                             title = stringResource(R.string.dup_empty_title),
-                            message = "No duplicate files match your filter or search criteria.",
-                            actionLabel = "Reset Filters",
+                            message = stringResource(R.string.dup_no_filter_matches),
+                            actionLabel = stringResource(R.string.dup_reset_filters),
                             onAction = viewModel::resetFilters,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -506,40 +453,7 @@ fun DuplicatesScreen(
                                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                                 contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                             ) {
-                                addDuplicateGroupListItems(
-                                    headerPrefix = "dup_wide",
-                                    uiState = uiState,
-                                    visibleGroups = visibleGroups,
-                                    groupedVisible = groupedVisible,
-                                    groupedByFolder = groupedByFolder,
-                                    groupByFolder = groupByFolder,
-                                    showEmptyStateInList = false,
-                                    currentlyPlayingPath = currentlyPlayingPath,
-                                    auditionProgressMs = auditionProgressMs,
-                                    exoPlayer = exoPlayer,
-                                    onSetCurrentlyPlayingPath = { currentlyPlayingPath = it },
-                                    onToggleKeep = { group, path ->
-                                        if (!viewModel.toggleFileKeep(group, path)) {
-                                            onShowSnackbar("At least one file must be kept")
-                                        }
-                                    },
-                                    onCompare = onNavigateToCompare,
-                                    onNotDuplicate = handleNotDuplicate,
-                                    onCleanGroup = handleCleanGroupClick,
-                                    onSelectStrategy = viewModel::applyGroupStrategy,
-                                    onEditTags = { fileToEditMetadata = it },
-                                    onBatchEditTags = { files ->
-                                        batchAudioTargetFiles = files
-                                        showBatchAudioMetadataDialog = true
-                                    },
-                                    onInspectFile = { previewingFile = it },
-                                    onShowMessage = onShowSnackbar,
-                                    onIgnoreFolder = handleIgnoreFolder,
-                                    onAiPickBest = handleAiPickBest,
-                                    onResetFilters = viewModel::resetFilters,
-                                    onToggleFolderSelection = viewModel::setFolderGroupSelection,
-                                    onLoadMore = { renderLimit += 500 }
-                                )
+                                groupsList(prefix = "dup_wide", showEmpty = false)
                             }
                             FastScrollThumb(
                                 listState = dupListState,
@@ -555,249 +469,42 @@ fun DuplicatesScreen(
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                         contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                     ) {
-                        addDuplicatesControlsSection(
-                            context = context,
-                            diagnostics = appContainer.diagnosticsLogger,
-                            uiState = uiState,
-                            scanState = scanState,
-                            dismissedTips = settings.dismissedTips,
-                            visibleGroups = visibleGroups,
-                            orderedVisibleGroupIds = orderedVisibleGroupIds,
-                            groupsById = groupsById,
-                            catOptions = catOptions,
-                            presetOptions = presetOptions,
-                            hasFilters = hasFilters,
-                            groupByFolder = groupByFolder,
-                            onSetGroupByFolder = { groupByFolder = it },
-                            onSearchFocusChange = { isSearchFocused = it },
-                            onSearchQueryChange = viewModel::setSearchQuery,
-                            onDismissTip = {
-                                coroutineScope.launch {
-                                    appContainer.settingsRepository.update {
-                                        it.copy(dismissedTips = it.dismissedTips + "tip_duplicates_longpress")
-                                    }
-                                }
-                            },
-                            onSelectCategory = viewModel::setCategory,
-                            onResetFilters = viewModel::resetFilters,
-                            onToggleConfidence = viewModel::toggleConfidence,
-                            onApplyRulePreset = { preset ->
-                                viewModel.requestRulePresetPreview(preset)
-                            },
-                            onSelectRecommendedForCertain = viewModel::selectRecommendedForCertain,
-                            onOpenReviewSheet = { viewModel.setReviewSheetOpen(true) },
-                            onSetGroupSelection = viewModel::setGroupSelection,
-                            onSelectAllDuplicates = viewModel::selectAllDuplicates,
-                            onDeselectAllDuplicates = viewModel::deselectAllDuplicates,
-                            onSelectFormatFilter = viewModel::setFormatFilter,
-                            onShowSnackbar = onShowSnackbar
-                        )
-                        addDuplicateGroupListItems(
-                            headerPrefix = "dup_compact",
-                            uiState = uiState,
-                            visibleGroups = visibleGroups,
-                            groupedVisible = groupedVisible,
-                            groupedByFolder = groupedByFolder,
-                            groupByFolder = groupByFolder,
-                            showEmptyStateInList = true,
-                            currentlyPlayingPath = currentlyPlayingPath,
-                            auditionProgressMs = auditionProgressMs,
-                            exoPlayer = exoPlayer,
-                            onSetCurrentlyPlayingPath = { currentlyPlayingPath = it },
-                            onToggleKeep = { group, path ->
-                                if (!viewModel.toggleFileKeep(group, path)) {
-                                    onShowSnackbar("At least one file must be kept")
-                                }
-                            },
-                            onCompare = onNavigateToCompare,
-                            onNotDuplicate = handleNotDuplicate,
-                            onCleanGroup = handleCleanGroupClick,
-                            onSelectStrategy = viewModel::applyGroupStrategy,
-                            onEditTags = { fileToEditMetadata = it },
-                            onBatchEditTags = { files ->
-                                batchAudioTargetFiles = files
-                                showBatchAudioMetadataDialog = true
-                            },
-                            onInspectFile = { previewingFile = it },
-                            onShowMessage = onShowSnackbar,
-                            onIgnoreFolder = handleIgnoreFolder,
-                            onAiPickBest = handleAiPickBest,
-                            onResetFilters = viewModel::resetFilters,
-                            onToggleFolderSelection = viewModel::setFolderGroupSelection,
-                            onLoadMore = { renderLimit += 500 }
-                        )
+                        controlsSection()
+                        groupsList(prefix = "dup_compact", showEmpty = true)
                     }
                 }
             )
         }
     }
 
-    previewingFile?.let { file ->
-        FilePreviewSheet(
-            file = file,
-            onDismiss = { previewingFile = null },
-            onOpen = {
-                val res = SafeFileActions.openFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
-                if (!res.success && res.message != null) onShowSnackbar(res.message)
-            },
-            onShare = {
-                val res = SafeFileActions.shareFile(context, File(file.path), file.mime, appContainer.diagnosticsLogger, uriString = file.uri)
-                if (!res.success && res.message != null) onShowSnackbar(res.message)
-            },
-            onRename = { newName -> viewModel.renameFile(file.path, newName, onShowSnackbar) }
-        )
-    }
-
-    groupToConfirmClean?.let { group ->
-        CleanSingleGroupDialog(
-            group = group,
-            fileKeepOverrides = uiState.fileKeepOverrides,
-            onConfirmClean = { target ->
-                groupToConfirmClean = null
-                if (currentlyPlayingPath != null) {
-                    runCatching { exoPlayer?.stop() }.onFailure {
-                        appContainer.diagnosticsLogger.logWarning(DiagnosticsSubsystem.TRASH, "Audio player stop failed", it.message)
-                    }
-                    currentlyPlayingPath = null
-                }
-                viewModel.cleanGroup(target) { batch ->
-                    if (batch.failed.isNotEmpty() && batch.succeeded.isEmpty()) {
-                        onShowSnackbar("Could not clean: ${batch.failed.first()}")
-                    } else {
-                        onShowSnackbarWithAction("Moved ${batch.succeeded.size} files to Recycle Bin", "Undo") {
-                            viewModel.undoTrash(batch.succeeded.map { it.id })
-                        }
-                    }
-                }
-            },
-            onDismiss = { groupToConfirmClean = null }
-        )
-    }
-
-    if (showConfirmDeleteForeverDialog) {
-        DeleteForeverConfirmDialog(
-            selectedCount = uiState.totalSelectedCount,
-            selectedBytes = uiState.totalSelectedBytes,
-            onConfirmDeleteForever = {
-                showConfirmDeleteForeverDialog = false
-                viewModel.setReviewSheetOpen(false)
-                if (currentlyPlayingPath != null) {
-                    runCatching { exoPlayer?.stop() }
-                    currentlyPlayingPath = null
-                }
-                viewModel.cleanAllSelected(permanent = true) { batch ->
-                    onShowSnackbar("Permanently deleted ${Formatters.formatBytes(batch.bytes)}")
-                }
-            },
-            onDismiss = { showConfirmDeleteForeverDialog = false }
-        )
-    }
-
-    fileToEditMetadata?.let { targetFile ->
-        MetadataEditorDialog(
-            mediaFile = targetFile,
-            onSave = { path, title, artist, album ->
-                viewModel.updateMetadata(path, title, artist, album) {
-                    onShowSnackbar("Updated tags for ${targetFile.name}")
-                }
-                fileToEditMetadata = null
-            },
-            onDismiss = { fileToEditMetadata = null }
-        )
-    }
-
-    if (uiState.reviewSheetOpen) {
-        DuplicatesReviewBottomSheet(
-            selectedCount = uiState.totalSelectedCount,
-            selectedBytes = uiState.totalSelectedBytes,
-            onMoveToRecycleBin = {
-                if (currentlyPlayingPath != null) {
-                    runCatching { exoPlayer?.stop() }
-                    currentlyPlayingPath = null
-                }
-                viewModel.cleanAllSelected(permanent = false) { batch ->
-                    onShowSnackbarWithAction("Moved ${batch.succeeded.size} files to Recycle Bin", "Undo") {
-                        viewModel.undoTrash(batch.succeeded.map { it.id })
-                    }
-                }
-            },
-            onRequestDeleteForever = { showConfirmDeleteForeverDialog = true },
-            onDismiss = { viewModel.setReviewSheetOpen(false) }
-        )
-    }
-
-    if (showBatchRenameDialog) {
-        val filesToBatch = uiState.filteredGroups.flatMap { g -> g.files.map { it.file } }.distinctBy { it.path }
-        BatchMetadataAndRenameDialog(
-            files = filesToBatch,
-            onApplyRenames = { renames ->
-                coroutineScope.launch {
-                    val container = (context.applicationContext as SafaiApp).container
-                    var renamedCount = 0
-                    renames.forEach { (oldPath, newName) ->
-                        if (File(oldPath).name != newName && container.fileRepository.renameFile(oldPath, newName)) {
-                            renamedCount++
-                        }
-                    }
-                    onShowSnackbar("Successfully renamed $renamedCount file(s)")
-                }
-            },
-            onApplyMetadata = { paths, artist, album ->
-                coroutineScope.launch {
-                    val container = (context.applicationContext as SafaiApp).container
-                    container.fileRepository.batchUpdateMetadata(paths, artist, album)
-                    onShowSnackbar("Updated tags for ${paths.size} file(s)")
-                }
-            },
-            onDismiss = { showBatchRenameDialog = false }
-        )
-    }
-
-    if (showBatchAudioMetadataDialog && batchAudioTargetFiles.isNotEmpty()) {
-        BatchAudioMetadataEditorDialog(
-            selectedFiles = batchAudioTargetFiles,
-            onSaveBatch = { updates ->
-                viewModel.updateBatchFullAudioMetadata(updates) {
-                    onShowSnackbar("Saved ID3 tags (Title, Artist, Album, Year) for ${updates.size} audio file(s)")
-                }
-                showBatchAudioMetadataDialog = false
-            },
-            onDismiss = { showBatchAudioMetadataDialog = false },
-            onAiSuggestTags = { files -> appContainer.geminiAdvisorService.suggestAudioTagsBatch(files) },
-            cloudAiEnabled = settings.cloudAiEnabled,
-            onAllowCloudAi = {
-                appContainer.settingsRepository.update { s ->
-                    s.copy(cloudAiEnabled = true, cloudAiConsentGrantedAtMs = System.currentTimeMillis())
-                }
-            }
-        )
-    }
-
-    pendingAiGroupForConsent?.let { consentGroup ->
-        CloudAiConsentDialog(
-            featureTitle = "AI Pick Best Shot",
-            sharedDataSummary = "Sends up to 5 downscaled candidate photo thumbnails (max 768px) and filenames from this group to Gemini to recommend the sharpest frame.",
-            onAllowAndContinue = {
-                pendingAiGroupForConsent = null
-                coroutineScope.launch {
-                    appContainer.settingsRepository.update { s ->
-                        s.copy(cloudAiEnabled = true, cloudAiConsentGrantedAtMs = System.currentTimeMillis())
-                    }
-                    viewModel.aiPickBestForGroup(consentGroup, appContainer.geminiAdvisorService) { msg -> onShowSnackbar(msg) }
-                }
-            },
-            onDismiss = { pendingAiGroupForConsent = null }
-        )
-    }
-
-    pendingPresetPreview?.let { preview ->
-        RulePresetPreviewDialog(
-            preview = preview,
-            onConfirm = {
-                viewModel.confirmRulePresetPreview()
-                onShowSnackbar("Applied '${preview.preset.label}' keeper rule")
-            },
-            onDismiss = viewModel::dismissRulePresetPreview
-        )
-    }
+    DuplicatesDialogsHost(
+        context = context,
+        coroutineScope = coroutineScope,
+        diagnosticsLogger = appContainer.diagnosticsLogger,
+        settings = settings,
+        uiState = uiState,
+        viewModel = viewModel,
+        exoPlayer = exoPlayer,
+        currentlyPlayingPath = currentlyPlayingPath,
+        onClearCurrentlyPlayingPath = { currentlyPlayingPath = null },
+        previewingFile = previewingFile,
+        onDismissPreview = { previewingFile = null },
+        groupToConfirmClean = groupToConfirmClean,
+        onDismissGroupConfirm = { groupToConfirmClean = null },
+        showConfirmDeleteForeverDialog = showConfirmDeleteForeverDialog,
+        onRequestDeleteForever = { showConfirmDeleteForeverDialog = true },
+        onDismissDeleteForever = { showConfirmDeleteForeverDialog = false },
+        fileToEditMetadata = fileToEditMetadata,
+        onDismissEditMetadata = { fileToEditMetadata = null },
+        showBatchRenameDialog = showBatchRenameDialog,
+        onDismissBatchRename = { showBatchRenameDialog = false },
+        showBatchAudioMetadataDialog = showBatchAudioMetadataDialog,
+        batchAudioTargetFiles = batchAudioTargetFiles,
+        onDismissBatchAudio = { showBatchAudioMetadataDialog = false },
+        pendingAiGroupForConsent = pendingAiGroupForConsent,
+        onDismissAiConsent = { pendingAiGroupForConsent = null },
+        pendingPresetPreview = pendingPresetPreview,
+        onShowSnackbar = onShowSnackbar,
+        onShowSnackbarWithAction = onShowSnackbarWithAction
+    )
 }

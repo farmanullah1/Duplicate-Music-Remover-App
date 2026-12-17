@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,70 +16,48 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.testTag
-import com.example.core.Formatters
 import com.example.data.ai.SuggestedAudioTag
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.Danger
-import com.example.ui.theme.Gold400
-import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Spacing
-import com.example.ui.theme.Success
-import com.example.ui.theme.Warning
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
 data class EntryMetadataState(
     var title: String = "",
@@ -90,11 +66,6 @@ data class EntryMetadataState(
     var year: String = ""
 )
 
-/**
- * High-performance, expressive batch ID3 audio metadata editor dialog.
- * Enables editing Title, Artist, Album, and Year for selected duplicate audio entries,
- * supporting both uniform multi-track application and track-by-track per-entry editing.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchAudioMetadataEditorDialog(
@@ -109,7 +80,6 @@ fun BatchAudioMetadataEditorDialog(
 
     val scope = rememberCoroutineScope()
 
-    // 0: Apply to All (Batch), 1: Per-Entry Form
     var selectedTab by remember { mutableIntStateOf(0) }
     var isAiSuggesting by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
@@ -118,7 +88,6 @@ fun BatchAudioMetadataEditorDialog(
     var aiRevision by remember { mutableIntStateOf(0) }
     var showCloudAiConsent by remember { mutableStateOf(false) }
 
-    // Uniform batch inputs
     var batchTitle by remember { mutableStateOf("") }
     var batchArtist by remember { mutableStateOf("") }
     var batchAlbum by remember { mutableStateOf("") }
@@ -129,7 +98,6 @@ fun BatchAudioMetadataEditorDialog(
     var applyAlbumToAll by remember { mutableStateOf(true) }
     var applyYearToAll by remember { mutableStateOf(true) }
 
-    // Per-entry states map (path -> EntryMetadataState)
     val entryStates = remember(selectedFiles) {
         val map = mutableStateMapOf<String, EntryMetadataState>()
         for (f in selectedFiles) {
@@ -147,7 +115,6 @@ fun BatchAudioMetadataEditorDialog(
         map
     }
 
-    // Auto-prepopulate common artist / album if all or majority share it
     LaunchedEffect(selectedFiles) {
         val commonArt = selectedFiles.mapNotNull { it.artist }.groupBy { it }.maxByOrNull { it.value.size }?.key
         val commonAlb = selectedFiles.mapNotNull { it.album }.groupBy { it }.maxByOrNull { it.value.size }?.key
@@ -215,8 +182,8 @@ fun BatchAudioMetadataEditorDialog(
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 620.dp)
                 .heightIn(max = 720.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(28.dp)),
+                .clip(RoundedCornerShape(GlassTokens.SheetCornerRadius))
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(GlassTokens.SheetCornerRadius)),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -225,7 +192,6 @@ fun BatchAudioMetadataEditorDialog(
                     .padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
-                // Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +204,7 @@ fun BatchAudioMetadataEditorDialog(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                                 .background(CatAudio.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -263,12 +229,11 @@ fun BatchAudioMetadataEditorDialog(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close")
                     }
                 }
 
-                // Mode Tabs
                 GlassSegmentedControl(
                     options = listOf(0 to "Apply to All", 1 to "Per-Entry Form"),
                     selectedId = selectedTab,
@@ -299,8 +264,8 @@ fun BatchAudioMetadataEditorDialog(
                                     )
                                 }
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.testTag("batch_id3_ai_suggest_btn")
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("batch_id3_ai_suggest_btn")
                         )
 
                         if (preAiSnapshot != null) {
@@ -317,8 +282,8 @@ fun BatchAudioMetadataEditorDialog(
                                 leadingIcon = {
                                     Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.testTag("batch_id3_ai_revert_btn")
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("batch_id3_ai_revert_btn")
                             )
                         }
                     }
@@ -326,7 +291,7 @@ fun BatchAudioMetadataEditorDialog(
 
                 aiError?.let { errMsg ->
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = Danger.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, Danger.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
@@ -340,111 +305,28 @@ fun BatchAudioMetadataEditorDialog(
                     }
                 }
 
-                // Tab Content
                 Box(modifier = Modifier.weight(1f, fill = false)) {
                     if (selectedTab == 0) {
-                        // UNIFORM / BATCH FORM
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            item {
-                                Text(
-                                    text = "Select which ID3 tags to apply across all ${selectedFiles.size} duplicate entries:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            // 1. Title Input
-                            item {
-                                TagInputRow(
-                                    enabled = applyTitleToAll,
-                                    onToggle = { applyTitleToAll = it },
-                                    label = "Title",
-                                    icon = Icons.Rounded.MusicNote,
-                                    value = batchTitle,
-                                    onValueChange = { batchTitle = it },
-                                    placeholder = "Leave unchecked to retain individual titles"
-                                )
-                            }
-
-                            // 2. Artist Input
-                            item {
-                                TagInputRow(
-                                    enabled = applyArtistToAll,
-                                    onToggle = { applyArtistToAll = it },
-                                    label = "Artist",
-                                    icon = Icons.Rounded.Person,
-                                    value = batchArtist,
-                                    onValueChange = { batchArtist = it },
-                                    placeholder = "e.g. Queen, Daft Punk"
-                                )
-                            }
-
-                            // 3. Album Input
-                            item {
-                                TagInputRow(
-                                    enabled = applyAlbumToAll,
-                                    onToggle = { applyAlbumToAll = it },
-                                    label = "Album",
-                                    icon = Icons.Rounded.Album,
-                                    value = batchAlbum,
-                                    onValueChange = { batchAlbum = it },
-                                    placeholder = "e.g. Discovery, A Night at the Opera"
-                                )
-                            }
-
-                            // 4. Year Input
-                            item {
-                                TagInputRow(
-                                    enabled = applyYearToAll,
-                                    onToggle = { applyYearToAll = it },
-                                    label = "Year",
-                                    icon = Icons.Rounded.DateRange,
-                                    value = batchYear,
-                                    onValueChange = { if (it.length <= 4) batchYear = it },
-                                    placeholder = "e.g. 2024, 1997",
-                                    keyboardType = KeyboardType.Number
-                                )
-                            }
-
-                            // Quick Assistant Presets
-                            item {
-                                Spacer(Modifier.height(Spacing.xxs))
-                                Text("Smart Tag Tools", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                                ) {
-                                    AssistChip(
-                                        onClick = {
-                                            val first = selectedFiles.firstOrNull()?.name?.substringBeforeLast('.') ?: ""
-                                            if (first.contains(" - ")) {
-                                                val parts = first.split(" - ", limit = 2)
-                                                batchArtist = parts[0].trim()
-                                                batchTitle = parts[1].trim()
-                                                applyArtistToAll = true
-                                            }
-                                        },
-                                        label = { Text("Extract from Filename") },
-                                        leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-
-                                    AssistChip(
-                                        onClick = {
-                                            batchYear = Calendar.getInstance().get(Calendar.YEAR).toString()
-                                            applyYearToAll = true
-                                        },
-                                        label = { Text("Set Current Year") },
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                }
-                            }
-                        }
+                        BatchAudioUniformForm(
+                            selectedFiles = selectedFiles,
+                            batchTitle = batchTitle,
+                            onBatchTitleChange = { batchTitle = it },
+                            applyTitleToAll = applyTitleToAll,
+                            onToggleTitle = { applyTitleToAll = it },
+                            batchArtist = batchArtist,
+                            onBatchArtistChange = { batchArtist = it },
+                            applyArtistToAll = applyArtistToAll,
+                            onToggleArtist = { applyArtistToAll = it },
+                            batchAlbum = batchAlbum,
+                            onBatchAlbumChange = { batchAlbum = it },
+                            applyAlbumToAll = applyAlbumToAll,
+                            onToggleAlbum = { applyAlbumToAll = it },
+                            batchYear = batchYear,
+                            onBatchYearChange = { batchYear = it },
+                            applyYearToAll = applyYearToAll,
+                            onToggleYear = { applyYearToAll = it }
+                        )
                     } else {
-                        // PER-ENTRY FORM LIST
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(Spacing.md),
                             modifier = Modifier.fillMaxWidth()
@@ -494,24 +376,24 @@ fun BatchAudioMetadataEditorDialog(
                     }
                 }
 
-                // Footer Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
-                        Text("Cancel")
+                        Text("Cancel", maxLines = 1)
                     }
 
                     Button(
                         onClick = {
                             val resultMap = mutableMapOf<String, EntryMetadataState>()
                             if (selectedTab == 0) {
-                                // Apply batch fields to all
                                 for (f in selectedFiles) {
                                     val current = entryStates[f.path] ?: EntryMetadataState()
                                     resultMap[f.path] = EntryMetadataState(
@@ -522,7 +404,6 @@ fun BatchAudioMetadataEditorDialog(
                                     )
                                 }
                             } else {
-                                // Per-entry edits
                                 for (f in selectedFiles) {
                                     val s = entryStates[f.path] ?: EntryMetadataState()
                                     resultMap[f.path] = s.copy()
@@ -531,12 +412,14 @@ fun BatchAudioMetadataEditorDialog(
                             onSaveBatch(resultMap)
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
                         Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Save Tags")
+                        Text("Save Tags", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -557,242 +440,4 @@ fun BatchAudioMetadataEditorDialog(
             onDismiss = { showCloudAiConsent = false }
         )
     }
-}
-
-@Composable
-private fun TagInputRow(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    keyboardType: KeyboardType = KeyboardType.Text
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-    ) {
-        Checkbox(
-            checked = enabled,
-            onCheckedChange = onToggle,
-            colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-        )
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
-            leadingIcon = {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            enabled = enabled,
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(14.dp),
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Words,
-                keyboardType = keyboardType
-            )
-        )
-    }
-}
-
-@Composable
-private fun EntryCardForm(
-    index: Int,
-    file: MediaFile,
-    state: EntryMetadataState,
-    aiRevision: Int,
-    aiNote: String?,
-    onCopyFromFirst: (() -> Unit)?,
-    onAutoClean: () -> Unit
-) {
-    var title by remember(file.path, aiRevision) { mutableStateOf(state.title) }
-    var artist by remember(file.path, aiRevision) { mutableStateOf(state.artist) }
-    var album by remember(file.path, aiRevision) { mutableStateOf(state.album) }
-    var year by remember(file.path, aiRevision) { mutableStateOf(state.year) }
-
-    LaunchedEffect(state.title, state.artist, state.album, state.year, aiRevision) {
-        title = state.title
-        artist = state.artist
-        album = state.album
-        year = state.year
-    }
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            // Entry Header Info
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(index.toString(), style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    Text(
-                        text = file.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Text(
-                    text = "${file.extension.uppercase()} · ${file.bitrateKbps ?: 128} kbps · ${Formatters.formatBytes(file.sizeBytes)}",
-                    style = MonoMetricStyle.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (!aiNote.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
-                ) {
-                    Text(
-                        text = "AI · $aiNote",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.xxs))
-
-            // Text Input Form: Title & Artist
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = {
-                        title = it
-                        state.title = it
-                    },
-                    label = { Text("Title") },
-                    leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp), tint = CatAudio) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.2f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = artist,
-                    onValueChange = {
-                        artist = it
-                        state.artist = it
-                    },
-                    label = { Text("Artist") },
-                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-
-            // Text Input Form: Album & Year
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                OutlinedTextField(
-                    value = album,
-                    onValueChange = {
-                        album = it
-                        state.album = it
-                    },
-                    label = { Text("Album") },
-                    leadingIcon = { Icon(Icons.Rounded.Album, contentDescription = null, modifier = Modifier.size(18.dp), tint = Gold400) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.4f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                OutlinedTextField(
-                    value = year,
-                    onValueChange = {
-                        if (it.length <= 4) {
-                            year = it
-                            state.year = it
-                        }
-                    },
-                    label = { Text("Year") },
-                    leadingIcon = { Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(18.dp), tint = Warning) },
-                    singleLine = true,
-                    modifier = Modifier.weight(0.8f),
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-            }
-
-            // Action chips per entry
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                if (onCopyFromFirst != null) {
-                    AssistChip(
-                        onClick = {
-                            onCopyFromFirst()
-                            artist = state.artist
-                            album = state.album
-                            year = state.year
-                        },
-                        label = { Text("Copy from 1st entry", fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-
-                AssistChip(
-                    onClick = {
-                        onAutoClean()
-                        title = state.title
-                        artist = state.artist
-                    },
-                    label = { Text("Clean from filename", fontSize = 11.sp) },
-                    leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                    shape = RoundedCornerShape(8.dp)
-                )
-            }
-        }
-    }
-}
-
-private fun extractYearFromText(text: String): String? {
-    val regex = Regex("\\b(19[5-9][0-9]|20[0-2][0-9])\\b")
-    return regex.find(text)?.value
 }

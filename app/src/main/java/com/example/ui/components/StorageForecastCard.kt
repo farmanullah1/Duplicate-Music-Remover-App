@@ -209,7 +209,7 @@ fun StorageForecastCard(
                 // Days to Full
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -329,7 +329,7 @@ fun StorageForecastCard(
                     .fillMaxWidth()
                     .background(
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
                     )
                     .padding(12.dp)
             ) {

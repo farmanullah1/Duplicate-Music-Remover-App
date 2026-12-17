@@ -6,8 +6,7 @@
 -keepclassmembers class * extends androidx.lifecycle.ViewModel {
     <init>(...);
 }
--keep class com.example.data.db.entity.** { *; }
--keep class com.example.data.db.dao.** { *; }
+-keep class com.example.data.db.** { *; }
 -keep class com.example.domain.model.** { *; }
 
 # Coroutines & DataStore

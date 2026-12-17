@@ -107,7 +107,7 @@
                 android:value="android.service.quicksettings.CATEGORY_UTILITIES" />
         </service>
 
-        <!-- Widgets (file 09) -->
+        <!-- Widgets -->
         <receiver
             android:name=".widget.StorageWidgetReceiver"
             android:exported="true">

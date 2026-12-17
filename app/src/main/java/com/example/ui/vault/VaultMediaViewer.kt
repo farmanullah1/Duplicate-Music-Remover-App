@@ -237,7 +237,8 @@ fun VaultMediaViewerDialog(
     }
 }
 
-@OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VaultMediaViewerContent(
     item: VaultItemEntity,

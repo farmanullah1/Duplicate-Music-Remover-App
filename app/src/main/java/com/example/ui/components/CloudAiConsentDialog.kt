@@ -14,8 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.Spacing
 
 @Composable
@@ -28,19 +30,19 @@ fun CloudAiConsentDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.AutoAwesome,
-        title = "Allow Optional Cloud AI?",
+        title = stringResource(R.string.cloud_ai_title),
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Text(
-                    text = "Safai stays 100% offline by default. When you tap \"$featureTitle\", only the selected details below are sent to Gemini:",
+                    text = stringResource(R.string.cloud_ai_intro, featureTitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -65,7 +67,7 @@ fun CloudAiConsentDialog(
                     }
                 }
                 Text(
-                    text = "No background uploads ever occur. You can turn Cloud AI off anytime in Settings → Privacy Center.",
+                    text = stringResource(R.string.cloud_ai_footer),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -79,7 +81,7 @@ fun CloudAiConsentDialog(
                     .heightIn(min = 48.dp)
                     .testTag("cloud_ai_consent_allow_btn")
             ) {
-                Text("Allow & Continue")
+                Text(stringResource(R.string.cloud_ai_allow))
             }
         },
         dismissButton = {
@@ -90,7 +92,7 @@ fun CloudAiConsentDialog(
                     .heightIn(min = 48.dp)
                     .testTag("cloud_ai_consent_decline_btn")
             ) {
-                Text("Not Now")
+                Text(stringResource(R.string.cloud_ai_not_now))
             }
         }
     )

@@ -15,10 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.settings.AppSettings
 import com.example.data.settings.LightSurfaceStyle
 import com.example.data.settings.ThemeMode
@@ -51,7 +53,7 @@ fun DualThemePreviewCard(
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Text(
-            text = "Live Light & Dark Preview",
+            text = stringResource(R.string.appearance_preview_title),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -93,7 +95,7 @@ private fun MiniThemeSurfaceTile(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
         color = scheme.background,
         border = BorderStroke(borderWidth, borderColor)
     ) {
@@ -111,9 +113,12 @@ private fun MiniThemeSurfaceTile(
                     fontSize = (11f * fontFactor).sp,
                     fontWeight = FontWeight.Bold,
                     color = scheme.onBackground,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isActive) {
+                    Spacer(Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
                             .size(16.dp)
@@ -123,7 +128,7 @@ private fun MiniThemeSurfaceTile(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Check,
-                            contentDescription = "Active",
+                            contentDescription = stringResource(R.string.action_active),
                             tint = scheme.onPrimary,
                             modifier = Modifier.size(11.dp)
                         )
@@ -132,7 +137,7 @@ private fun MiniThemeSurfaceTile(
             }
 
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 color = scheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, scheme.outlineVariant)
             ) {
@@ -141,25 +146,32 @@ private fun MiniThemeSurfaceTile(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = "1.4 GB",
                             style = MonoMetricStyle.copy(
                                 fontSize = (12f * fontFactor).sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = scheme.onSurface
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Safe to clean",
                             fontSize = (9f * fontFactor).sp,
-                            color = scheme.onSurfaceVariant
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = scheme.primaryContainer
                     ) {
                         Text(
@@ -167,6 +179,7 @@ private fun MiniThemeSurfaceTile(
                             fontSize = (10f * fontFactor).sp,
                             fontWeight = FontWeight.Bold,
                             color = scheme.onPrimaryContainer,
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
@@ -188,7 +201,7 @@ fun LightSurfaceStyleSelector(
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Text(
-            text = "Light Mode Canvas",
+            text = stringResource(R.string.appearance_light_mode_canvas),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -203,7 +216,8 @@ fun LightSurfaceStyleSelector(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
                         .clickable {
                             haptics.tap()
                             onSelect(style)
@@ -212,7 +226,7 @@ fun LightSurfaceStyleSelector(
                             if (style == LightSurfaceStyle.WARM_PAPER) "light_surface_warm_paper"
                             else "light_surface_crisp"
                         ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
@@ -238,17 +252,21 @@ fun LightSurfaceStyleSelector(
                                     .background(swatchText.copy(alpha = 0.7f))
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = style.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = if (style == LightSurfaceStyle.WARM_PAPER) "Soft low-glare" else "Bright clarity",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -299,7 +317,7 @@ fun NightScheduleHoursPicker(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Night Schedule Hours",
+                        text = stringResource(R.string.appearance_night_schedule),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -395,7 +413,7 @@ private fun HourStepperBox(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {

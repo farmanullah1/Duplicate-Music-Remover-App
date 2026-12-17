@@ -1,9 +1,7 @@
 package com.example.ui.folders
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,23 +21,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,14 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -73,26 +59,18 @@ import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FastScrollThumb
 import com.example.ui.components.FilePreviewSheet
-import com.example.ui.components.GlassDialog
-import com.example.ui.components.IconBadge
-import com.example.ui.components.OneTapIgnoreFolderButton
 import com.example.ui.components.PreScanGuardDialog
 import com.example.ui.components.QuickFilterOption
-import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
 import com.example.ui.components.SafaiStickyHeader
-import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.SelectionBottomBar
-import com.example.ui.components.ThumbnailImage
 import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.UnifiedFilterBar
 import com.example.ui.components.dragMultiselect
 import com.example.ui.components.safaiKeyboardShortcuts
 import com.example.ui.theme.GlassTokens
-import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
-import com.example.ui.theme.Success
 import com.example.ui.theme.rememberSafaiHaptics
 import java.io.File
 
@@ -304,45 +282,6 @@ fun QuickFolderCleanerScreen(
             QuickFolderAgeFilter.entries.map { QuickFilterOption(it, it.label) }
         }
 
-        val summaryCard: @Composable () -> Unit = {
-            SafaiCard(tonal = true) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        IconBadge(
-                            icon = Icons.Rounded.FolderSpecial,
-                            tint = MaterialTheme.colorScheme.primary,
-                            size = 44.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = Formatters.formatBytes(totalVisibleBytes),
-                                style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${uiState.visibleItems.size} file(s) ready to review",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    SafetyBadgeChip(text = "Safe Trash", tint = Success)
-                }
-            }
-        }
-
         val itemsContent: @Composable () -> Unit = {
             if (uiState.isScanning && !uiState.hasScanned) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -382,7 +321,7 @@ fun QuickFolderCleanerScreen(
                 val flatKeys = remember(grouped) {
                     buildList<String?> {
                         grouped.forEach { (_, list) ->
-                            add(null) // stickyHeader
+                            add(null)
                             list.forEach { add(it.file.path) }
                         }
                     }
@@ -477,7 +416,7 @@ fun QuickFolderCleanerScreen(
                         onReset = {}
                     )
                     if (uiState.visibleItems.isNotEmpty()) {
-                        summaryCard()
+                        QuickFolderSummaryCard(totalVisibleBytes, uiState.visibleItems.size)
                     }
                 }
             },
@@ -503,7 +442,7 @@ fun QuickFolderCleanerScreen(
                         onReset = {}
                     )
                     if (uiState.visibleItems.isNotEmpty() && !uiState.isScanning) {
-                        summaryCard()
+                        QuickFolderSummaryCard(totalVisibleBytes, uiState.visibleItems.size)
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         itemsContent()
@@ -514,112 +453,45 @@ fun QuickFolderCleanerScreen(
     }
 
     if (showConfirmDialog && selectedItems.isNotEmpty()) {
-        GlassDialog(
-            onDismissRequest = { showConfirmDialog = false },
-            title = "Move to Recycle Bin?",
-            text = {
-                Text(
-                    "Safely move ${selectedItems.size} file(s) (${Formatters.formatBytes(selectedBytes)}) to the 30-day Recycle Bin?",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        QuickFolderTrashDialog(
+            selectedCount = selectedItems.size,
+            selectedBytes = selectedBytes,
+            onConfirm = {
+                showConfirmDialog = false
+                triggerTrashSelected()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showConfirmDialog = false
-                        triggerTrashSelected()
-                    },
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Move to Trash")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showConfirmDialog = false },
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showConfirmDialog = false }
         )
     }
 
     val activeArchivePreview = archivePreview
     if (activeArchivePreview != null && selectedItems.isNotEmpty()) {
-        GlassDialog(
-            onDismissRequest = { archivePreview = null },
-            modifier = Modifier.testTag("quick_folders_archive_dialog"),
-            icon = Icons.Rounded.FolderZip,
-            title = "Archive Selected to ZIP?",
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(
-                        text = "Compress ${activeArchivePreview.fileCount} file(s) (${Formatters.formatBytes(activeArchivePreview.originalBytes)}) into Downloads/Safai_Archives.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Estimated ZIP size: ~${Formatters.formatBytes(activeArchivePreview.estimatedCompressedBytes)} (saves ~${Formatters.formatBytes(activeArchivePreview.estimatedSavingsBytes)}).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Originals are moved to your 30-day Recycle Bin so you can undo anytime.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        archivePreview = null
-                        val archiveDir = File(
-                            com.example.core.StorageAccess.downloadsDirectory(context) ?: context.filesDir,
-                            "Safai_Archives"
-                        )
-                        viewModel.archiveSelectedToZip(archiveDir) { res ->
-                            if (res.archivedCount > 0) {
-                                val msg = "Archived ${res.archivedCount} file(s) (${Formatters.formatBytes(res.archiveBytes)})"
-                                if (res.trashIds.isNotEmpty()) {
-                                    onShowSnackbarWithAction(msg, "Undo") {
-                                        viewModel.undoTrash(res.trashIds) { restored ->
-                                            onShowSnackbar("Restored $restored original file(s)")
-                                        }
-                                    }
-                                } else {
-                                    onShowSnackbar(msg)
+        QuickFolderArchiveDialog(
+            preview = activeArchivePreview,
+            onConfirm = {
+                archivePreview = null
+                val archiveDir = File(
+                    StorageAccess.downloadsDirectory(context) ?: context.filesDir,
+                    "Safai_Archives"
+                )
+                viewModel.archiveSelectedToZip(archiveDir) { res ->
+                    if (res.archivedCount > 0) {
+                        val msg = "Archived ${res.archivedCount} file(s) (${Formatters.formatBytes(res.archiveBytes)})"
+                        if (res.trashIds.isNotEmpty()) {
+                            onShowSnackbarWithAction(msg, "Undo") {
+                                viewModel.undoTrash(res.trashIds) { restored ->
+                                    onShowSnackbar("Restored $restored original file(s)")
                                 }
-                            } else {
-                                res.error?.let { onShowSnackbar(it) }
                             }
+                        } else {
+                            onShowSnackbar(msg)
                         }
-                    },
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("quick_folders_archive_confirm_btn")
-                ) {
-                    Text("Create ZIP")
+                    } else {
+                        res.error?.let { onShowSnackbar(it) }
+                    }
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { archivePreview = null },
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { archivePreview = null }
         )
     }
 
@@ -685,91 +557,5 @@ fun QuickFolderCleanerScreen(
             },
             onDismiss = { guardReport = null }
         )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun QuickFolderItemRow(
-    item: QuickFolderItem,
-    selected: Boolean,
-    onToggleSelect: () -> Unit,
-    onPreview: () -> Unit,
-    onIgnoreFolder: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
-            .combinedClickable(
-                onClick = onPreview,
-                onLongClick = onToggleSelect
-            )
-            .semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() }
-            )
-            ThumbnailImage(file = item.file, size = 48.dp)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = item.file.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = item.relativeFolder,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                ) {
-                    Text(
-                        text = Formatters.formatBytes(item.file.sizeBytes),
-                        style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "· ${item.ageDays}d old",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            OneTapIgnoreFolderButton(
-                folderPath = File(item.file.path).parent ?: item.file.folder,
-                onIgnoreFolder = { onIgnoreFolder() },
-                compact = true
-            )
-            IconButton(
-                onClick = onToggleSelect,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Select for cleanup",
-                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
     }
 }

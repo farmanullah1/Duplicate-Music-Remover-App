@@ -158,7 +158,9 @@ object DocumentSimilarity {
             val rawStream: InputStream = if (hasDirectFile) {
                 FileInputStream(f)
             } else {
-                context!!.contentResolver.openInputStream(contentUri!!) ?: return emptySet()
+                val safeCtx = context ?: return emptySet()
+                val safeUri = contentUri ?: return emptySet()
+                safeCtx.contentResolver.openInputStream(safeUri) ?: return emptySet()
             }
             val bytes = BufferedInputStream(rawStream, 16 * 1024).use { input ->
                 val buf = ByteArray(maxLen)

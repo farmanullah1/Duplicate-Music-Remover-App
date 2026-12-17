@@ -25,6 +25,7 @@ import com.example.R
 import com.example.SafaiApp
 import com.example.core.Formatters
 import com.example.data.repository.HomeStats
+import com.example.ui.theme.GlassTokens
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -82,7 +83,7 @@ class StorageWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(theme.surface)
-                .cornerRadius(20.dp)
+                .cornerRadius(GlassTokens.CardCornerRadius)
                 .padding(14.dp)
                 .clickable(openApp(ctx, "home")),
             verticalAlignment = Alignment.CenterVertically
@@ -143,14 +144,14 @@ class QuickActionsWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(theme.surface)
-                .cornerRadius(20.dp)
+                .cornerRadius(GlassTokens.CardCornerRadius)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ActionItem(ctx, "Scan", R.drawable.ic_w_scan, "scan", theme, GlanceModifier.defaultWeight())
-            ActionItem(ctx, "Duplicates", R.drawable.ic_w_copy, "duplicates", theme, GlanceModifier.defaultWeight())
-            ActionItem(ctx, "Junk", R.drawable.ic_w_clean, "junk", theme, GlanceModifier.defaultWeight())
-            ActionItem(ctx, "Vault", R.drawable.ic_w_storage, "private_vault", theme, GlanceModifier.defaultWeight())
+            ActionItem(ctx, ctx.getString(R.string.widget_action_scan), R.drawable.ic_w_scan, "scan", theme, GlanceModifier.defaultWeight())
+            ActionItem(ctx, ctx.getString(R.string.widget_action_duplicates), R.drawable.ic_w_copy, "duplicates", theme, GlanceModifier.defaultWeight())
+            ActionItem(ctx, ctx.getString(R.string.widget_action_junk), R.drawable.ic_w_clean, "junk", theme, GlanceModifier.defaultWeight())
+            ActionItem(ctx, ctx.getString(R.string.widget_action_vault), R.drawable.ic_w_storage, "private_vault", theme, GlanceModifier.defaultWeight())
         }
     }
 
@@ -172,7 +173,7 @@ class QuickActionsWidget : GlanceAppWidget() {
                 modifier = GlanceModifier
                     .size(40.dp)
                     .background(theme.surfaceAlt)
-                    .cornerRadius(12.dp),
+                    .cornerRadius(GlassTokens.RecessedCornerRadius),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -212,7 +213,7 @@ class CleanedWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(theme.surface)
-                .cornerRadius(18.dp)
+                .cornerRadius(GlassTokens.CardCornerRadius)
                 .padding(10.dp)
                 .clickable(openApp(ctx, "home")),
             verticalAlignment = Alignment.CenterVertically
@@ -231,9 +232,9 @@ class CleanedWidget : GlanceAppWidget() {
                     )
                 )
                 val goalBadge = if (theme.streakWeeks > 0) {
-                    "Goal ${theme.goalPercent}% · ${theme.streakWeeks}w"
+                    ctx.getString(R.string.widget_goal_compact_streak, theme.goalPercent, theme.streakWeeks)
                 } else {
-                    "Goal ${theme.goalPercent}%"
+                    ctx.getString(R.string.widget_goal_only, theme.goalPercent)
                 }
                 Text(
                     text = "${WidgetData.relative(ctx, s.lastScanAt)} · $goalBadge",
@@ -247,13 +248,13 @@ class CleanedWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .size(40.dp)
                         .background(theme.surfaceAlt)
-                        .cornerRadius(12.dp)
+                        .cornerRadius(GlassTokens.RecessedCornerRadius)
                         .clickable(openApp(ctx, "scan")),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_w_scan),
-                        contentDescription = "Scan",
+                        contentDescription = ctx.getString(R.string.widget_action_scan),
                         colorFilter = androidx.glance.ColorFilter.tint(theme.primary),
                         modifier = GlanceModifier.size(20.dp)
                     )

@@ -1,11 +1,8 @@
 package com.example.ui.inspector
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,33 +11,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
-import com.example.core.Formatters
 import com.example.core.HealthGuardLevel
 import com.example.core.HealthGuardReport
 import com.example.core.PermissionHealthGuard
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
-import com.example.data.inspector.ApkInspectItem
-import com.example.data.inspector.OldDownloadItem
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.domain.model.MediaFile
@@ -48,7 +37,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.*
 import java.io.File
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ApkInspectorScreen(
     onNavigateBack: () -> Unit,
@@ -228,7 +217,6 @@ fun ApkInspectorScreen(
         )
     ) { contentModifier ->
         Box(modifier = contentModifier) {
-
             if (isLoading && snap == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(
@@ -260,57 +248,17 @@ fun ApkInspectorScreen(
 
                 val summaryHero: @Composable () -> Unit = {
                     if (snap != null && (apks.isNotEmpty() || oldDownloads.isNotEmpty())) {
-                        SafaiCard(tonal = true) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Downloads, Archives & APKs",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = Formatters.formatBytes(snap.totalReclaimableBytes),
-                                        style = MonoMetricStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    if (snap.duplicateApkBytes > 0L || snap.archivesCount > 0) {
-                                        Text(
-                                            text = "${snap.archivesCount} archive(s) · ${snap.duplicateDownloadsCount} duplicate DLs · ${Formatters.formatBytes(snap.duplicateApkBytes)} old APKs",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Warning
-                                        )
-                                    }
-                                }
-                                val autoCount = apks.count { it.isSupersededDuplicate || it.isCorrupt } +
-                                    oldDownloads.count { it.isDuplicateDownload }
-                                if (autoCount > 0) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            haptics.snap()
-                                            viewModel.selectAllSupersededAndCorrupt()
-                                            onShowSnackbar("Selected $autoCount duplicate/old installer & download items")
-                                        },
-                                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("apk_auto_select_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Pick Safe ($autoCount)", maxLines = 1)
-                                    }
-                                }
+                        val autoCount = apks.count { it.isSupersededDuplicate || it.isCorrupt } +
+                            oldDownloads.count { it.isDuplicateDownload }
+                        ApkSummaryHero(
+                            snapshot = snap,
+                            autoCount = autoCount,
+                            onPickSafe = {
+                                haptics.snap()
+                                viewModel.selectAllSupersededAndCorrupt()
+                                onShowSnackbar("Selected $autoCount duplicate/old installer & download items")
                             }
-                            Spacer(Modifier.height(Spacing.xs))
-                            SafetyBadgeChip(
-                                text = "Archive inspection only · Selected files go to Recycle Bin",
-                                tint = Success
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -334,11 +282,11 @@ fun ApkInspectorScreen(
                         val flatKeys = remember(visibleApks, visibleDownloads) {
                             buildList<String?> {
                                 if (visibleApks.isNotEmpty()) {
-                                    add(null) // stickyHeader APKs
+                                    add(null)
                                     visibleApks.forEach { add(it.path) }
                                 }
                                 if (visibleDownloads.isNotEmpty()) {
-                                    add(null) // stickyHeader Downloads
+                                    add(null)
                                     visibleDownloads.forEach { add(it.path) }
                                 }
                             }
@@ -526,39 +474,13 @@ fun ApkInspectorScreen(
     }
 
     if (showTrashConfirm) {
-        val count = selectedPaths.size
-        GlassDialog(
-            onDismissRequest = { showTrashConfirm = false },
-            icon = Icons.Rounded.DeleteSweep,
-            title = "Move $count Installer/Download Files?",
-            text = {
-                Text("Selected APK installers and old downloads will be moved to your 30-day Recycle Bin so you can restore them anytime.")
+        ApkTrashConfirmDialog(
+            count = selectedPaths.size,
+            onConfirm = {
+                showTrashConfirm = false
+                viewModel.trashSelected { onShowSnackbar(it) }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showTrashConfirm = false
-                        viewModel.trashSelected { onShowSnackbar(it) }
-                    },
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Move to Recycle Bin")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showTrashConfirm = false },
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Cancel")
-                }
-            }
+            onDismiss = { showTrashConfirm = false }
         )
     }
 
@@ -618,190 +540,5 @@ fun ApkInspectorScreen(
                 showTrashConfirm = true
             }
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ApkInspectRow(
-    item: ApkInspectItem,
-    selected: Boolean,
-    onToggle: () -> Unit,
-    onPreview: () -> Unit,
-    onIgnoreFolder: () -> Unit
-) {
-    val iconBitmap = remember(item.path) {
-        runCatching { item.icon?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull()
-    }
-
-    Surface(
-        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
-            .clickable(onClick = onToggle)
-            .testTag("apk_item_${item.fileName}")
-    ) {
-        Row(
-            modifier = Modifier.padding(Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Checkbox(checked = selected, onCheckedChange = { onToggle() })
-
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap,
-                    contentDescription = item.appLabel,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-            } else {
-                IconBadge(
-                    icon = Icons.Rounded.Android,
-                    tint = if (item.isCorrupt) Danger else CatApk,
-                    size = 44.dp
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = item.appLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = buildString {
-                        if (!item.versionName.isNullOrBlank()) append("v${item.versionName} · ")
-                        append("${Formatters.formatBytes(item.sizeBytes)} · ${item.ageDays}d old")
-                    },
-                    style = MonoMetricStyle.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    when {
-                        item.isCorrupt -> SafetyBadgeChip(
-                            text = "Corrupt Archive",
-                            icon = Icons.Rounded.BrokenImage,
-                            tint = Danger
-                        )
-                        item.isSupersededDuplicate -> SafetyBadgeChip(
-                            text = "Older Duplicate Version",
-                            icon = Icons.Rounded.History,
-                            tint = Warning
-                        )
-                        else -> SafetyBadgeChip(
-                            text = item.packageName ?: item.fileName,
-                            icon = Icons.Rounded.VerifiedUser,
-                            tint = CatApk
-                        )
-                    }
-                }
-            }
-
-            OneTapIgnoreFolderButton(
-                folderPath = File(item.path).parent ?: item.path,
-                onIgnoreFolder = { onIgnoreFolder() },
-                compact = true
-            )
-            IconButton(onClick = onPreview, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Visibility, contentDescription = "Quick preview")
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun OldDownloadRow(
-    item: OldDownloadItem,
-    selected: Boolean,
-    onToggle: () -> Unit,
-    onIgnoreFolder: () -> Unit,
-    onPreview: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
-            .clickable(onClick = onToggle)
-            .testTag("download_item_${item.fileName}")
-    ) {
-        Row(
-            modifier = Modifier.padding(Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Checkbox(checked = selected, onCheckedChange = { onToggle() })
-            IconBadge(
-                icon = if (item.isArchive) Icons.Rounded.FolderZip else Icons.Rounded.DownloadDone,
-                tint = if (item.isArchive) CatArchive else MaterialTheme.colorScheme.primary,
-                size = 44.dp
-            )
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = item.fileName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${item.extension} · ${Formatters.formatBytes(item.sizeBytes)} · ${item.ageDays}d old",
-                    style = MonoMetricStyle.copy(fontSize = 11.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (item.isArchive || item.isDuplicateDownload) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (item.isArchive) {
-                            SafetyBadgeChip(
-                                text = "Archive",
-                                icon = Icons.Rounded.FolderZip,
-                                tint = CatArchive
-                            )
-                        }
-                        if (item.isDuplicateDownload) {
-                            SafetyBadgeChip(
-                                text = "Duplicate Copy",
-                                icon = Icons.Rounded.FileCopy,
-                                tint = Warning
-                            )
-                        }
-                    }
-                }
-            }
-
-            OneTapIgnoreFolderButton(
-                folderPath = File(item.path).parent ?: item.path,
-                onIgnoreFolder = { onIgnoreFolder() },
-                compact = true
-            )
-            IconButton(onClick = onPreview, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Visibility, contentDescription = "Quick preview")
-            }
-        }
     }
 }

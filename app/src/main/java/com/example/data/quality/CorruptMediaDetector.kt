@@ -39,15 +39,22 @@ object CorruptMediaDetector {
         val len = if (hasDirectFile) {
             diskFile.length()
         } else {
-            resolveContentLength(context!!, contentUri!!, file.sizeBytes) ?: return null
+            val safeCtx = context ?: return null
+            val safeUri = contentUri ?: return null
+            resolveContentLength(safeCtx, safeUri, file.sizeBytes) ?: return null
         }
         if (len == 0L) {
             return CorruptMediaFinding(file = file, reason = CorruptReason.ZERO_BYTES)
         }
 
         val openStream: () -> InputStream? = {
-            if (hasDirectFile) runCatching { FileInputStream(diskFile) }.getOrNull()
-            else runCatching { context!!.contentResolver.openInputStream(contentUri!!) }.getOrNull()
+            if (hasDirectFile) {
+                runCatching { FileInputStream(diskFile) }.getOrNull()
+            } else if (context != null && contentUri != null) {
+                runCatching { context.contentResolver.openInputStream(contentUri) }.getOrNull()
+            } else {
+                null
+            }
         }
 
         return when (file.category) {
@@ -107,8 +114,8 @@ object CorruptMediaDetector {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             if (hasDirectFile) {
                 BitmapFactory.decodeFile(file.absolutePath, opts)
-            } else {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { inp ->
+            } else if (context != null && contentUri != null) {
+                context.contentResolver.openInputStream(contentUri)?.use { inp ->
                     BitmapFactory.decodeStream(inp, null, opts)
                 }
             }
@@ -157,7 +164,9 @@ object CorruptMediaDetector {
             if (hasDirectFile) {
                 retriever.setDataSource(file.absolutePath)
             } else {
-                retriever.setDataSource(context!!, contentUri!!)
+                val safeCtx = context ?: return false
+                val safeUri = contentUri ?: return false
+                retriever.setDataSource(safeCtx, safeUri)
             }
             val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val hasAudio = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null

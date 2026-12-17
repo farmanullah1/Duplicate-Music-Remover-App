@@ -1,14 +1,10 @@
 package com.example.data.trash
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
-import com.example.core.IoDispatcher
 import com.example.core.StorageAccess
 import com.example.data.db.RecycleBinDao
 import com.example.data.db.RecycleBinEntity
-import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext

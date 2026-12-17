@@ -79,6 +79,7 @@ val CatDocument = Color(0xFFF59E0B)
 val CatArchive = Color(0xFFF97316)
 val CatApk = Color(0xFF10B981)
 val CatOther = Color(0xFF94A3B8)
+val CatSystem = Color(0xFF64748B)
 
 // Legacy static gradients (maintained for fallback compatibility)
 val BrandGradient = Brush.linearGradient(listOf(Teal400, Violet400))

@@ -1,22 +1,29 @@
 package com.example.ui.tools
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.core.Formatters
 import com.example.data.repository.HomeStats
@@ -41,6 +50,7 @@ private data class ToolsHubItem(
     val metric: String,
     val icon: ImageVector,
     val tint: Color,
+    val artworkRes: Int? = null,
     val onClick: () -> Unit
 )
 
@@ -107,6 +117,7 @@ fun ToolsHubContent(
             metric = if (vaultCount > 0) "$vaultCount protected" else "Biometric lock",
             icon = Icons.Rounded.Lock,
             tint = Violet400,
+            artworkRes = R.drawable.img_vault_shield,
             onClick = onNavigateToPrivateVault
         ),
         ToolsHubItem(
@@ -127,6 +138,7 @@ fun ToolsHubContent(
             metric = "Offline DSP",
             icon = Icons.Rounded.MusicNote,
             tint = CatAudio,
+            artworkRes = R.drawable.img_sound_studio,
             onClick = onNavigateToStudio
         ),
         ToolsHubItem(
@@ -192,11 +204,28 @@ fun ToolsHubContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            IconBadge(
-                                icon = Icons.Rounded.VerifiedUser,
-                                tint = if (settings.cloudAiEnabled) MaterialTheme.colorScheme.primary else Success,
-                                size = 48.dp
-                            )
+                            val cardContext = LocalContext.current
+                            val cardDensity = LocalDensity.current
+                            val privacyThumbReq = remember(cardContext, cardDensity.density) {
+                                val px = with(cardDensity) { 52.dp.roundToPx().coerceAtLeast(72) }
+                                ImageRequest.Builder(cardContext)
+                                    .data(R.drawable.img_onboarding_privacy)
+                                    .size(px)
+                                    .crossfade(true)
+                                    .build()
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                AsyncImage(
+                                    model = privacyThumbReq,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (settings.cloudAiEnabled) "Privacy Center · Cloud AI Enabled" else "Privacy Center · 100% Offline",
@@ -238,7 +267,33 @@ fun ToolsHubContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            IconBadge(icon = tool.icon, tint = tool.tint, size = 46.dp)
+                            val artRes = tool.artworkRes
+                            if (artRes != null) {
+                                val toolContext = LocalContext.current
+                                val toolDensity = LocalDensity.current
+                                val artReq = remember(toolContext, toolDensity.density, artRes) {
+                                    val px = with(toolDensity) { 46.dp.roundToPx().coerceAtLeast(64) }
+                                    ImageRequest.Builder(toolContext)
+                                        .data(artRes)
+                                        .size(px)
+                                        .crossfade(true)
+                                        .build()
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.size(46.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = artReq,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            } else {
+                                IconBadge(icon = tool.icon, tint = tool.tint, size = 46.dp)
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = tool.title,

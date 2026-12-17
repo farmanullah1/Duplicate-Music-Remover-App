@@ -511,7 +511,9 @@ class GeminiAdvisorService(
             if (hasDirectFile) {
                 BitmapFactory.decodeFile(path, bounds)
             } else {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { s ->
+                val safeCtx = context ?: return@runCatching null
+                val safeUri = contentUri ?: return@runCatching null
+                safeCtx.contentResolver.openInputStream(safeUri)?.use { s ->
                     BitmapFactory.decodeStream(s, null, bounds)
                 }
             }
@@ -530,7 +532,9 @@ class GeminiAdvisorService(
             val raw = if (hasDirectFile) {
                 BitmapFactory.decodeFile(path, opts)
             } else {
-                context!!.contentResolver.openInputStream(contentUri!!)?.use { s ->
+                val safeCtx = context ?: return@runCatching null
+                val safeUri = contentUri ?: return@runCatching null
+                safeCtx.contentResolver.openInputStream(safeUri)?.use { s ->
                     BitmapFactory.decodeStream(s, null, opts)
                 }
             } ?: return@runCatching null
