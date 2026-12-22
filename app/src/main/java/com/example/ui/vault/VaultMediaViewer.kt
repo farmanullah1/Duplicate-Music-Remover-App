@@ -1,7 +1,6 @@
 package com.example.ui.vault
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
@@ -62,12 +61,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,8 +86,10 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import com.example.R
 import com.example.core.Formatters
 import com.example.data.db.VaultItemEntity
+import com.example.data.vault.VaultRepository
 import com.example.domain.model.MediaCategory
 import com.example.ui.components.SafaiCard
 import com.example.ui.theme.Danger
@@ -259,25 +262,38 @@ fun VaultMediaViewerContent(
     ) {
         when (kind) {
             VaultViewerKind.IMAGE -> {
-                var decryptedBytes by remember(item.id) { mutableStateOf<ByteArray?>(null) }
+                var bmp by remember(item.id) { mutableStateOf<ImageBitmap?>(null) }
                 var zoom by remember(item.id) { mutableFloatStateOf(1f) }
+                val tooLargeMsg = stringResource(R.string.vault_viewer_image_too_large)
+                val decryptFailedMsg = stringResource(R.string.vault_viewer_image_decrypt_failed)
                 LaunchedEffect(item.id) {
                     isLoading = true
                     errorMessage = null
-                    decryptedBytes = loadDecryptedBytes()
-                    if (decryptedBytes == null) errorMessage = "Unable to decrypt image"
+                    bmp = null
+                    if (item.sizeBytes > VaultRepository.DEFAULT_MAX_IN_MEMORY_BYTES) {
+                        errorMessage = tooLargeMsg
+                        isLoading = false
+                        return@LaunchedEffect
+                    }
+                    val raw = loadDecryptedBytes()
+                    if (raw == null) {
+                        errorMessage = decryptFailedMsg
+                        isLoading = false
+                        return@LaunchedEffect
+                    }
+                    bmp = try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            VaultRepository.decodeDownsampledBitmap(raw, maxWidth = 1600, maxHeight = 1600)?.asImageBitmap()
+                        }
+                    } finally {
+                        raw.fill(0)
+                    }
                     isLoading = false
                 }
-                DisposableEffect(item.id) {
-                    onDispose { decryptedBytes?.fill(0) }
-                }
-
-                val bmp = remember(decryptedBytes) {
-                    decryptedBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-                }
+                val loadedBmp = bmp
                 when {
                     isLoading -> ViewerLoadingBox("Decrypting image in RAM…")
-                    bmp != null -> {
+                    loadedBmp != null -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -292,7 +308,7 @@ fun VaultMediaViewerContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
-                                bitmap = bmp,
+                                bitmap = loadedBmp,
                                 contentDescription = item.displayName,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier

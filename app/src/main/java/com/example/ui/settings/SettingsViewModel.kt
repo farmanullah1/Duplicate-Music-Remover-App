@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.R
 import com.example.core.DiagnosticsEntry
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
@@ -26,6 +27,8 @@ import com.example.data.vault.VaultPinCrypto
 import com.example.service.AutoCleanWorker
 import com.example.ui.duplicates.DuplicatesViewModel
 import com.example.ui.duplicates.RulePresetPreview
+import android.annotation.SuppressLint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +42,7 @@ import java.io.File
 import java.io.IOException
 
 class SettingsViewModel(
-    private val context: Context,
+    context: Context,
     private val settingsRepository: SettingsRepository,
     private val scanSessionDao: ScanSessionDao,
     private val scannedFileDao: ScannedFileDao,
@@ -47,6 +50,9 @@ class SettingsViewModel(
     private val exclusionDao: ExclusionDao,
     private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
+
+    @SuppressLint("StaticFieldLeak")
+    private val context: Context = context.applicationContext ?: context
 
     val settings: StateFlow<AppSettings> = settingsRepository.flow.stateIn(
         viewModelScope,
@@ -168,6 +174,17 @@ class SettingsViewModel(
         }
     }
 
+    fun verifyCurrentVaultPin(pin: String): Boolean {
+        val current = settings.value
+        if (!current.vaultDisguiseEnabled || current.vaultPinHash.isNullOrBlank()) return true
+        return VaultPinCrypto.verifyPin(pin.trim(), current.vaultPinSalt, current.vaultPinHash)
+    }
+
+    fun setVaultBackupReminderDays(days: Int) {
+        val normalized = SettingsRepository.normalizeVaultBackupDays(days)
+        updateSettings { it.copy(vaultBackupReminderDays = normalized) }
+    }
+
     fun addExcludedFolder(path: String) {
         updateSettings {
             it.copy(excludedFolders = it.excludedFolders + path)
@@ -206,7 +223,9 @@ class SettingsViewModel(
 
     fun requestDuplicateRulePresetChange(preset: DuplicateRulePreset) {
         viewModelScope.launch {
-            val groups = runCatching { fileRepository.groupsUi().first() }.getOrDefault(emptyList())
+            val groups = runCatching { fileRepository.groupsUi().first() }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrDefault(emptyList())
             if (groups.isEmpty()) {
                 setDuplicateRulePreset(preset)
             } else {
@@ -240,7 +259,12 @@ class SettingsViewModel(
         viewModelScope.launch {
             runCatching { exclusionDao.remove(e) }
                 .onFailure { err ->
-                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not remove exclusion", err)
+                    if (err is CancellationException) throw err
+                    _errorState.value = diagnostics?.logError(
+                        DiagnosticsSubsystem.STORAGE,
+                        context.getString(R.string.vm_settings_remove_exclusion_failed),
+                        err
+                    )
                 }
         }
     }
@@ -249,7 +273,12 @@ class SettingsViewModel(
         viewModelScope.launch {
             runCatching { exclusionDao.clear() }
                 .onFailure { err ->
-                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not clear exclusions", err)
+                    if (err is CancellationException) throw err
+                    _errorState.value = diagnostics?.logError(
+                        DiagnosticsSubsystem.STORAGE,
+                        context.getString(R.string.vm_settings_clear_exclusions_failed),
+                        err
+                    )
                 }
         }
     }
@@ -286,13 +315,15 @@ class SettingsViewModel(
                 val csvData = fileRepository.exportCsv()
                 withContext(Dispatchers.IO) {
                     val stream = context.contentResolver.openOutputStream(uri)
-                        ?: throw IOException("Unable to open destination file for CSV export")
+                        ?: throw IOException(context.getString(R.string.vm_settings_csv_open_failed))
                     stream.use { it.write(csvData.toByteArray(Charsets.UTF_8)) }
                 }
                 onResult(true)
             } catch (e: Exception) {
-                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "CSV export failed", e)
-                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Export Error", e.localizedMessage ?: "Export failed")
+                if (e is CancellationException) throw e
+                val msg = context.getString(R.string.vm_settings_csv_export_failed)
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, msg, e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, context.getString(R.string.vm_settings_export_error_title), e.localizedMessage ?: msg)
                 onResult(false)
             }
         }

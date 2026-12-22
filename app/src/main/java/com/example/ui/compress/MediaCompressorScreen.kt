@@ -83,7 +83,7 @@ fun MediaCompressorScreen(
     modifier: Modifier = Modifier,
     viewModel: MediaCompressorViewModel = run {
         val c = LocalAppContainer.current
-        val compressor = com.example.data.compress.MediaCompressor(c.context, c.recycleBinManager)
+        val compressor = com.example.data.compress.MediaCompressor(c.context, c.recycleBinManager, c.settingsRepository)
         viewModel(factory = viewModelFactory {
             MediaCompressorViewModel(
                 mediaCompressor = compressor,

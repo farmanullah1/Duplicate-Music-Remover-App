@@ -404,16 +404,17 @@ class CrashFixesAndUiPolishRegressionTest {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
+        val fileOps = FileOps(context)
         try {
             val dao = db.recycleBinDao()
             val manager = RecycleBinManager(
                 ctx = context,
                 dao = dao,
-                fileOps = FileOps(context),
+                fileOps = fileOps,
                 io = Dispatchers.IO
             )
             val ids = (1..1050).map { idx ->
-                val trashFile = File(tempFolder.root, "trash_$idx.txt").apply { writeText("data_$idx") }
+                val trashFile = File(fileOps.trashDir, "trash_$idx.txt").apply { writeText("data_$idx") }
                 val targetFile = File(tempFolder.root, "restored_$idx.txt")
                 dao.insert(
                     RecycleBinEntity(
@@ -431,6 +432,7 @@ class CrashFixesAndUiPolishRegressionTest {
             assertEquals(1050, result.purgedCount)
             assertTrue(dao.all().isEmpty())
         } finally {
+            fileOps.trashDir.listFiles()?.forEach { it.deleteRecursively() }
             db.close()
         }
     }

@@ -298,14 +298,22 @@ fun FastScrollThumb(
  * Tablet and external-keyboard shortcuts:
  * - Ctrl+F: focus search
  * - Ctrl+A: select all visible items
+ * - Ctrl+Z: undo last selection or cleanup
+ * - Up / Down: move focus to previous/next item
+ * - Enter: open or inspect focused item
  * - Delete / Backspace: delete/stage current selection
  * - Escape: clear selection or close search
+ * - ?: open keyboard shortcuts cheat sheet
  */
 fun Modifier.safaiKeyboardShortcuts(
     onFind: (() -> Unit)? = null,
     onSelectAll: (() -> Unit)? = null,
+    onUndo: (() -> Unit)? = null,
+    onMoveFocus: ((Int) -> Unit)? = null,
+    onOpenFocused: (() -> Unit)? = null,
     onDeleteSelection: (() -> Unit)? = null,
     onEscape: (() -> Unit)? = null,
+    onShowShortcuts: (() -> Unit)? = null,
     isTextInputActive: () -> Boolean = { false }
 ): Modifier = onPreviewKeyEvent { event ->
     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -319,12 +327,32 @@ fun Modifier.safaiKeyboardShortcuts(
             onSelectAll()
             true
         }
+        !textInputFocused && event.isCtrlPressed && event.key == Key.Z && onUndo != null -> {
+            onUndo()
+            true
+        }
+        !textInputFocused && event.key == Key.DirectionUp && onMoveFocus != null -> {
+            onMoveFocus(-1)
+            true
+        }
+        !textInputFocused && event.key == Key.DirectionDown && onMoveFocus != null -> {
+            onMoveFocus(1)
+            true
+        }
+        !textInputFocused && (event.key == Key.Enter || event.key == Key.NumPadEnter) && onOpenFocused != null -> {
+            onOpenFocused()
+            true
+        }
         !textInputFocused && (event.key == Key.Delete || event.key == Key.Backspace) && onDeleteSelection != null -> {
             onDeleteSelection()
             true
         }
         event.key == Key.Escape && onEscape != null -> {
             onEscape()
+            true
+        }
+        !textInputFocused && event.isShiftPressed && event.key == Key.Slash && onShowShortcuts != null -> {
+            onShowShortcuts()
             true
         }
         else -> false

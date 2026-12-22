@@ -97,6 +97,15 @@ interface DuplicateDao {
     @Query("SELECT * FROM duplicate_members WHERE groupId = :groupId")
     suspend fun getMembers(groupId: Long): List<DuplicateMemberEntity>
 
+    @Query(
+        """
+        SELECT DISTINCT dm.groupId FROM duplicate_members dm
+        INNER JOIN duplicate_groups dg ON dg.id = dm.groupId
+        WHERE dg.resolved = 0 AND dm.path IN (:paths)
+        """
+    )
+    suspend fun openGroupIdsForPaths(paths: List<String>): List<Long>
+
     @Query("SELECT * FROM duplicate_members")
     fun allMembers(): Flow<List<DuplicateMemberEntity>>
 
@@ -351,6 +360,9 @@ interface SmartRuleDao {
 
     @Query("SELECT * FROM smart_rules ORDER BY createdAtMs DESC")
     fun allFlow(): Flow<List<SmartRuleEntity>>
+
+    @Query("SELECT COUNT(*) FROM smart_rules WHERE enabled = 1")
+    fun enabledCountFlow(): Flow<Int>
 
     @Query("SELECT * FROM smart_rules ORDER BY createdAtMs DESC")
     suspend fun all(): List<SmartRuleEntity>

@@ -60,6 +60,7 @@ class FileMoveRepositoryTest {
         override fun groups(): Flow<List<DuplicateGroupEntity>> = flowOf(emptyList())
         override suspend fun getGroup(id: Long): DuplicateGroupEntity? = null
         override suspend fun getMembers(groupId: Long): List<DuplicateMemberEntity> = emptyList()
+        override suspend fun openGroupIdsForPaths(paths: List<String>): List<Long> = emptyList()
         override fun allMembers(): Flow<List<DuplicateMemberEntity>> = flowOf(emptyList())
         override suspend fun resolve(id: Long) {}
         override suspend fun unresolve(id: Long) {}

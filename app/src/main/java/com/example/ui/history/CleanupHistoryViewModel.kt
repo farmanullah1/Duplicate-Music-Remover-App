@@ -4,13 +4,17 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
+import com.example.core.StringResolver
 import com.example.core.UiError
 import com.example.data.db.CleanupHistoryEntity
 import com.example.data.report.StorageReportExporter
 import com.example.data.repository.CleanupHistoryRepository
 import com.example.data.repository.RollbackResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,8 +34,12 @@ enum class HistoryToolFilter(val sourceKey: String?, val label: String) {
 class CleanupHistoryViewModel(
     private val repository: CleanupHistoryRepository,
     private val diagnostics: DiagnosticsLogger? = null,
-    private val storageReportExporter: StorageReportExporter? = null
+    private val storageReportExporter: StorageReportExporter? = null,
+    private val stringResolver: StringResolver? = null
 ) : ViewModel() {
+
+    private fun text(@StringRes resId: Int, fallback: String): String =
+        stringResolver?.get(resId) ?: fallback
 
     val history: StateFlow<List<CleanupHistoryEntity>> = repository.historyFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -70,8 +78,10 @@ class CleanupHistoryViewModel(
                 val res = repository.rollbackRun(entryId)
                 onResult(res)
             } catch (e: Exception) {
-                val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Rollback failed", e)
-                    ?: UiError(DiagnosticsSubsystem.TRASH, "Rollback Error", e.localizedMessage ?: "Failed")
+                if (e is CancellationException) throw e
+                val msg = text(R.string.vm_history_rollback_failed, "Rollback failed")
+                val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, msg, e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, text(R.string.vm_history_rollback_error_title, "Rollback Error"), e.localizedMessage ?: text(R.string.vm_generic_failed, "Operation failed"))
                 _errorState.value = err
                 onResult(RollbackResult(0, 0, err.message))
             } finally {
@@ -82,7 +92,7 @@ class CleanupHistoryViewModel(
 
     fun exportReport(context: Context, uri: Uri, isPdf: Boolean, onDone: (String) -> Unit) {
         val exporter = storageReportExporter ?: run {
-            onDone("Report exporter unavailable")
+            onDone(text(R.string.vm_history_exporter_unavailable, "Report exporter unavailable"))
             return
         }
         if (_isExporting.value) return
@@ -96,10 +106,15 @@ class CleanupHistoryViewModel(
                     exporter.writeCsvToUri(context, uri, snapshot)
                 }
                 res.onSuccess {
-                    onDone(if (isPdf) "Exported PDF storage report" else "Exported CSV storage report")
+                    onDone(
+                        if (isPdf) text(R.string.vm_history_exported_pdf, "Exported PDF storage report")
+                        else text(R.string.vm_history_exported_csv, "Exported CSV storage report")
+                    )
                 }.onFailure { err ->
-                    val uiErr = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Report export failed", err)
-                        ?: UiError(DiagnosticsSubsystem.STORAGE, "Export Failed", err.localizedMessage ?: "Export failed")
+                    if (err is CancellationException) throw err
+                    val msg = text(R.string.vm_history_export_failed, "Report export failed")
+                    val uiErr = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, msg, err)
+                        ?: UiError(DiagnosticsSubsystem.STORAGE, text(R.string.vm_history_export_failed_title, "Export Failed"), err.localizedMessage ?: msg)
                     _errorState.value = uiErr
                     onDone(uiErr.message)
                 }
@@ -111,7 +126,7 @@ class CleanupHistoryViewModel(
 
     fun shareReport(context: Context, isPdf: Boolean, onReady: (File?, String) -> Unit) {
         val exporter = storageReportExporter ?: run {
-            onReady(null, "Report exporter unavailable")
+            onReady(null, text(R.string.vm_history_exporter_unavailable, "Report exporter unavailable"))
             return
         }
         if (_isExporting.value) return
@@ -122,8 +137,10 @@ class CleanupHistoryViewModel(
                 val file = exporter.createShareFile(context, isPdf, snapshot)
                 onReady(file, if (isPdf) "application/pdf" else "text/csv")
             } catch (e: Exception) {
-                val uiErr = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Report share failed", e)
-                    ?: UiError(DiagnosticsSubsystem.STORAGE, "Share Failed", e.localizedMessage ?: "Share failed")
+                if (e is CancellationException) throw e
+                val msg = text(R.string.vm_history_share_failed, "Report share failed")
+                val uiErr = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, msg, e)
+                    ?: UiError(DiagnosticsSubsystem.STORAGE, text(R.string.vm_history_share_failed_title, "Share Failed"), e.localizedMessage ?: msg)
                 _errorState.value = uiErr
                 onReady(null, uiErr.message)
             } finally {

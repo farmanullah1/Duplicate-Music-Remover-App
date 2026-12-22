@@ -430,7 +430,6 @@ class StorageReportExporter(
 
     private fun csvRow(vararg fields: String): String =
         fields.joinToString(",") { value ->
-            val escaped = value.replace("\"", "\"\"")
-            "\"$escaped\""
+            com.example.data.repository.FileRepository.csvCell(value)
         }
 }

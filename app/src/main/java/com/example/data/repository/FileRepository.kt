@@ -162,10 +162,12 @@ class FileRepository(
 
     suspend fun renameFile(oldPath: String, newName: String): Boolean = withContext(ioDispatcher) {
         try {
+            if (!isValidSingleFileName(newName)) return@withContext false
             val file = java.io.File(oldPath)
             if (!file.exists()) return@withContext false
             val parent = file.parentFile ?: return@withContext false
             val target = java.io.File(parent, newName)
+            if (target.canonicalFile.parentFile != parent.canonicalFile) return@withContext false
             if (target.exists()) return@withContext false
             val success = file.renameTo(target)
             if (success) {
@@ -173,6 +175,8 @@ class FileRepository(
                 duplicateDao.updateMemberPath(oldPath, target.absolutePath)
                 true
             } else false
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (e: Exception) {
             android.util.Log.e("FileRepository", "renameFile failed", e)
             false
@@ -218,8 +222,7 @@ class FileRepository(
                     src.inputStream().use { input ->
                         dest.outputStream().use { output -> input.copyTo(output) }
                     }
-                    if (dest.length() == src.length()) {
-                        src.delete()
+                    if (dest.length() == src.length() && src.delete()) {
                         true
                     } else {
                         dest.delete()
@@ -253,8 +256,7 @@ class FileRepository(
                     curr.inputStream().use { input ->
                         orig.outputStream().use { output -> input.copyTo(output) }
                     }
-                    if (orig.length() == curr.length()) {
-                        curr.delete()
+                    if (orig.length() == curr.length() && curr.delete()) {
                         true
                     } else {
                         orig.delete()
@@ -281,10 +283,32 @@ class FileRepository(
         sb.append("Group ID,Match Type,Confidence,File Name,Path,Size Bytes,Modified,Recommended Keep,Keep Reason\n")
         for (g in groups) {
             for (m in g.files) {
-                sb.append("${g.id},${g.matchType},${g.score},\"${m.file.name}\",\"${m.file.path}\",${m.file.sizeBytes},${m.file.modifiedMs},${m.recommendedKeep},\"${m.reason ?: ""}\"\n")
+                sb.append(
+                    "${g.id},${g.matchType},${g.score},${csvCell(m.file.name)},${csvCell(m.file.path)}," +
+                        "${m.file.sizeBytes},${m.file.modifiedMs},${m.recommendedKeep},${csvCell(m.reason ?: "")}\n"
+                )
             }
         }
         sb.toString()
+    }
+
+    companion object {
+        internal fun isValidSingleFileName(name: String): Boolean =
+            name.isNotBlank() &&
+                name != "." &&
+                name != ".." &&
+                !name.contains('/') &&
+                !name.contains('\\') &&
+                !name.contains('\u0000')
+
+        internal fun csvCell(raw: String): String {
+            val guarded = if (raw.isNotEmpty() && raw[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+                "'$raw"
+            } else {
+                raw
+            }
+            return "\"${guarded.replace("\"", "\"\"")}\""
+        }
     }
 }
 

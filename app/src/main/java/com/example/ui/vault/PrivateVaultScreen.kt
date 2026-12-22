@@ -60,6 +60,7 @@ import com.example.core.Formatters
 import com.example.core.SafeFileActions
 import com.example.data.db.VaultItemEntity
 import com.example.data.settings.AppSettings
+import com.example.data.settings.CustomizationDefaults
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
@@ -89,7 +90,9 @@ fun PrivateVaultScreen(
             PrivateVaultViewModel(
                 vaultRepository = c.vaultRepository,
                 statsRepository = c.statsRepository,
-                diagnostics = c.diagnosticsLogger
+                diagnostics = c.diagnosticsLogger,
+                stringResolver = c.stringResolver,
+                settingsRepository = c.settingsRepository
             )
         })
     }
@@ -124,6 +127,13 @@ fun PrivateVaultScreen(
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
 
     val disguiseActive = settings.vaultDisguiseEnabled && !settings.vaultPinHash.isNullOrBlank()
+    val nowForBackup = remember(isUnlocked, settings.lastVaultBackupAtMs, settings.vaultBackupBannerDismissedAtMs, settings.vaultBackupReminderDays) {
+        System.currentTimeMillis()
+    }
+    val showBackupBanner = !isDecoyMode &&
+        items.isNotEmpty() &&
+        settings.isVaultBackupOverdue(nowForBackup) &&
+        !settings.isVaultBackupBannerSnoozed(nowForBackup)
     var lastInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     DisposableEffect(context) {
@@ -135,23 +145,44 @@ fun PrivateVaultScreen(
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    val autoLockSeconds = CustomizationDefaults.normalizeVaultAutoLockSeconds(settings.vaultAutoLockSeconds)
+    var backgroundedAtMs by remember { mutableLongStateOf(0L) }
+
+    DisposableEffect(lifecycleOwner, autoLockSeconds) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                inspectingItem = null
-                viewModel.lock()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (autoLockSeconds == 0) {
+                        inspectingItem = null
+                        viewModel.lock()
+                    } else if (autoLockSeconds > 0) {
+                        backgroundedAtMs = System.currentTimeMillis()
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    val leftAt = backgroundedAtMs
+                    backgroundedAtMs = 0L
+                    if (autoLockSeconds > 0 && leftAt > 0L) {
+                        val elapsedMs = System.currentTimeMillis() - leftAt
+                        if (elapsedMs >= autoLockSeconds * 1000L) {
+                            inspectingItem = null
+                            viewModel.lock()
+                        }
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.lock()
+            if (autoLockSeconds >= 0) viewModel.lock()
         }
     }
 
-    LaunchedEffect(isUnlocked, lastInteractionMs) {
-        if (isUnlocked) {
-            delay(120_000L)
+    LaunchedEffect(isUnlocked, lastInteractionMs, autoLockSeconds) {
+        if (isUnlocked && autoLockSeconds > 0) {
+            delay(autoLockSeconds * 1000L)
             inspectingItem = null
             viewModel.lock()
             onShowSnackbar("Private Vault locked after inactivity")
@@ -369,6 +400,13 @@ fun PrivateVaultScreen(
                     },
                     onPickDocuments = { documentPicker.launch(arrayOf("*/*")) },
                     onExportArchive = { exportArchiveLauncher.launch("safai_vault_${System.currentTimeMillis()}.safai-vault") },
+                    showBackupBanner = showBackupBanner,
+                    lastBackupAtMs = if (isDecoyMode) 0L else settings.lastVaultBackupAtMs,
+                    hasNewItemsSinceBackup = !isDecoyMode && settings.hasNewVaultItemsSinceBackup,
+                    onSnoozeBackupBanner = {
+                        viewModel.snoozeBackupBanner()
+                        onShowSnackbar(context.getString(R.string.vault_backup_snoozed_snack))
+                    },
                     onDismissShareUris = onClearPendingShareUris,
                     onImportPendingShareUris = {
                         val uris = pendingShareUris

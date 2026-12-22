@@ -21,6 +21,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import com.example.data.settings.HapticStrength
 
 object Motion {
     const val Short = 150
@@ -34,37 +35,58 @@ object Motion {
 
 val LocalReduceMotion = staticCompositionLocalOf { false }
 val LocalSpacing = staticCompositionLocalOf { Spacing }
+val LocalHapticStrength = staticCompositionLocalOf { HapticStrength.MEDIUM }
 
 class SafaiHaptics(
     private val enabled: Boolean,
     private val composeHaptics: androidx.compose.ui.hapticfeedback.HapticFeedback,
-    private val view: android.view.View
+    private val view: android.view.View,
+    private val strength: HapticStrength = HapticStrength.MEDIUM
 ) {
+    private val active: Boolean
+        get() = enabled && strength != HapticStrength.OFF
+
     fun tap() {
-        if (!enabled) return
-        composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (!active) return
+        when (strength) {
+            HapticStrength.OFF -> Unit
+            HapticStrength.LIGHT -> composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            HapticStrength.MEDIUM -> if (!view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)) {
+                composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            HapticStrength.STRONG -> if (!view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)) {
+                composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+        }
     }
 
     fun snap() {
-        if (!enabled) return
-        if (!view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)) {
+        if (!active) return
+        val constant = if (strength == HapticStrength.STRONG) {
+            HapticFeedbackConstants.VIRTUAL_KEY
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        if (!view.performHapticFeedback(constant)) {
             composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
 
     fun confirm() {
-        if (!enabled) return
-        val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        } else {
-            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if (!active) return
+        val ok = when {
+            strength == HapticStrength.LIGHT -> view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            strength == HapticStrength.STRONG -> view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R ->
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            else -> view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         }
         if (!ok) composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
     fun warning() {
-        if (!enabled) return
-        val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        if (!active) return
+        val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && strength != HapticStrength.STRONG) {
             view.performHapticFeedback(HapticFeedbackConstants.REJECT)
         } else {
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -73,8 +95,10 @@ class SafaiHaptics(
     }
 
     fun celebrate() {
-        if (!enabled) return
-        val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        if (!active) return
+        val ok = if (strength == HapticStrength.STRONG) {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         } else {
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -86,10 +110,11 @@ class SafaiHaptics(
 @Composable
 fun rememberSafaiHaptics(): SafaiHaptics {
     val enabled = LocalHapticsEnabled.current
+    val strength = LocalHapticStrength.current
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
-    return remember(enabled, haptic, view) {
-        SafaiHaptics(enabled = enabled, composeHaptics = haptic, view = view)
+    return remember(enabled, strength, haptic, view) {
+        SafaiHaptics(enabled = enabled, composeHaptics = haptic, view = view, strength = strength)
     }
 }
 

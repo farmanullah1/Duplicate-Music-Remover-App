@@ -14,17 +14,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
@@ -33,7 +29,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,9 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.DiagnosticsEntry
@@ -405,82 +398,6 @@ internal fun DiagnosticsLogDialog(
                 ) {
                     Text("Close", maxLines = 1)
                 }
-            }
-        }
-    )
-}
-
-@Composable
-internal fun VaultPinSetupDialog(
-    onSavePins: (realPin: String, decoyPin: String) -> Result<Unit>,
-    onSuccess: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var realPin by remember { mutableStateOf("") }
-    var decoyPin by remember { mutableStateOf("") }
-    var pinErr by remember { mutableStateOf<String?>(null) }
-
-    GlassDialog(
-        onDismissRequest = onDismiss,
-        icon = Icons.Rounded.Calculate,
-        title = "Configure Calculator Vault PIN",
-        text = {
-            Column(
-                modifier = Modifier
-                    .imePadding()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                Text(
-                    text = "Enter numeric PINs (4+ digits). Press '=' on the disguised calculator keypad to unlock.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = realPin,
-                    onValueChange = { if (it.length <= 10 && it.all { c -> c.isDigit() }) realPin = it },
-                    label = { Text("Real Vault PIN (4+ digits)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().testTag("setup_real_pin_input")
-                )
-                OutlinedTextField(
-                    value = decoyPin,
-                    onValueChange = { if (it.length <= 10 && it.all { c -> c.isDigit() }) decoyPin = it },
-                    label = { Text("Decoy PIN (optional, shows empty vault)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().testTag("setup_decoy_pin_input")
-                )
-                pinErr?.let { errText ->
-                    Text(errText, style = MaterialTheme.typography.labelSmall, color = Danger)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSavePins(realPin, decoyPin)
-                        .onSuccess { onSuccess() }
-                        .onFailure { err -> pinErr = err.localizedMessage ?: "Invalid PIN" }
-                },
-                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("save_vault_pin_btn")
-            ) {
-                Text("Save PINs", maxLines = 1)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text("Cancel", maxLines = 1)
             }
         }
     )

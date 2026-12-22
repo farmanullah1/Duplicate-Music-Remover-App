@@ -1,5 +1,7 @@
 package com.example.ui.junk
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.example.R
 import com.example.core.Formatters
+import com.example.core.PersistedSafGrant
 import com.example.core.StorageAccess
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
@@ -78,12 +81,43 @@ fun JunkScreen(
     var showConfirmLargeFilesDialog by remember { mutableStateOf(false) }
     var guardReport by remember { mutableStateOf<com.example.core.HealthGuardReport?>(null) }
     var previewingLargeFile by remember { mutableStateOf<MediaFile?>(null) }
+    var safGrants by remember { mutableStateOf<List<PersistedSafGrant>>(emptyList()) }
 
     val hasFullAccess = StorageAccess.mode(context) == StorageAccess.Mode.FULL
 
+    LaunchedEffect(Unit) {
+        safGrants = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            StorageAccess.persistedSafGrants(context)
+        }
+    }
+
+    val safTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val persisted = StorageAccess.persistTreeGrant(context, uri)
+            val updated = StorageAccess.persistedSafGrants(context)
+            safGrants = updated
+            if (persisted) {
+                val display = StorageAccess.describeTreeUri(uri)
+                val addedGrant = updated.firstOrNull { it.uriString == uri.toString() }
+                onShowSnackbar(
+                    if (addedGrant?.isWritePermitted == false) {
+                        context.getString(R.string.saf_snack_added_readonly, display)
+                    } else {
+                        context.getString(R.string.saf_snack_added, display)
+                    }
+                )
+                viewModel.scanJunk()
+            } else {
+                onShowSnackbar(context.getString(R.string.saf_snack_failed))
+            }
+        }
+    }
+
     fun requestJunkScan() {
         val report = com.example.core.PermissionHealthGuard.inspect(context)
-        if (report.level == com.example.core.HealthGuardLevel.READY) {
+        if (report.level == com.example.core.HealthGuardLevel.READY || safGrants.isNotEmpty()) {
             viewModel.scanJunk()
         } else {
             guardReport = report
@@ -131,8 +165,12 @@ fun JunkScreen(
         },
         bottomBar = {
             if (selectedTab == 0 && categories.isNotEmpty()) {
-                val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
-                val selectedCount = categories.filter { it.kind in selectedKinds }.sumOf { it.items.size }
+                val selectedBytes = categories
+                    .filter { it.kind in selectedKinds }
+                    .sumOf { cat -> cat.items.filter { it.canDelete }.sumOf { it.sizeBytes } }
+                val selectedCount = categories
+                    .filter { it.kind in selectedKinds }
+                    .sumOf { cat -> cat.items.count { it.canDelete } }
                 if (selectedBytes > 0 || selectedCount > 0) {
                     SelectionBottomBar(
                         count = selectedCount,
@@ -189,11 +227,13 @@ fun JunkScreen(
                 context = context,
                 appContainer = appContainer,
                 hasFullAccess = hasFullAccess,
+                safGrantCount = safGrants.size,
                 isScanning = isScanning,
                 scanningDir = scanningDir,
                 categories = categories,
                 selectedKinds = selectedKinds,
                 onRequestJunkScan = ::requestJunkScan,
+                onAddSafFolder = { safTreeLauncher.launch(null) },
                 onToggleCategory = viewModel::toggleCategory,
                 onCleanSingleCategory = { kind, onDone -> viewModel.cleanSingleCategory(kind, onDone) },
                 onNavigateToQuickFolders = onNavigateToQuickFolders,
@@ -322,7 +362,9 @@ fun JunkScreen(
     }
 
     if (showConfirmDialog) {
-        val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
+        val selectedBytes = categories
+            .filter { it.kind in selectedKinds }
+            .sumOf { cat -> cat.items.filter { it.canDelete }.sumOf { it.sizeBytes } }
         GlassDialog(
             onDismissRequest = { showConfirmDialog = false },
             icon = Icons.Rounded.CleaningServices,

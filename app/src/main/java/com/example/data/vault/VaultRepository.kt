@@ -1,6 +1,8 @@
 package com.example.data.vault
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.example.core.StorageAccess
@@ -10,13 +12,18 @@ import com.example.data.db.VaultDao
 import com.example.data.db.VaultItemEntity
 import com.example.data.trash.FileOps
 import com.example.domain.model.MediaCategory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 
 sealed class VaultImportResult {
     data class Success(val item: VaultItemEntity, val sourceRemoved: Boolean) : VaultImportResult()
@@ -80,11 +87,15 @@ class VaultRepository(
             VaultImportResult.Success(entity.copy(id = id), sourceRemoved)
         }.getOrElse { err ->
             runCatching { dest.delete() }
+            if (err is CancellationException) throw err
             VaultImportResult.Failure(err.localizedMessage ?: "Encryption failed")
         }
     }
 
     suspend fun importFromUri(uri: Uri): VaultImportResult = withContext(io) {
+        if (!uri.scheme.equals("content", ignoreCase = true)) {
+            return@withContext VaultImportResult.Failure("Only content URIs can be imported")
+        }
         val (displayName, sizeHint, mime) = resolveUriMeta(uri)
         val vaultFileName = "${UUID.randomUUID()}.enc"
         val dest = File(vaultDir, vaultFileName)
@@ -110,49 +121,66 @@ class VaultRepository(
             VaultImportResult.Success(entity.copy(id = id), sourceRemoved = false)
         }.getOrElse { err ->
             runCatching { dest.delete() }
+            if (err is CancellationException) throw err
             VaultImportResult.Failure(err.localizedMessage ?: "Import failed")
         }
     }
 
-    suspend fun decryptToBytes(item: VaultItemEntity): ByteArray? = withContext(io) {
-        val encFile = File(vaultDir, item.vaultFileName)
-        if (!encFile.exists()) return@withContext null
-        runCatching {
-            ByteArrayOutputStream().use { baos ->
+    suspend fun decryptToBytes(
+        item: VaultItemEntity,
+        maxBytes: Long = DEFAULT_MAX_IN_MEMORY_BYTES
+    ): ByteArray? = withContext(io) {
+        val encFile = canonicalChildInside(vaultDir, item.vaultFileName) ?: return@withContext null
+        if (!encFile.exists() || !encFile.isFile) return@withContext null
+        if (maxBytes <= 0L || maxBytes > Int.MAX_VALUE) return@withContext null
+        if (item.sizeBytes > maxBytes || encFile.length() > maxBytes + ENCRYPTION_OVERHEAD_MARGIN_BYTES) {
+            return@withContext null
+        }
+        try {
+            BoundedByteArrayOutputStream(maxBytes.toInt()).use { out ->
                 encFile.inputStream().use { input ->
-                    cryptoManager.decryptStream(input, baos)
+                    cryptoManager.decryptStream(input, out)
                 }
-                baos.toByteArray()
+                out.toByteArray()
             }
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun decryptToTempFile(item: VaultItemEntity): File? = withContext(io) {
         val encFile = canonicalChildInside(vaultDir, item.vaultFileName) ?: return@withContext null
-        if (!encFile.exists()) return@withContext null
+        if (!encFile.exists() || !encFile.isFile) return@withContext null
         val ext = sanitizeExtension(item.displayName.substringAfterLast('.', "bin"))
         val tmp = canonicalChildInside(previewCacheDir, "preview_${item.id}.$ext") ?: return@withContext null
-        return@withContext runCatching {
+        return@withContext try {
             encFile.inputStream().use { input ->
                 tmp.outputStream().use { out ->
                     cryptoManager.decryptStream(input, out)
                 }
             }
             tmp
-        }.getOrElse {
+        } catch (ce: CancellationException) {
+            runCatching { tmp.delete() }
+            throw ce
+        } catch (_: Exception) {
             runCatching { tmp.delete() }
             null
         }
     }
 
     suspend fun restoreItem(item: VaultItemEntity): Result<String> = withContext(io) {
-        val encFile = File(vaultDir, item.vaultFileName)
-        if (!encFile.exists()) {
+        val encFile = canonicalChildInside(vaultDir, item.vaultFileName)
+            ?: return@withContext Result.failure(SecurityException("Invalid vault file reference"))
+        if (!encFile.exists() || !encFile.isFile) {
             vaultDao.deleteById(item.id)
             return@withContext Result.failure(IllegalStateException("Encrypted vault file missing"))
         }
 
         val target = resolveRestoreDestination(item)
+        var decryptCompleted = false
         return@withContext runCatching {
             target.parentFile?.mkdirs()
             encFile.inputStream().use { input ->
@@ -160,15 +188,21 @@ class VaultRepository(
                     cryptoManager.decryptStream(input, out)
                 }
             }
+            decryptCompleted = true
             encFile.delete()
             vaultDao.deleteById(item.id)
             runCatching { fileOps.rescan(listOf(target.absolutePath)) }
             target.absolutePath
+        }.onFailure { err ->
+            if (!decryptCompleted) {
+                runCatching { target.delete() }
+            }
+            if (err is CancellationException) throw err
         }
     }
 
     suspend fun shredItem(item: VaultItemEntity): Boolean = withContext(io) {
-        val encFile = File(vaultDir, item.vaultFileName)
+        val encFile = canonicalChildInside(vaultDir, item.vaultFileName) ?: return@withContext false
         runCatching { encFile.delete() }
         vaultDao.deleteById(item.id)
         true
@@ -191,10 +225,13 @@ class VaultRepository(
             outRaw.use { raw ->
                 VaultPinCrypto.openPasswordEncryptingOutputStream(raw, passphrase).use { encOut ->
                     val dos = java.io.DataOutputStream(encOut)
-                    val existing = allItems.filter { File(vaultDir, it.vaultFileName).exists() }
+                    val existing = allItems.mapNotNull { item ->
+                        val f = canonicalChildInside(vaultDir, item.vaultFileName)
+                        if (f != null && f.isFile) item to f else null
+                    }
                     dos.writeInt(existing.size)
-                    for (item in existing) {
-                        val encFile = File(vaultDir, item.vaultFileName)
+                    for ((item, encFile) in existing) {
+                        coroutineContext.ensureActive()
                         val tmpPlain = File(previewCacheDir, "exp_${UUID.randomUUID()}")
                         try {
                             encFile.inputStream().use { inp ->
@@ -218,7 +255,7 @@ class VaultRepository(
                 }
             }
             exported
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun importEncryptedArchive(srcUri: Uri, passphrase: String): Result<Int> = withContext(io) {
@@ -236,6 +273,7 @@ class VaultRepository(
                     require(count in 0..5000) { "Invalid archive entry count" }
                     val copyBuf = ByteArray(32 * 1024)
                     repeat(count) {
+                        coroutineContext.ensureActive()
                         val rawDisplayName = dis.readUTF()
                         val rawCategory = dis.readUTF()
                         val mime = dis.readUTF().ifBlank { null }?.take(120)
@@ -257,6 +295,7 @@ class VaultRepository(
                             tmpPlain.outputStream().use { tmpOut ->
                                 var remaining = plainLen
                                 while (remaining > 0L) {
+                                    coroutineContext.ensureActive()
                                     val toRead = minOf(remaining, copyBuf.size.toLong()).toInt()
                                     val read = dis.read(copyBuf, 0, toRead)
                                     if (read <= 0) error("Unexpected end of vault archive")
@@ -286,9 +325,9 @@ class VaultRepository(
                                 existingKeys.add(displayName to origPath)
                                 imported++
                             }
-                        } catch (e: Exception) {
+                        } catch (t: Throwable) {
                             runCatching { dest.delete() }
-                            throw e
+                            throw t
                         } finally {
                             runCatching { tmpPlain.delete() }
                         }
@@ -296,7 +335,7 @@ class VaultRepository(
                 }
             }
             imported
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     private fun resolveRestoreDestination(item: VaultItemEntity): File {
@@ -307,7 +346,8 @@ class VaultRepository(
             val origCan = File(orig).canonicalPath
             val filesCan = context.filesDir.canonicalPath
             val cacheCan = context.cacheDir.canonicalPath
-            origCan.startsWith(filesCan) || origCan.startsWith(cacheCan)
+            origCan == filesCan || origCan.startsWith(filesCan + File.separator) ||
+                origCan == cacheCan || origCan.startsWith(cacheCan + File.separator)
         }.getOrDefault(false)
 
         if (!containsTraversal && !insideAppPrivate && !orig.startsWith("content://") && !orig.startsWith("imported://")) {
@@ -372,8 +412,50 @@ class VaultRepository(
         else -> null
     }
 
+    private class BoundedByteArrayOutputStream(private val maxBytes: Int) : OutputStream() {
+        private val buffer = ByteArrayOutputStream()
+        private var written = 0
+
+        override fun write(b: Int) {
+            if (written + 1 > maxBytes) throw IOException("Decrypted vault payload exceeds limit")
+            buffer.write(b)
+            written++
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (len < 0 || off < 0 || off + len > b.size) throw IndexOutOfBoundsException()
+            if (written.toLong() + len.toLong() > maxBytes.toLong()) {
+                throw IOException("Decrypted vault payload exceeds limit")
+            }
+            buffer.write(b, off, len)
+            written += len
+        }
+
+        fun toByteArray(): ByteArray = buffer.toByteArray()
+    }
+
     companion object {
+        const val DEFAULT_MAX_IN_MEMORY_BYTES = 24L * 1024L * 1024L
+        private const val ENCRYPTION_OVERHEAD_MARGIN_BYTES = 64L * 1024L
         private const val MAX_ARCHIVE_ENTRY_BYTES = 512L * 1024L * 1024L
+
+        fun decodeDownsampledBitmap(bytes: ByteArray, maxWidth: Int, maxHeight: Int): Bitmap? {
+            if (bytes.isEmpty() || maxWidth <= 0 || maxHeight <= 0) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val rawW = bounds.outWidth
+            val rawH = bounds.outHeight
+            if (rawW <= 0 || rawH <= 0) return null
+            var sampleSize = 1
+            while (rawW / (sampleSize * 2) >= maxWidth && rawH / (sampleSize * 2) >= maxHeight) {
+                sampleSize *= 2
+            }
+            while (rawW / sampleSize > maxWidth * 2 || rawH / sampleSize > maxHeight * 2) {
+                sampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        }
 
         fun sanitizeDisplayName(rawName: String, fallback: String = "vault_item"): String {
             val normalized = rawName

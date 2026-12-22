@@ -98,6 +98,10 @@ class MediaCompressorViewModel(
                     )
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    _uiState.update { it.copy(isLoading = false) }
+                    throw e
+                }
                 _uiState.update { it.copy(isLoading = false) }
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.COMPRESS, "Could not scan compressible media", e)
                     ?: UiError(DiagnosticsSubsystem.COMPRESS, "Load Error", e.localizedMessage ?: "Failed")
@@ -348,6 +352,10 @@ class MediaCompressorViewModel(
                 _uiState.update { it.copy(isCompressing = false) }
                 onFinished(summary)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    _uiState.update { it.copy(isCompressing = false) }
+                    throw e
+                }
                 _uiState.update { it.copy(isCompressing = false) }
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.COMPRESS, "EXIF strip failed", e)
                 onFinished(ExifStripSummary(0, 0, imagePaths.size, emptyList(), listOf(e.localizedMessage ?: "Failed")))

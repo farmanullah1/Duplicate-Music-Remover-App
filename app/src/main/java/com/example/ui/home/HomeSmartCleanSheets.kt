@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Science
@@ -24,6 +25,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -64,7 +66,12 @@ fun SmartCleanPlanSheet(
     onConfirm: (Set<String>) -> Unit,
     onScanNow: () -> Unit,
     onDismiss: () -> Unit,
-    onSimulate: ((Set<String>) -> Unit)? = null
+    onSimulate: ((Set<String>) -> Unit)? = null,
+    onReviewDuplicates: (() -> Unit)? = null,
+    onReviewJunk: (() -> Unit)? = null,
+    onReviewApks: (() -> Unit)? = null,
+    onReviewQuickFolders: (() -> Unit)? = null,
+    onReviewSocial: (() -> Unit)? = null
 ) {
     var includeDuplicates by remember(plan) { mutableStateOf(plan.exactDuplicateFiles.isNotEmpty()) }
     var includeJunk by remember(plan) { mutableStateOf(plan.junk.isNotEmpty()) }
@@ -159,35 +166,45 @@ fun SmartCleanPlanSheet(
                             detail = "${plan.exactDuplicateFiles.size} files (${Formatters.formatBytes(dupBytes)})",
                             checked = includeDuplicates,
                             enabled = plan.exactDuplicateFiles.isNotEmpty(),
-                            onCheckedChange = { includeDuplicates = it }
+                            onCheckedChange = { includeDuplicates = it },
+                            onReview = onReviewDuplicates,
+                            reviewTestTag = "smart_plan_review_duplicates"
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_junk),
                             detail = "${plan.junk.sumOf { it.items.size }} items (${Formatters.formatBytes(junkBytes)})",
                             checked = includeJunk,
                             enabled = plan.junk.isNotEmpty(),
-                            onCheckedChange = { includeJunk = it }
+                            onCheckedChange = { includeJunk = it },
+                            onReview = onReviewJunk,
+                            reviewTestTag = "smart_plan_review_junk"
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_apks),
                             detail = "${plan.oldApks.size} APKs (${Formatters.formatBytes(apkBytes)})",
                             checked = includeApks,
                             enabled = plan.oldApks.isNotEmpty(),
-                            onCheckedChange = { includeApks = it }
+                            onCheckedChange = { includeApks = it },
+                            onReview = onReviewApks,
+                            reviewTestTag = "smart_plan_review_apks"
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_quick),
                             detail = "${plan.staleQuickFolderItems.size} items (${Formatters.formatBytes(quickBytes)})",
                             checked = includeQuickFolders,
                             enabled = plan.staleQuickFolderItems.isNotEmpty(),
-                            onCheckedChange = { includeQuickFolders = it }
+                            onCheckedChange = { includeQuickFolders = it },
+                            onReview = onReviewQuickFolders,
+                            reviewTestTag = "smart_plan_review_quick_folders"
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_social),
                             detail = "${plan.socialCacheItems.size} items (${Formatters.formatBytes(socialBytes)})",
                             checked = includeSocial,
                             enabled = plan.socialCacheItems.isNotEmpty(),
-                            onCheckedChange = { includeSocial = it }
+                            onCheckedChange = { includeSocial = it },
+                            onReview = onReviewSocial,
+                            reviewTestTag = "smart_plan_review_social"
                         )
                     }
                 }
@@ -263,14 +280,17 @@ private fun SmartPlanCategoryRow(
     detail: String,
     checked: Boolean,
     enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    onReview: (() -> Unit)? = null,
+    reviewTestTag: String? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(horizontal = Spacing.xs, vertical = 4.dp),
+            .padding(start = Spacing.xs, end = if (enabled && onReview != null) 0.dp else Spacing.xs, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
@@ -292,6 +312,18 @@ private fun SmartPlanCategoryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        if (enabled && onReview != null) {
+            IconButton(
+                onClick = onReview,
+                modifier = if (reviewTestTag != null) Modifier.size(48.dp).testTag(reviewTestTag) else Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.smart_plan_review_cd, label),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 
@@ -300,7 +332,8 @@ private fun SmartPlanCategoryRow(
 fun SmartSimulationSheet(
     report: SmartSimulationReport,
     onConfirmExecute: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onInspectBucket: ((String) -> Unit)? = null
 ) {
     GlassBottomSheet(
         onDismissRequest = onDismiss,
@@ -397,17 +430,31 @@ fun SmartSimulationSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val drillableIds = remember { setOf("duplicates", "junk", "apks", "quick_folders", "social") }
                 report.buckets.forEach { bucket ->
+                    val canInspect = onInspectBucket != null && bucket.id in drillableIds
                     Surface(
                         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
+                            .then(
+                                if (canInspect) {
+                                    Modifier
+                                        .clickable { onInspectBucket?.invoke(bucket.id) }
+                                        .testTag("sim_inspect_${bucket.id}")
+                                } else {
+                                    Modifier
+                                }
+                            )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -436,6 +483,14 @@ fun SmartSimulationSheet(
                                     text = if (bucket.recoverableViaTrash) stringResource(R.string.home_sim_reversible) else stringResource(R.string.home_sim_perm_short),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (bucket.recoverableViaTrash) Success else Warning
+                                )
+                            }
+                            if (canInspect) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = stringResource(R.string.smart_sim_inspect_cd, bucket.label),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }

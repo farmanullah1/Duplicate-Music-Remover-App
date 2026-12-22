@@ -11,7 +11,9 @@ import com.example.core.StorageAccess
 import com.example.data.db.FolderSyncStampEntity
 import com.example.data.db.ScannedFileEntity
 import com.example.data.settings.AppSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 import kotlin.coroutines.coroutineContext
@@ -64,7 +66,7 @@ class FileScanner(
         scanId: Long,
         rootOverride: String? = null,
         onTick: (count: Int, dir: String) -> Unit
-    ): FolderDeltaResult {
+    ): FolderDeltaResult = withContext(Dispatchers.IO) {
         val result = ArrayList<FileStub>(20_000)
         val newStamps = ArrayList<FolderSyncStampEntity>(512)
         val accessReportMap = LinkedHashMap<String, FolderAccessEntry>()
@@ -152,7 +154,7 @@ class FileScanner(
             )
             if (result.size % 500 < children.size) onTick(result.size, p)
         }
-        return FolderDeltaResult(
+        FolderDeltaResult(
             stubs = result,
             stamps = newStamps,
             skippedUnchangedFolders = skippedFolders,

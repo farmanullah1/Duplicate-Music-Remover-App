@@ -38,7 +38,8 @@ enum class QuickFolderSourceFilter(val label: String, val source: QuickFolderSou
     ALL("All Folders", null),
     WHATSAPP("WhatsApp", QuickFolderSource.WHATSAPP),
     DOWNLOADS("Downloads", QuickFolderSource.DOWNLOADS),
-    SCREENSHOTS("Screenshots", QuickFolderSource.SCREENSHOTS)
+    SCREENSHOTS("Screenshots", QuickFolderSource.SCREENSHOTS),
+    GRANTED("Granted", QuickFolderSource.GRANTED)
 }
 
 enum class QuickFolderAgeFilter(val label: String, val minDays: Int) {
@@ -98,10 +99,11 @@ class QuickFolderCleanerViewModel(
             _errorState.value = null
             _uiState.update { it.copy(isScanning = true) }
             try {
-                val res = scanner.scan()
                 val protected = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+                val res = scanner.scan(protectedFolders = protected)
                 val allowedItems = filterProtected(res.items, protected)
                 val counts = allowedItems.groupingBy { it.source }.eachCount()
+                val deletablePaths = allowedItems.filter { it.canDelete }.map { it.file.path }.toSet()
                 _uiState.update { curr ->
                     val filtered = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter)
                     curr.copy(
@@ -110,10 +112,11 @@ class QuickFolderCleanerViewModel(
                         allItems = allowedItems,
                         visibleItems = filtered,
                         countsBySource = counts,
-                        selectedPaths = curr.selectedPaths.intersect(allowedItems.map { it.file.path }.toSet())
+                        selectedPaths = curr.selectedPaths.intersect(deletablePaths)
                     )
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Quick folder scan failed", e)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Folder Scan Error", e.localizedMessage ?: "Failed to scan folders")
                 _uiState.update { it.copy(isScanning = false, hasScanned = true) }
@@ -151,6 +154,8 @@ class QuickFolderCleanerViewModel(
 
     fun toggleSelect(path: String) {
         _uiState.update { curr ->
+            val item = curr.allItems.firstOrNull { it.file.path == path }
+            if (item != null && !item.canDelete) return@update curr
             val next = curr.selectedPaths.toMutableSet()
             if (!next.add(path)) next.remove(path)
             curr.copy(selectedPaths = next)
@@ -159,6 +164,10 @@ class QuickFolderCleanerViewModel(
 
     fun setSelected(path: String, selected: Boolean) {
         _uiState.update { curr ->
+            if (selected) {
+                val item = curr.allItems.firstOrNull { it.file.path == path }
+                if (item != null && !item.canDelete) return@update curr
+            }
             val next = if (selected) curr.selectedPaths + path else curr.selectedPaths - path
             curr.copy(selectedPaths = next)
         }
@@ -166,7 +175,7 @@ class QuickFolderCleanerViewModel(
 
     fun selectAllVisible() {
         _uiState.update { curr ->
-            curr.copy(selectedPaths = curr.visibleItems.map { it.file.path }.toSet())
+            curr.copy(selectedPaths = curr.visibleItems.filter { it.canDelete }.map { it.file.path }.toSet())
         }
     }
 
@@ -202,12 +211,16 @@ class QuickFolderCleanerViewModel(
     }
 
     fun trashSelected(onDone: (QuickFolderTrashSummary) -> Unit) {
-        val selected = _uiState.value.allItems.filter { it.file.path in _uiState.value.selectedPaths }
+        val selected = _uiState.value.allItems.filter { it.canDelete && it.file.path in _uiState.value.selectedPaths }
         if (selected.isEmpty()) return
         trashItems(selected, onDone)
     }
 
     fun trashSingle(item: QuickFolderItem, onDone: (QuickFolderTrashSummary) -> Unit) {
+        if (!item.canDelete) {
+            onDone(QuickFolderTrashSummary(emptyList(), 0, 0L, 1))
+            return
+        }
         trashItems(listOf(item), onDone)
     }
 
@@ -239,6 +252,11 @@ class QuickFolderCleanerViewModel(
                                 movedBytes += item.file.sizeBytes
                                 scannedFileDao?.delete(item.file.path)
                                 duplicateDao?.removeMemberByPath(item.file.path)
+                            }
+                            is TrashOutcome.RequiresUserConsent -> {
+                                recycleBinManager.discardStaged(outcome)
+                                failedCount++
+                                diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, "System delete confirmation required", item.file.path)
                             }
                             is TrashOutcome.Fail -> {
                                 failedCount++
@@ -275,6 +293,8 @@ class QuickFolderCleanerViewModel(
                     )
                 }
                 onDone(QuickFolderTrashSummary(trashedIds, trashedIds.size, movedBytes, failedCount))
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning folder items", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed")
@@ -301,6 +321,8 @@ class QuickFolderCleanerViewModel(
                     )
                 }
                 onDone(restored)
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Undo failed", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", e.localizedMessage ?: "Failed")
@@ -346,6 +368,7 @@ class QuickFolderCleanerViewModel(
                     QuickFolderSourceFilter.WHATSAPP -> "Safai_WhatsApp"
                     QuickFolderSourceFilter.DOWNLOADS -> "Safai_Downloads"
                     QuickFolderSourceFilter.SCREENSHOTS -> "Safai_Screenshots"
+                    QuickFolderSourceFilter.GRANTED -> "Safai_GrantedFolders"
                     QuickFolderSourceFilter.ALL -> "Safai_QuickFolders"
                 }
                 val result = archiver.archiveFiles(
@@ -376,6 +399,8 @@ class QuickFolderCleanerViewModel(
                     }
                 }
                 onDone(result)
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 val msg = e.localizedMessage ?: "Archive failed"
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Quick folder ZIP failed", e)
@@ -413,6 +438,7 @@ class QuickFolderCleanerViewModel(
                 }
                 onDone(result)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val msg = e.localizedMessage ?: "Secure shred failed"
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Secure shred failed", e)
                     ?: UiError(DiagnosticsSubsystem.STORAGE, "Secure Shred Error", msg, item.file.path, false)

@@ -1,6 +1,7 @@
 package com.example.ui.vault
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +83,10 @@ internal fun VaultGalleryPane(
     onPickVisualMedia: () -> Unit,
     onPickDocuments: () -> Unit,
     onExportArchive: () -> Unit,
+    showBackupBanner: Boolean = false,
+    lastBackupAtMs: Long = 0L,
+    hasNewItemsSinceBackup: Boolean = false,
+    onSnoozeBackupBanner: () -> Unit = {},
     onDismissShareUris: () -> Unit,
     onImportPendingShareUris: () -> Unit,
     onSelectFilter: (VaultCategoryFilter) -> Unit,
@@ -167,6 +173,21 @@ internal fun VaultGalleryPane(
             }
             if (!isDecoyMode) {
                 Spacer(Modifier.height(Spacing.xs))
+                if (lastBackupAtMs > 0L) {
+                    Text(
+                        text = buildString {
+                            append(stringResource(R.string.vault_backup_last_date, Formatters.formatDate(lastBackupAtMs)))
+                            if (hasNewItemsSinceBackup) {
+                                append(" · ")
+                                append(stringResource(R.string.vault_backup_banner_new_items))
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasNewItemsSinceBackup) Warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("vault_last_backup_label")
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 Surface(
                     shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = Warning.copy(alpha = 0.1f),
@@ -194,6 +215,83 @@ internal fun VaultGalleryPane(
                             ) {
                                 Text("Backup", fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = !isDecoyMode && showBackupBanner && items.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
+                color = Warning.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Warning.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("vault_backup_reminder_banner")
+            ) {
+                Column(
+                    modifier = Modifier.padding(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        IconBadge(Icons.Rounded.Shield, Warning, size = 36.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.vault_backup_banner_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val body = if (lastBackupAtMs > 0L) {
+                                stringResource(R.string.vault_backup_banner_overdue, Formatters.formatDate(lastBackupAtMs))
+                            } else {
+                                stringResource(R.string.vault_backup_banner_never)
+                            }
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (hasNewItemsSinceBackup) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(R.string.vault_backup_banner_new_items),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Warning
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onSnoozeBackupBanner,
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("vault_backup_snooze_btn")
+                        ) {
+                            Text(stringResource(R.string.vault_backup_snooze_btn), maxLines = 1)
+                        }
+                        Spacer(Modifier.width(Spacing.xs))
+                        Button(
+                            onClick = onExportArchive,
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("vault_backup_export_btn")
+                        ) {
+                            Text(stringResource(R.string.vault_backup_export_btn), maxLines = 1)
                         }
                     }
                 }

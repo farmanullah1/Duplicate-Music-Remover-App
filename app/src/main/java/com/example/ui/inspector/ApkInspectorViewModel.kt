@@ -117,6 +117,7 @@ class ApkInspectorViewModel(
                     duplicateDownloadsCount = filteredDownloads.count { it.isDuplicateDownload }
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not inspect APKs & Downloads", e)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Inspector Error", e.localizedMessage ?: "Failed")
             } finally {
@@ -221,6 +222,7 @@ class ApkInspectorViewModel(
                     else "Could not move selected items to Private Vault"
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 onMessage(e.localizedMessage ?: "Vault lock failed")
             } finally {
                 _isBusy.value = false
@@ -319,6 +321,7 @@ class ApkInspectorViewModel(
                 }
                 refresh()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed removing selected items", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Move Failed", e.localizedMessage ?: "Failed")
                 _errorState.value = err

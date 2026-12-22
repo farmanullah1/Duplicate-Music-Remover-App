@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -20,6 +21,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.data.settings.CustomizationDefaults
+import com.example.data.settings.SettingsBackupJsonCodec
+import com.example.data.settings.SettingsBackupParseResult
+import com.example.ui.theme.CustomAccentColorMath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.core.DiagnosticsSeverity
 import com.example.core.PersistedSafGrant
 import com.example.core.StorageAccess
@@ -61,12 +69,12 @@ fun SettingsScreen(
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val pendingPresetPreview by viewModel.pendingPresetPreview.collectAsStateWithLifecycle()
 
-    var showFolderDialog by remember { mutableStateOf<String?>(null) }
-    var showExclusionsDialog by remember { mutableStateOf(false) }
-    var showDiagnosticsDialog by remember { mutableStateOf(false) }
-    var showVaultPinSetupDialog by remember { mutableStateOf(false) }
-    var showSafetyTourModal by remember { mutableStateOf(false) }
-    var diagSeverityFilter by remember { mutableStateOf<DiagnosticsSeverity?>(null) }
+    var showFolderDialog by rememberSaveable { mutableStateOf<String?>(null) }
+    var showExclusionsDialog by rememberSaveable { mutableStateOf(false) }
+    var showDiagnosticsDialog by rememberSaveable { mutableStateOf(false) }
+    var showVaultPinSetupDialog by rememberSaveable { mutableStateOf(false) }
+    var showSafetyTourModal by rememberSaveable { mutableStateOf(false) }
+    var diagSeverityFilter by rememberSaveable { mutableStateOf<DiagnosticsSeverity?>(null) }
     var hasCrashLog by remember { mutableStateOf(false) }
 
     var scanningExpanded by rememberSaveable { mutableStateOf(false) }
@@ -75,7 +83,13 @@ fun SettingsScreen(
     var vaultSecurityExpanded by rememberSaveable { mutableStateOf(false) }
     var matchingExpanded by rememberSaveable { mutableStateOf(false) }
     var privacyCenterExpanded by rememberSaveable { mutableStateOf(true) }
+    var layoutExpanded by rememberSaveable { mutableStateOf(true) }
+    var quietHoursExpanded by rememberSaveable { mutableStateOf(false) }
+    var unitsBackupExpanded by rememberSaveable { mutableStateOf(false) }
+    var showCustomAccentDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingBackupImport by remember { mutableStateOf<SettingsBackupParseResult.Valid?>(null) }
     var safGrants by remember { mutableStateOf<List<PersistedSafGrant>>(emptyList()) }
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -91,8 +105,11 @@ fun SettingsScreen(
             val persisted = StorageAccess.persistTreeGrant(context, uri)
             safGrants = StorageAccess.persistedSafGrants(context)
             onShowSnackbar(
-                if (persisted) "Granted persistent access to ${StorageAccess.describeTreeUri(uri)}"
-                else "Could not persist folder permission"
+                if (persisted) {
+                    context.getString(R.string.settings_snack_saf_granted, StorageAccess.describeTreeUri(uri))
+                } else {
+                    context.getString(R.string.settings_snack_saf_failed)
+                }
             )
         }
     }
@@ -102,7 +119,61 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.exportCsv(uri) { success ->
-                onShowSnackbar(if (success) "Report exported successfully" else "Failed to export report")
+                onShowSnackbar(
+                    context.getString(
+                        if (success) R.string.settings_snack_csv_success else R.string.settings_snack_csv_failed
+                    )
+                )
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val rules = appContainer.database.smartRuleDao().all()
+                        val json = SettingsBackupJsonCodec.exportJson(settings, rules)
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        } ?: error("Output stream unavailable")
+                        rules.size
+                    }
+                }
+                result.onSuccess { ruleCount ->
+                    onShowSnackbar(context.getString(R.string.custom_backup_export_ok, ruleCount))
+                }.onFailure {
+                    onShowSnackbar(context.getString(R.string.custom_backup_export_fail))
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val parsed = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                            it.readText()
+                        } ?: ""
+                        SettingsBackupJsonCodec.parseBackup(raw, settings)
+                    }
+                }.getOrElse { err ->
+                    SettingsBackupParseResult.Invalid(err.localizedMessage ?: "Unreadable file")
+                }
+                when (parsed) {
+                    is SettingsBackupParseResult.Valid -> pendingBackupImport = parsed
+                    is SettingsBackupParseResult.Invalid -> {
+                        onShowSnackbar(context.getString(R.string.custom_backup_import_invalid, parsed.reason))
+                    }
+                }
             }
         }
     }
@@ -139,14 +210,15 @@ fun SettingsScreen(
                         )
                     }
                     onShowSnackbar(
-                        if (enabled) "Cloud AI features enabled"
-                        else "Cloud AI disabled — running 100% offline"
+                        context.getString(
+                            if (enabled) R.string.settings_snack_cloud_ai_on else R.string.settings_snack_cloud_ai_off
+                        )
                     )
                 },
                 onRevokeSafGrant = { uriString ->
                     StorageAccess.releaseTreeGrant(context, uriString)
                     safGrants = StorageAccess.persistedSafGrants(context)
-                    onShowSnackbar("Revoked folder access")
+                    onShowSnackbar(context.getString(R.string.settings_snack_saf_revoked))
                 },
                 onLaunchSafPicker = { safTreeLauncher.launch(null) },
                 onOpenDiagnostics = { showDiagnosticsDialog = true }
@@ -192,7 +264,7 @@ fun SettingsScreen(
                 onUpdateSettings = viewModel::updateSettings,
                 onRunAutoCleanNow = {
                     viewModel.runAutoCleanNow()
-                    onShowSnackbar("Background Auto-Clean queued")
+                    onShowSnackbar(context.getString(R.string.settings_snack_autoclean_queued))
                 }
             )
         }
@@ -212,7 +284,13 @@ fun SettingsScreen(
                 onConfigurePins = { showVaultPinSetupDialog = true },
                 onDisableDisguise = {
                     viewModel.disableVaultDisguise()
-                    onShowSnackbar("Calculator disguise disabled")
+                    onShowSnackbar(context.getString(R.string.settings_snack_disguise_disabled))
+                },
+                onSelectBackupCadence = viewModel::setVaultBackupReminderDays,
+                onSelectVaultAutoLockSeconds = { secs ->
+                    viewModel.updateSettings { s ->
+                        s.copy(vaultAutoLockSeconds = CustomizationDefaults.normalizeVaultAutoLockSeconds(secs))
+                    }
                 }
             )
         }
@@ -224,13 +302,57 @@ fun SettingsScreen(
             )
         }
 
+        val layoutCard: @Composable () -> Unit = {
+            SettingsLayoutCard(
+                settings = settings,
+                expanded = layoutExpanded,
+                onToggleExpanded = { layoutExpanded = !layoutExpanded },
+                onUpdateSettings = viewModel::updateSettings,
+                onResetLayout = {
+                    viewModel.updateSettings { s ->
+                        s.copy(
+                            startTabRoute = "home",
+                            homeCardOrder = CustomizationDefaults.DEFAULT_HOME_CARD_ORDER,
+                            hiddenHomeCards = emptySet()
+                        )
+                    }
+                    onShowSnackbar(context.getString(R.string.custom_layout_reset_snack))
+                }
+            )
+        }
+
+        val quietHoursCard: @Composable () -> Unit = {
+            SettingsQuietHoursAndAlertsCard(
+                settings = settings,
+                expanded = quietHoursExpanded,
+                onToggleExpanded = { quietHoursExpanded = !quietHoursExpanded },
+                onUpdateSettings = viewModel::updateSettings
+            )
+        }
+
+        val unitsBackupCard: @Composable () -> Unit = {
+            SettingsUnitsHapticsBackupCard(
+                settings = settings,
+                expanded = unitsBackupExpanded,
+                onToggleExpanded = { unitsBackupExpanded = !unitsBackupExpanded },
+                onUpdateSettings = viewModel::updateSettings,
+                onExportJsonBackup = {
+                    exportBackupLauncher.launch("safai_settings_backup_${System.currentTimeMillis()}.json")
+                },
+                onImportJsonBackup = {
+                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            )
+        }
+
         val appearanceCard: @Composable () -> Unit = {
             SettingsAppearanceCard(
                 settings = settings,
                 onUpdateSettings = viewModel::updateSettings,
+                onOpenCustomAccentPicker = { showCustomAccentDialog = true },
                 onRestoreTips = {
                     viewModel.updateSettings { s -> s.copy(dismissedTips = emptySet()) }
-                    onShowSnackbar("Guided tips restored")
+                    onShowSnackbar(context.getString(R.string.settings_snack_tips_restored))
                 },
                 onReplaySafetyTour = { showSafetyTourModal = true }
             )
@@ -266,7 +388,7 @@ fun SettingsScreen(
                 onClearCrashLog = {
                     viewModel.clearCrashLog()
                     hasCrashLog = false
-                    onShowSnackbar("Crash log cleared")
+                    onShowSnackbar(context.getString(R.string.settings_snack_crash_log_cleared))
                 },
                 onShowSnackbar = onShowSnackbar
             )
@@ -297,8 +419,11 @@ fun SettingsScreen(
                     contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
                 ) {
                     item { vaultDisguiseCard() }
+                    item { quietHoursCard() }
+                    item { layoutCard() }
                     item { quickTileCard() }
                     item { appearanceCard() }
+                    item { unitsBackupCard() }
                     item { historyCard() }
                     item { matchingCard() }
                     item { diagnosticsCard() }
@@ -318,8 +443,11 @@ fun SettingsScreen(
                     item { autoCleanCard() }
                     item { savingsGoalCard() }
                     item { vaultDisguiseCard() }
+                    item { quietHoursCard() }
+                    item { layoutCard() }
                     item { quickTileCard() }
                     item { appearanceCard() }
+                    item { unitsBackupCard() }
                     item { historyCard() }
                     item { matchingCard() }
                     item { diagnosticsCard() }
@@ -350,7 +478,7 @@ fun SettingsScreen(
             onRemoveExclusion = viewModel::removeExclusion,
             onClearAll = {
                 viewModel.clearAllExclusions()
-                onShowSnackbar("All ignored pairs cleared")
+                onShowSnackbar(context.getString(R.string.settings_snack_exclusions_cleared))
             },
             onDismiss = { showExclusionsDialog = false }
         )
@@ -365,7 +493,7 @@ fun SettingsScreen(
             onSelectSeverity = { diagSeverityFilter = it },
             onClearDiagnostics = {
                 viewModel.clearDiagnostics()
-                onShowSnackbar("Diagnostics log cleared")
+                onShowSnackbar(context.getString(R.string.settings_snack_diagnostics_cleared))
             },
             exportDiagnosticsText = viewModel::exportDiagnosticsText,
             onShowSnackbar = onShowSnackbar,
@@ -375,10 +503,12 @@ fun SettingsScreen(
 
     if (showVaultPinSetupDialog) {
         VaultPinSetupDialog(
+            hasExistingPin = settings.vaultDisguiseEnabled && !settings.vaultPinHash.isNullOrBlank(),
+            onVerifyCurrentPin = viewModel::verifyCurrentVaultPin,
             onSavePins = viewModel::setVaultDisguisePins,
             onSuccess = {
                 showVaultPinSetupDialog = false
-                onShowSnackbar("Vault Calculator Disguise PIN saved")
+                onShowSnackbar(context.getString(R.string.settings_snack_vault_pin_saved))
             },
             onDismiss = { showVaultPinSetupDialog = false }
         )
@@ -389,9 +519,59 @@ fun SettingsScreen(
             onFinish = {
                 showSafetyTourModal = false
                 viewModel.updateSettings { it.copy(safetyTourCompleted = true) }
-                onShowSnackbar("Safety Tour completed")
+                onShowSnackbar(context.getString(R.string.settings_snack_tour_completed))
             },
             onDismiss = { showSafetyTourModal = false }
+        )
+    }
+
+    if (showCustomAccentDialog) {
+        CustomAccentPickerDialog(
+            initialArgb = settings.customAccentHex,
+            onApply = { argb ->
+                showCustomAccentDialog = false
+                viewModel.updateSettings { s ->
+                    s.copy(customAccentHex = argb, dynamicColor = false)
+                }
+                onShowSnackbar(
+                    context.getString(R.string.custom_accent_applied_snack, CustomAccentColorMath.formatHex(argb))
+                )
+            },
+            onReset = {
+                showCustomAccentDialog = false
+                viewModel.updateSettings { s -> s.copy(customAccentHex = null) }
+                onShowSnackbar(context.getString(R.string.custom_accent_reset_snack))
+            },
+            onDismiss = { showCustomAccentDialog = false }
+        )
+    }
+
+    pendingBackupImport?.let { valid ->
+        ImportBackupConfirmDialog(
+            pending = valid,
+            onConfirm = {
+                pendingBackupImport = null
+                coroutineScope.launch {
+                    viewModel.updateSettings { valid.bundle.settings }
+                    val inserted = withContext(Dispatchers.IO) {
+                        val dao = appContainer.database.smartRuleDao()
+                        val existingSignatures = dao.all().map { r ->
+                            "${r.name.lowercase()}|${r.sourceType}|${r.minAgeDays}|${r.minSizeMb}|${r.nameContains.lowercase()}|${r.actionType}"
+                        }.toMutableSet()
+                        var count = 0
+                        for (rule in valid.bundle.smartRules) {
+                            val sig = "${rule.name.lowercase()}|${rule.sourceType}|${rule.minAgeDays}|${rule.minSizeMb}|${rule.nameContains.lowercase()}|${rule.actionType}"
+                            if (existingSignatures.add(sig)) {
+                                dao.insert(rule)
+                                count++
+                            }
+                        }
+                        count
+                    }
+                    onShowSnackbar(context.getString(R.string.custom_backup_import_ok, inserted))
+                }
+            },
+            onDismiss = { pendingBackupImport = null }
         )
     }
 
@@ -400,7 +580,7 @@ fun SettingsScreen(
             preview = preview,
             onConfirm = {
                 viewModel.confirmPendingPreset()
-                onShowSnackbar("Default rule set to '${preview.preset.label}'")
+                onShowSnackbar(context.getString(R.string.settings_snack_preset_updated, preview.preset.label))
             },
             onDismiss = viewModel::dismissPendingPreset
         )

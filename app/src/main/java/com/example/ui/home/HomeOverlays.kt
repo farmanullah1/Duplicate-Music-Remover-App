@@ -66,7 +66,12 @@ internal fun HomeOverlaysHost(
     onDismissCloudAiConsentDialog: () -> Unit,
     onTriggerScan: () -> Unit,
     onShowSnackbar: (String) -> Unit,
-    onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit
+    onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit,
+    onNavigateToExactDuplicates: () -> Unit = {},
+    onNavigateToJunk: () -> Unit = {},
+    onNavigateToApkInspector: () -> Unit = {},
+    onNavigateToQuickFolders: () -> Unit = {},
+    onNavigateToSocialCleaner: () -> Unit = {}
 ) {
     val runSmartCleanWithSnackbar: (Set<String>) -> Unit = { selectedPaths ->
         viewModel.executeSmartClean(selectedPaths) { batch ->
@@ -84,6 +89,13 @@ internal fun HomeOverlaysHost(
         }
     }
 
+    val drillDown: (() -> Unit) -> Unit = { navigate ->
+        haptics.tap()
+        viewModel.dismissSimulation()
+        viewModel.clearSmartPlan()
+        navigate()
+    }
+
     smartPlan?.let { plan ->
         if (simulationReport == null) {
             SmartCleanPlanSheet(
@@ -99,7 +111,12 @@ internal fun HomeOverlaysHost(
                     haptics.tap()
                     onUpdatePendingSimulationPaths(selectedPaths)
                     viewModel.simulateSmartPlan(selectedPaths)
-                }
+                },
+                onReviewDuplicates = { drillDown(onNavigateToExactDuplicates) },
+                onReviewJunk = { drillDown(onNavigateToJunk) },
+                onReviewApks = { drillDown(onNavigateToApkInspector) },
+                onReviewQuickFolders = { drillDown(onNavigateToQuickFolders) },
+                onReviewSocial = { drillDown(onNavigateToSocialCleaner) }
             )
         }
     }
@@ -111,7 +128,16 @@ internal fun HomeOverlaysHost(
                 viewModel.dismissSimulation()
                 runSmartCleanWithSnackbar(pendingSimulationPaths)
             },
-            onDismiss = { viewModel.dismissSimulation() }
+            onDismiss = { viewModel.dismissSimulation() },
+            onInspectBucket = { bucketId ->
+                when (bucketId) {
+                    "duplicates" -> drillDown(onNavigateToExactDuplicates)
+                    "junk" -> drillDown(onNavigateToJunk)
+                    "apks" -> drillDown(onNavigateToApkInspector)
+                    "quick_folders" -> drillDown(onNavigateToQuickFolders)
+                    "social" -> drillDown(onNavigateToSocialCleaner)
+                }
+            }
         )
     }
 

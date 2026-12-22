@@ -54,6 +54,7 @@ import com.example.data.scan.ScanProfile
 import com.example.data.scan.ScanState
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
+import com.example.data.settings.CustomizationDefaults
 import com.example.domain.usecase.BloatAnomaly
 import com.example.domain.usecase.StorageGrowthDiff
 import com.example.ui.components.HealthScoreCard
@@ -111,7 +112,8 @@ internal fun LazyListScope.addHomeOverviewPrimary(
     onNavigateToStorage: () -> Unit,
     onNavigateToQuickFolders: () -> Unit,
     onNavigateToDuplicates: (String?) -> Unit,
-    onNavigateToRoute: (Route) -> Unit
+    onNavigateToRoute: (Route) -> Unit,
+    sectionFilter: String? = null
 ) {
     val totalDeviceBytes = stats?.totalBytes ?: 0L
     val freeBytes = stats?.freeBytes ?: Long.MAX_VALUE
@@ -122,8 +124,8 @@ internal fun LazyListScope.addHomeOverviewPrimary(
     val checkpoint = activeCheckpoint
     val isPartialAccess = StorageAccess.isPartialMediaAccess(context)
 
-    // Hero Scan card always first so core action is immediately visible above the fold.
-
+    // Hero Scan card block
+    if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_HERO) {
     item {
         HomeScanHeroCard(
             context = context,
@@ -235,7 +237,9 @@ internal fun LazyListScope.addHomeOverviewPrimary(
             }
         }
     }
+    }
 
+    if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_ALERTS) {
     if (showPermissionCard) {
         item {
             PermissionCard(
@@ -345,7 +349,9 @@ internal fun LazyListScope.addHomeOverviewPrimary(
             )
         }
     }
+    }
 
+    if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_INSIGHTS) {
     val expandedInsights = insightsExpanded || aiAdvisorState !is AiAdvisorUiState.Idle
     item {
         val goalPct = (
@@ -432,5 +438,6 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                 onActionClick = onAiAction
             )
         }
+    }
     }
 }

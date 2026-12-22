@@ -79,6 +79,7 @@ fun OnboardingScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     var storageMode by remember { mutableStateOf(StorageAccess.mode(context)) }
+    var safGrantCount by remember { mutableStateOf(StorageAccess.persistedSafGrants(context).size) }
     var intentError by remember { mutableStateOf<UiError?>(null) }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
@@ -87,11 +88,29 @@ fun OnboardingScreen(
         storageMode = StorageAccess.mode(context)
     }
 
+    val safFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val saved = StorageAccess.persistTreeGrant(context, uri)
+            safGrantCount = StorageAccess.persistedSafGrants(context).size
+            if (!saved) {
+                intentError = UiError(
+                    subsystem = DiagnosticsSubsystem.PERMISSIONS,
+                    title = context.getString(R.string.onboarding_saf_folder_failed),
+                    message = context.getString(R.string.onboarding_saf_folder_failed_desc),
+                    canRetry = false
+                )
+            }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 storageMode = StorageAccess.mode(context)
+                safGrantCount = StorageAccess.persistedSafGrants(context).size
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -100,6 +119,7 @@ fun OnboardingScreen(
 
     OnboardingPagerContent(
         storageMode = storageMode,
+        safGrantCount = safGrantCount,
         cleanupReminder = settings.cleanupReminder,
         weeklyDigestEnabled = settings.weeklyDigestEnabled,
         intentError = intentError,
@@ -124,6 +144,9 @@ fun OnboardingScreen(
         onGrantMedia = {
             mediaPermissionLauncher.launch(StorageAccess.mediaPermissions())
         },
+        onPickSafFolder = {
+            safFolderLauncher.launch(null)
+        },
         onToggleReminder = { viewModel.setCleanupReminder(it) },
         onToggleWeeklyDigest = { viewModel.setWeeklyDigestEnabled(it) },
         onFinish = { startScan ->
@@ -138,10 +161,12 @@ fun OnboardingPagerContent(
     storageMode: StorageAccess.Mode,
     cleanupReminder: Boolean,
     weeklyDigestEnabled: Boolean,
+    safGrantCount: Int = 0,
     intentError: UiError? = null,
     onDismissError: () -> Unit = {},
     onGrantAllFiles: () -> Unit = {},
     onGrantMedia: () -> Unit = {},
+    onPickSafFolder: () -> Unit = {},
     onToggleReminder: (Boolean) -> Unit = {},
     onToggleWeeklyDigest: (Boolean) -> Unit = {},
     onFinish: (Boolean) -> Unit = {}
@@ -225,8 +250,10 @@ fun OnboardingPagerContent(
                     )
                     2 -> OnboardingPermissionsPage(
                         storageMode = storageMode,
+                        safGrantCount = safGrantCount,
                         onGrantAllFiles = onGrantAllFiles,
                         onGrantMedia = onGrantMedia,
+                        onPickSafFolder = onPickSafFolder,
                         onNext = { goToPage(3) }
                     )
                     3 -> OnboardingReadyPage(

@@ -4,6 +4,7 @@ import com.example.data.scan.FileScanner
 import com.example.data.scan.FileStub
 import com.example.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 
@@ -85,6 +86,7 @@ class StorageAnalyzer(
         val filesIn = HashMap<String, MutableList<FileStub>>()
 
         for (f in stubs) {
+            ensureActive()
             val parent = f.path.substringBeforeLast('/')
             filesIn.getOrPut(parent) { ArrayList() }.add(f)
             var d = parent
@@ -100,6 +102,7 @@ class StorageAnalyzer(
 
         val children = HashMap<String, MutableList<String>>()
         for (d in bytes.keys) {
+            ensureActive()
             if (d !in rootSet) {
                 children.getOrPut(d.substringBeforeLast('/')) { ArrayList() }.add(d)
             }

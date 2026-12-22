@@ -61,8 +61,10 @@ import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.safaiKeyboardShortcuts
 import com.example.ui.nav.Route
+import com.example.data.settings.CustomizationDefaults
 import com.example.ui.theme.LocalAccentPalette
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.LocalListDensityPreset
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.rememberSafaiHaptics
 import java.text.SimpleDateFormat
@@ -73,6 +75,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     onNavigateToDuplicates: (String?) -> Unit,
+    onNavigateToExactDuplicates: () -> Unit = { onNavigateToDuplicates(null) },
     onNavigateToJunk: () -> Unit,
     onNavigateToStorage: () -> Unit,
     onNavigateToRecycleBin: () -> Unit,
@@ -349,7 +352,7 @@ fun HomeScreen(
             )
         }
 
-        val addOverviewPrimary: LazyListScope.() -> Unit = {
+        val addOverviewPrimaryFor: LazyListScope.(String?) -> Unit = { filterId ->
             addHomeOverviewPrimary(
                 context = context,
                 stats = stats,
@@ -427,11 +430,12 @@ fun HomeScreen(
                 onNavigateToStorage = onNavigateToStorage,
                 onNavigateToQuickFolders = onNavigateToQuickFolders,
                 onNavigateToDuplicates = onNavigateToDuplicates,
-                onNavigateToRoute = onNavigateToRoute
+                onNavigateToRoute = onNavigateToRoute,
+                sectionFilter = filterId
             )
         }
 
-        val addToolsAndHistorySecondary: LazyListScope.() -> Unit = {
+        val addToolsAndHistoryFor: LazyListScope.(String?) -> Unit = { filterId ->
             addHomeToolsAndHistorySecondary(
                 stats = stats,
                 scanHistory = scanHistory,
@@ -460,8 +464,38 @@ fun HomeScreen(
                 onNavigateToPrivateVault = onNavigateToPrivateVault,
                 onNavigateToApkInspector = onNavigateToApkInspector,
                 onNavigateToQuickFolders = onNavigateToQuickFolders,
-                onNavigateToRoute = onNavigateToRoute
+                onNavigateToRoute = onNavigateToRoute,
+                sectionFilter = filterId
             )
+        }
+
+        val densitySpacing = Spacing.md * LocalListDensityPreset.current.spacingScale
+        val orderedVisibleCards = remember(settings.homeCardOrder, settings.hiddenHomeCards) {
+            val normalized = CustomizationDefaults.normalizeHomeCardOrder(settings.homeCardOrder)
+            val filtered = normalized.filter { it !in settings.hiddenHomeCards }
+            filtered.ifEmpty { listOf(normalized.first()) }
+        }
+        val emitCardSection: LazyListScope.(String) -> Unit = { cardId ->
+            when (cardId) {
+                CustomizationDefaults.CARD_ALERTS,
+                CustomizationDefaults.CARD_HERO -> addOverviewPrimaryFor(cardId)
+                CustomizationDefaults.CARD_QUICK_TOOLS,
+                CustomizationDefaults.CARD_CATEGORIES -> addToolsAndHistoryFor(cardId)
+                CustomizationDefaults.CARD_INSIGHTS -> {
+                    addOverviewPrimaryFor(cardId)
+                    addToolsAndHistoryFor(cardId)
+                }
+            }
+        }
+        val primarySet = remember {
+            setOf(CustomizationDefaults.CARD_HERO, CustomizationDefaults.CARD_ALERTS)
+        }
+        val tabletPrimaryCards = remember(orderedVisibleCards) {
+            val raw = orderedVisibleCards.filter { it in primarySet }
+            if (raw.isNotEmpty()) raw else listOf(orderedVisibleCards.first())
+        }
+        val tabletSecondaryCards = remember(orderedVisibleCards, tabletPrimaryCards) {
+            orderedVisibleCards.filter { it !in tabletPrimaryCards }
         }
 
         TwoPaneSplitLayout(
@@ -471,30 +505,30 @@ fun HomeScreen(
             primaryPane = {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl),
-                    content = addOverviewPrimary
-                )
+                    verticalArrangement = Arrangement.spacedBy(densitySpacing),
+                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
+                ) {
+                    tabletPrimaryCards.forEach { cardId -> emitCardSection(cardId) }
+                }
             },
             secondaryPane = {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(densitySpacing),
                     contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
                 ) {
                     addSearchAndBanners()
-                    addToolsAndHistorySecondary()
+                    tabletSecondaryCards.forEach { cardId -> emitCardSection(cardId) }
                 }
             },
             compactContent = {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(densitySpacing),
                     contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
                 ) {
                     addSearchAndBanners()
-                    addOverviewPrimary()
-                    addToolsAndHistorySecondary()
+                    orderedVisibleCards.forEach { cardId -> emitCardSection(cardId) }
                 }
             }
         )
@@ -536,6 +570,11 @@ fun HomeScreen(
         onDismissCloudAiConsentDialog = { showCloudAiConsentDialog = false },
         onTriggerScan = triggerScan,
         onShowSnackbar = onShowSnackbar,
-        onShowSnackbarWithAction = onShowSnackbarWithAction
+        onShowSnackbarWithAction = onShowSnackbarWithAction,
+        onNavigateToExactDuplicates = onNavigateToExactDuplicates,
+        onNavigateToJunk = onNavigateToJunk,
+        onNavigateToApkInspector = onNavigateToApkInspector,
+        onNavigateToQuickFolders = onNavigateToQuickFolders,
+        onNavigateToSocialCleaner = onNavigateToSocialCleaner
     )
 }

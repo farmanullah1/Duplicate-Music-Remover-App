@@ -50,12 +50,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatAudio
 import com.example.ui.theme.GlassTokens
@@ -105,7 +107,7 @@ fun BatchMetadataAndRenameDialog(
         }
 
         if (addNumbering) {
-            val num = String.format("%02d - ", index + 1)
+            val num = String.format(java.util.Locale.US, "%02d - ", index + 1)
             base = num + base.trimStart { it.isDigit() || it == '.' || it == '-' || it == ' ' }
         }
 
@@ -157,14 +159,14 @@ fun BatchMetadataAndRenameDialog(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Batch Tools (${files.size} files)",
+                                text = stringResource(R.string.batch_tools_title, files.size),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Organize filenames and audio tags",
+                                text = stringResource(R.string.batch_tools_subtitle),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -173,20 +175,23 @@ fun BatchMetadataAndRenameDialog(
                         }
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.dup_card_close))
                     }
                 }
 
                 // Tabs
                 GlassSegmentedControl(
-                    options = listOf(0 to "Batch Rename", 1 to "ID3 Tags"),
+                    options = listOf(
+                        0 to stringResource(R.string.batch_tools_tab_rename),
+                        1 to stringResource(R.string.batch_tools_tab_tags)
+                    ),
                     selectedId = selectedTab,
                     onSelect = { selectedTab = it }
                 )
 
                 if (selectedTab == 0) {
                     // Quick Action Presets
-                    Text("Quick Rules", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.batch_tools_quick_rules), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -194,7 +199,7 @@ fun BatchMetadataAndRenameDialog(
                     ) {
                         AssistChip(
                             onClick = { stripSuffixes = !stripSuffixes },
-                            label = { Text("Remove \"(1)\" / \"Copy\"", maxLines = 1) },
+                            label = { Text(stringResource(R.string.batch_tools_rule_strip), maxLines = 1) },
                             leadingIcon = {
                                 if (stripSuffixes) Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             },
@@ -203,13 +208,13 @@ fun BatchMetadataAndRenameDialog(
                         )
                         AssistChip(
                             onClick = { applyTitleCase = !applyTitleCase },
-                            label = { Text("Title Case", maxLines = 1) },
+                            label = { Text(stringResource(R.string.batch_tools_rule_title_case), maxLines = 1) },
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.heightIn(min = 48.dp)
                         )
                         AssistChip(
                             onClick = { addNumbering = !addNumbering },
-                            label = { Text("Add Track Numbers (01 - )", maxLines = 1) },
+                            label = { Text(stringResource(R.string.batch_tools_rule_numbers), maxLines = 1) },
                             leadingIcon = {
                                 if (addNumbering) Icon(Icons.Rounded.FormatListNumbered, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                             },
@@ -226,7 +231,7 @@ fun BatchMetadataAndRenameDialog(
                         OutlinedTextField(
                             value = findText,
                             onValueChange = { findText = it },
-                            label = { Text("Find Text") },
+                            label = { Text(stringResource(R.string.batch_tools_find_label)) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
                             shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
@@ -234,7 +239,7 @@ fun BatchMetadataAndRenameDialog(
                         OutlinedTextField(
                             value = replaceText,
                             onValueChange = { replaceText = it },
-                            label = { Text("Replace With") },
+                            label = { Text(stringResource(R.string.batch_tools_replace_label)) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
                             shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
@@ -242,7 +247,7 @@ fun BatchMetadataAndRenameDialog(
                     }
 
                     // Live Preview Table
-                    Text("Preview (${files.size} items)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.batch_tools_preview_header, files.size), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Surface(
                         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -283,7 +288,7 @@ fun BatchMetadataAndRenameDialog(
                             }
                             if (files.size > 6) {
                                 Text(
-                                    text = "... and ${files.size - 6} more files",
+                                    text = stringResource(R.string.batch_tools_preview_more, files.size - 6),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -292,13 +297,13 @@ fun BatchMetadataAndRenameDialog(
                     }
                 } else {
                     // ID3 Tag Metadata Fields
-                    Text("Common ID3 Tags to Apply", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.batch_tools_tags_header), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
 
                     OutlinedTextField(
                         value = commonArtist,
                         onValueChange = { commonArtist = it },
-                        label = { Text("Common Artist") },
-                        placeholder = { Text("e.g. Pink Floyd") },
+                        label = { Text(stringResource(R.string.batch_tools_common_artist)) },
+                        placeholder = { Text(stringResource(R.string.batch_tools_common_artist_hint)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
@@ -307,8 +312,8 @@ fun BatchMetadataAndRenameDialog(
                     OutlinedTextField(
                         value = commonAlbum,
                         onValueChange = { commonAlbum = it },
-                        label = { Text("Common Album") },
-                        placeholder = { Text("e.g. The Dark Side of the Moon") },
+                        label = { Text(stringResource(R.string.batch_tools_common_album)) },
+                        placeholder = { Text(stringResource(R.string.batch_tools_common_album_hint)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius)
@@ -321,7 +326,7 @@ fun BatchMetadataAndRenameDialog(
                                 commonArtist = sample.split(" - ")[0].trim()
                             }
                         },
-                        label = { Text("Auto-Detect Artist from Filename", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(stringResource(R.string.batch_tools_auto_artist), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
@@ -339,7 +344,7 @@ fun BatchMetadataAndRenameDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
-                        Text("Cancel", maxLines = 1)
+                        Text(stringResource(R.string.dup_dialog_cancel), maxLines = 1)
                     }
 
                     Button(
@@ -358,7 +363,11 @@ fun BatchMetadataAndRenameDialog(
                     ) {
                         Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (selectedTab == 0) "Rename Files" else "Save Tags", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(if (selectedTab == 0) R.string.batch_tools_rename_confirm else R.string.batch_tools_save_tags_confirm),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

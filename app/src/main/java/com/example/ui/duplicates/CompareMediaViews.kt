@@ -21,11 +21,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.core.Formatters
 import com.example.domain.model.MediaFile
 import com.example.ui.components.*
@@ -62,7 +64,7 @@ internal fun AudioComparePreview(
             ) {
                 Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Text(
-                    text = "Dual AB-Loop Audio Comparison",
+                    text = stringResource(R.string.compare_audio_dual_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -78,7 +80,7 @@ internal fun AudioComparePreview(
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Edit Tags", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text(stringResource(R.string.compare_audio_edit_tags), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
         }
@@ -112,7 +114,7 @@ internal fun AudioComparePreview(
                                     .background(if (isSelected) trackColor else MaterialTheme.colorScheme.outline, CircleShape)
                             )
                             Text(
-                                text = "Track $label (${file.extension.uppercase()})",
+                                text = stringResource(R.string.compare_audio_track_label, label, file.extension.uppercase()),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isSelected) trackColor else MaterialTheme.colorScheme.onSurface
@@ -140,7 +142,7 @@ internal fun AudioComparePreview(
             FilterChip(
                 selected = audioDisplayMode == 0,
                 onClick = { audioDisplayMode = 0 },
-                label = { Text("Waveform Timeline", fontSize = 11.sp, maxLines = 1) },
+                label = { Text(stringResource(R.string.compare_audio_waveform_mode), fontSize = 11.sp, maxLines = 1) },
                 leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(14.dp)) },
                 colors = safaiFilterChipColors(),
                 border = safaiFilterChipBorder(audioDisplayMode == 0),
@@ -150,7 +152,7 @@ internal fun AudioComparePreview(
             FilterChip(
                 selected = audioDisplayMode == 1,
                 onClick = { audioDisplayMode = 1 },
-                label = { Text("Spectrogram & Frequency Cutoff", fontSize = 11.sp, maxLines = 1) },
+                label = { Text(stringResource(R.string.compare_audio_spectrogram_mode), fontSize = 11.sp, maxLines = 1) },
                 leadingIcon = { Icon(Icons.Rounded.Equalizer, contentDescription = null, modifier = Modifier.size(14.dp)) },
                 colors = safaiFilterChipColors(),
                 border = safaiFilterChipBorder(audioDisplayMode == 1),
@@ -208,7 +210,7 @@ internal fun AudioComparePreview(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Text(
-                text = "AB Loop:",
+                text = stringResource(R.string.compare_audio_ab_loop_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
@@ -217,29 +219,29 @@ internal fun AudioComparePreview(
             FilterChip(
                 selected = !playerState.loopEnabled,
                 onClick = onClearLoop,
-                label = { Text("Off", fontSize = 11.sp) },
+                label = { Text(stringResource(R.string.compare_audio_ab_off), fontSize = 11.sp) },
                 colors = safaiFilterChipColors(),
                 border = safaiFilterChipBorder(!playerState.loopEnabled),
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                modifier = Modifier.heightIn(min = 40.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             )
             FilterChip(
                 selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L),
                 onClick = { onSetLoopWindow(5) },
-                label = { Text("5s Loop", fontSize = 11.sp) },
+                label = { Text(stringResource(R.string.compare_audio_ab_5s), fontSize = 11.sp) },
                 colors = safaiFilterChipColors(),
                 border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 5000L)),
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                modifier = Modifier.heightIn(min = 40.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             )
             FilterChip(
                 selected = playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L),
                 onClick = { onSetLoopWindow(10) },
-                label = { Text("10s Loop", fontSize = 11.sp) },
+                label = { Text(stringResource(R.string.compare_audio_ab_10s), fontSize = 11.sp) },
                 colors = safaiFilterChipColors(),
                 border = safaiFilterChipBorder(playerState.loopEnabled && (playerState.loopEndMs - playerState.loopStartMs == 10000L)),
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                modifier = Modifier.heightIn(min = 40.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
             )
             if (playerState.loopEnabled) {
                 Text(
@@ -268,7 +270,9 @@ internal fun AudioComparePreview(
             ) {
                 Icon(
                     imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (playerState.isPlaying) "Pause" else "Play",
+                    contentDescription = stringResource(
+                        if (playerState.isPlaying) R.string.compare_pause else R.string.compare_play
+                    ),
                     tint = MaterialTheme.colorScheme.onPrimary
                 )
             }
@@ -297,7 +301,7 @@ internal fun ImageComparePreview(
     onOpenFile: (MediaFile) -> Unit
 ) {
     SafaiCard {
-        Text("Photos Side-by-Side (Pinch or double-tap to zoom)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.compare_images_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(Spacing.sm))
 
         var scale by remember { mutableFloatStateOf(1f) }
@@ -370,7 +374,7 @@ internal fun VideoComparePreview(
     }
 
     SafaiCard {
-        Text("Video Comparison", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.compare_videos_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(Spacing.sm))
 
         Row(
@@ -428,7 +432,9 @@ internal fun VideoComparePreview(
                         ) {
                             Icon(
                                 imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (isPlayingThis) "Pause" else "Play"
+                                contentDescription = stringResource(
+                                    if (isPlayingThis) R.string.compare_pause else R.string.compare_play
+                                )
                             )
                         }
                         Button(
@@ -437,7 +443,7 @@ internal fun VideoComparePreview(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Open", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.compare_open_btn), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -451,8 +457,16 @@ internal fun DocComparePreview(
     files: List<MediaFile>,
     onOpenFile: (MediaFile) -> Unit
 ) {
+    if (files.size >= 2 && files.take(2).any { com.example.data.scan.DocumentSimilarity.isSupportedExtension(it.extension) }) {
+        CompareDocumentDiffCard(
+            fileA = files[0],
+            fileB = files[1],
+            onOpenFile = onOpenFile
+        )
+        return
+    }
     SafaiCard {
-        Text("Document Comparison", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.compare_docs_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(Spacing.sm))
 
         Row(
@@ -491,7 +505,7 @@ internal fun DocComparePreview(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Open", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(stringResource(R.string.compare_open_btn), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             }

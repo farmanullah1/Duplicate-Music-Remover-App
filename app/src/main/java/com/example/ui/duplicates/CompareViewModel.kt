@@ -30,7 +30,7 @@ data class CompareUiState(
 }
 
 class CompareViewModel(
-    private val context: Context,
+    context: Context,
     private val fileRepository: FileRepository,
     private val trashUseCase: TrashUseCase,
     private val targetGroupId: Long,
@@ -38,7 +38,7 @@ class CompareViewModel(
     private val settingsRepository: SettingsRepository? = null
 ) : ViewModel() {
 
-    val playerCoordinator = PlayerCoordinator(context).apply {
+    val playerCoordinator = PlayerCoordinator(context.applicationContext ?: context).apply {
         startTicker(viewModelScope)
     }
 
@@ -176,6 +176,7 @@ class CompareViewModel(
                 fileRepository.updateFileMetadata(path, title, artist, album)
                 onComplete()
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Failed updating tags", t)
                     ?: UiError(DiagnosticsSubsystem.STORAGE, "Metadata Error", t.localizedMessage ?: "Failed")
                 onComplete()
@@ -192,6 +193,7 @@ class CompareViewModel(
                 fileRepository.batchUpdateFullAudioMetadata(updates)
                 onComplete()
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Batch tag update failed", t)
                     ?: UiError(DiagnosticsSubsystem.STORAGE, "Metadata Error", t.localizedMessage ?: "Failed")
                 onComplete()
@@ -206,6 +208,7 @@ class CompareViewModel(
                 fileRepository.markNotDuplicate(group)
                 onFinished()
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Could not ignore duplicate group", t)
                     ?: UiError(DiagnosticsSubsystem.STORAGE, "Ignore Pair Failed", t.localizedMessage ?: "Failed")
             }
@@ -239,6 +242,7 @@ class CompareViewModel(
                     onFinished(BatchResult(emptyList(), listOf("No duplicate copies found to clean"), 0L))
                 }
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed to clean duplicate set", t)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", t.localizedMessage ?: "Failed")
                 _errorState.value = err

@@ -27,6 +27,7 @@ import com.example.data.settings.ThemeMode
 import com.example.data.settings.isNightScheduleActive
 import com.example.ui.theme.*
 import java.util.Calendar
+import java.util.Locale
 
 @Composable
 fun DualThemePreviewCard(
@@ -438,7 +439,7 @@ private fun HourStepperBox(
                     Icon(Icons.Rounded.Remove, contentDescription = "Decrease $label")
                 }
                 Text(
-                    text = String.format("%02d:00", hour),
+                    text = String.format(Locale.getDefault(), "%02d:00", hour),
                     style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
                 )

@@ -1,5 +1,6 @@
 package com.example.ui.home
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.provider.MediaStore
@@ -110,7 +111,7 @@ data class GlobalSearchToolItem(
 )
 
 class HomeViewModel(
-    private val context: Context,
+    context: Context,
     private val statsRepository: StatsRepository,
     private val settingsRepository: SettingsRepository,
     private val smartCleanUseCase: SmartCleanUseCase,
@@ -124,6 +125,9 @@ class HomeViewModel(
     private val screenshotOcrDao: ScreenshotOcrDao? = null,
     private val scanCheckpointDao: ScanCheckpointDao? = null
 ) : ViewModel() {
+
+    @SuppressLint("StaticFieldLeak")
+    private val context: Context = context.applicationContext ?: context
 
     val stats: StateFlow<HomeStats?> = statsRepository.stats.stateIn(
         viewModelScope,
@@ -376,6 +380,7 @@ class HomeViewModel(
                     onResult("Moved ${entity.name} to Recycle Bin", res.succeeded.map { it.id })
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed moving ${entity.name}", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Recycle Bin Error", e.localizedMessage ?: "Failed")
                 _errorState.value = err
@@ -412,6 +417,7 @@ class HomeViewModel(
                 }
                 onResult(res.succeeded.size, res.succeeded.map { it.id })
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not trash selected files", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Recycle Bin Error", e.localizedMessage ?: "Failed")
                 onResult(0, emptyList())
@@ -452,6 +458,7 @@ class HomeViewModel(
                 }
                 onFinished(res)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Batch move failed", e)
                     ?: UiError(DiagnosticsSubsystem.STORAGE, "Move Failed", e.localizedMessage ?: "Failed")
                 _errorState.value = err
@@ -486,6 +493,7 @@ class HomeViewModel(
                     }
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Could not lock ${entity.name}", e)
                     ?: UiError(DiagnosticsSubsystem.VAULT, "Vault Error", e.localizedMessage ?: "Failed")
                 _errorState.value = err
@@ -583,6 +591,7 @@ class HomeViewModel(
                 val plan = smartCleanUseCase.plan()
                 _smartPlan.value = plan
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not prepare Smart Clean plan", e)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Smart Clean Error", e.localizedMessage ?: "Failed to build plan")
                 _errorState.value = err
@@ -688,6 +697,7 @@ class HomeViewModel(
                 }
                 onFinished(result)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Smart Clean encountered an error", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Smart Clean Failed", e.localizedMessage ?: "Unknown error")
                 _errorState.value = err

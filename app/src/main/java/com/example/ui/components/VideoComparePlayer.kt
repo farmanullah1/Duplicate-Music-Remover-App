@@ -68,6 +68,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import com.example.core.Formatters
 import com.example.domain.model.MediaFile
 import com.example.ui.theme.CatVideo
@@ -97,6 +103,17 @@ fun VideoComparePlayer(
     var durationMs by remember { mutableLongStateOf(0L) }
     var audioSourceIndex by remember { mutableIntStateOf(0) } // 0: A, 1: B, 2: Mute
     var layoutMode by remember { mutableIntStateOf(0) } // 0: Side-by-side, 1: Stacked
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
+
+    val extraA by produceState<VideoExtraMetadata?>(null, fileA.path) {
+        value = VideoCompareAdvisor.loadExtraMetadata(context, fileA)
+    }
+    val extraB by produceState<VideoExtraMetadata?>(null, fileB.path) {
+        value = VideoCompareAdvisor.loadExtraMetadata(context, fileB)
+    }
+    val advice = remember(fileA, fileB, extraA, extraB) {
+        VideoCompareAdvisor.analyze(fileA, fileB, extraA, extraB)
+    }
 
     fun resolveUri(f: MediaFile): Uri {
         return f.uri?.let { Uri.parse(it) } ?: Uri.fromFile(File(f.path))
@@ -181,6 +198,14 @@ fun VideoComparePlayer(
         }
     }
 
+    // Apply synchronized playback speed
+    LaunchedEffect(playbackSpeed, playerA, playerB) {
+        runCatching {
+            playerA?.setPlaybackSpeed(playbackSpeed)
+            playerB?.setPlaybackSpeed(playbackSpeed)
+        }
+    }
+
     // Position polling
     LaunchedEffect(isPlaying) {
         while (isPlaying) {
@@ -236,7 +261,7 @@ fun VideoComparePlayer(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Synchronized Video Comparison",
+                        text = stringResource(R.string.video_compare_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -248,20 +273,20 @@ fun VideoComparePlayer(
                     FilterChip(
                         selected = layoutMode == 0,
                         onClick = { layoutMode = 0 },
-                        label = { Text("Split", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.video_compare_split), fontSize = 11.sp, maxLines = 1) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(layoutMode == 0),
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                        modifier = Modifier.heightIn(min = 40.dp)
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("compare_video_layout_split")
                     )
                     FilterChip(
                         selected = layoutMode == 1,
                         onClick = { layoutMode = 1 },
-                        label = { Text("Stacked", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.video_compare_stacked), fontSize = 11.sp, maxLines = 1) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(layoutMode == 1),
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                        modifier = Modifier.heightIn(min = 40.dp)
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("compare_video_layout_stacked")
                     )
                 }
             }
@@ -361,7 +386,7 @@ fun VideoComparePlayer(
                 }
             }
 
-            // Controls Row: Play/Pause, Replay/Forward 5s, Audio Toggle
+            // Controls Row: Play/Pause, +/-5s, +/-0.5s, Speed, Audio Toggle
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -369,13 +394,19 @@ fun VideoComparePlayer(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     IconButton(
                         onClick = { seekTo(currentPositionMs - 5000L) },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Rounded.Replay5, contentDescription = "Back 5s", modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.Replay5, contentDescription = stringResource(R.string.video_compare_back_5s_cd), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = { seekTo(currentPositionMs - 500L) },
+                        modifier = Modifier.size(48.dp).testTag("compare_video_step_back")
+                    ) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.video_compare_step_back_cd), modifier = Modifier.size(20.dp))
                     }
 
                     Surface(
@@ -389,7 +420,9 @@ fun VideoComparePlayer(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                contentDescription = stringResource(
+                                    if (isPlaying) R.string.video_compare_pause_cd else R.string.video_compare_play_cd
+                                ),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -397,22 +430,39 @@ fun VideoComparePlayer(
                     }
 
                     IconButton(
+                        onClick = { seekTo(currentPositionMs + 500L) },
+                        modifier = Modifier.size(48.dp).testTag("compare_video_step_forward")
+                    ) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.video_compare_step_forward_cd), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
                         onClick = { seekTo(currentPositionMs + 5000L) },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Rounded.Forward5, contentDescription = "Forward 5s", modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.Forward5, contentDescription = stringResource(R.string.video_compare_forward_5s_cd), modifier = Modifier.size(20.dp))
                     }
                 }
 
-                // Audio Selection Chip
+                // Speed & Audio Selection Chips
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    val speedText = if (playbackSpeed < 1f) "0.5" else "1"
+                    FilterChip(
+                        selected = playbackSpeed < 1f,
+                        onClick = { playbackSpeed = if (playbackSpeed < 1f) 1f else 0.5f },
+                        label = { Text(stringResource(R.string.video_compare_speed_label, speedText), fontSize = 11.sp, maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = stringResource(R.string.video_compare_speed_cd), modifier = Modifier.size(14.dp)) },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(playbackSpeed < 1f),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("compare_video_speed_chip")
+                    )
                     FilterChip(
                         selected = audioSourceIndex == 0,
                         onClick = { audioSourceIndex = 0 },
-                        label = { Text("Audio A", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.video_compare_audio_a), fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = {
                             if (audioSourceIndex == 0) {
                                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -426,7 +476,7 @@ fun VideoComparePlayer(
                     FilterChip(
                         selected = audioSourceIndex == 1,
                         onClick = { audioSourceIndex = 1 },
-                        label = { Text("Audio B", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.video_compare_audio_b), fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = {
                             if (audioSourceIndex == 1) {
                                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -443,7 +493,7 @@ fun VideoComparePlayer(
                     ) {
                         Icon(
                             imageVector = if (audioSourceIndex == 2) Icons.AutoMirrored.Rounded.VolumeMute else Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = "Mute",
+                            contentDescription = stringResource(R.string.video_compare_mute_cd),
                             tint = if (audioSourceIndex == 2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -451,57 +501,14 @@ fun VideoComparePlayer(
                 }
             }
 
-            // Specs Quick Comparison
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(8.dp)) {
-                        Text("Video A Specs", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = "${fileA.width ?: 0}x${fileA.height ?: 0} • ${Formatters.formatBytes(fileA.sizeBytes)}",
-                            style = MonoMetricStyle.copy(fontSize = 11.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${fileA.bitrateKbps ?: 0} kbps • ${Formatters.formatDuration(fileA.durationMs ?: 0)}",
-                            style = MonoMetricStyle.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(modifier = Modifier.padding(8.dp)) {
-                        Text("Video B Specs", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                        Text(
-                            text = "${fileB.width ?: 0}x${fileB.height ?: 0} • ${Formatters.formatBytes(fileB.sizeBytes)}",
-                            style = MonoMetricStyle.copy(fontSize = 11.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${fileB.bitrateKbps ?: 0} kbps • ${Formatters.formatDuration(fileB.durationMs ?: 0)}",
-                            style = MonoMetricStyle.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            // Specs Quick Comparison with winner badges
+            VideoCompareSpecsFooter(
+                fileA = fileA,
+                fileB = fileB,
+                extraA = extraA,
+                extraB = extraB,
+                advice = advice
+            )
         }
     }
 }

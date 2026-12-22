@@ -25,6 +25,7 @@ import com.example.domain.model.MediaFile
 import com.example.domain.usecase.CleanupAction
 import com.example.domain.usecase.CleanupCandidate
 import com.example.widget.WidgetUpdater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -64,7 +65,8 @@ class AutoCleanWorker(
                     removedCount += purgeSummary.succeededCount
                 }
 
-                if (StorageAccess.mode(applicationContext) == StorageAccess.Mode.FULL) {
+                val hasWritableSaf = StorageAccess.persistedSafGrants(applicationContext).any { it.isWritePermitted }
+                if (StorageAccess.mode(applicationContext) == StorageAccess.Mode.FULL || hasWritableSaf) {
                     val enabledKinds = buildSet {
                         if (settings.autoCleanTempLogs) add(JunkKind.TEMP_LOG)
                         if (settings.autoCleanThumbnails) add(JunkKind.THUMBNAILS)
@@ -90,7 +92,7 @@ class AutoCleanWorker(
                                 else -> MediaCategory.OTHER
                             }
                             for (item in cat.items) {
-                                if (ProtectedPathMatcher.isProtected(item.path, protected)) continue
+                                if (!item.canDelete || ProtectedPathMatcher.isProtected(item.path, protected)) continue
                                 if (cat.kind == JunkKind.APK_INSTALLER && (now - item.modifiedMs) < apkMinAgeMs) {
                                     continue
                                 }
@@ -103,7 +105,8 @@ class AutoCleanWorker(
                                         modifiedMs = item.modifiedMs,
                                         category = mediaCategory,
                                         mime = null,
-                                        extension = item.path.substringAfterLast('.', "").lowercase()
+                                        extension = item.path.substringAfterLast('.', "").lowercase(),
+                                        uri = item.uri
                                     ),
                                     isDirectory = item.isDir,
                                     skipModifiedCheck = true
@@ -145,7 +148,7 @@ class AutoCleanWorker(
                     if (quickDays in 7..365) {
                         runCatching {
                             val quickItems = app.container.quickFolderScanner.scan().items
-                                .filter { it.ageDays >= quickDays && !ProtectedPathMatcher.isProtected(it.file.path, protected) }
+                                .filter { it.canDelete && it.ageDays >= quickDays && !ProtectedPathMatcher.isProtected(it.file.path, protected) }
                             if (quickItems.isNotEmpty()) {
                                 val quickRes = safeCleanup.execute(
                                     action = CleanupAction.MOVE_TO_TRASH,
@@ -158,6 +161,7 @@ class AutoCleanWorker(
                                 failedCount += quickRes.failedMessages.size
                             }
                         }.onFailure { err ->
+                            if (err is CancellationException) throw err
                             diagnostics.logWarning(
                                 DiagnosticsSubsystem.WORKER,
                                 "Auto-clean quick folders skipped",
@@ -168,18 +172,28 @@ class AutoCleanWorker(
 
                     // Evaluate user-defined Smart Clean rules opted into weekly auto-clean
                     runCatching {
-                        val customRules = app.container.smartRulesRepository.enabledAutoCleanRules()
-                        for (rule in customRules) {
-                            val outcome = app.container.smartRulesRepository.executeRule(rule)
-                            if (rule.actionType == com.example.data.rules.RuleActionType.DELETE_PERMANENT.name) {
-                                freedBytes += outcome.bytesProcessed
+                        if (settings.autoCleanRequireRuleApproval) {
+                            val digest = app.container.smartRulesRepository.buildAutoCleanDigest(persist = true)
+                            if (digest.hasMatches) {
+                                RulePreviewAlerts.postPreviewNotification(applicationContext, digest)
                             } else {
-                                stagedBytes += outcome.bytesProcessed
+                                RulePreviewAlerts.cancelPreviewNotification(applicationContext)
                             }
-                            removedCount += outcome.movedOrDeletedCount
-                            failedCount += outcome.failedCount
+                        } else {
+                            val customRules = app.container.smartRulesRepository.enabledAutoCleanRules()
+                            for (rule in customRules) {
+                                val outcome = app.container.smartRulesRepository.executeRule(rule)
+                                if (rule.actionType == com.example.data.rules.RuleActionType.DELETE_PERMANENT.name) {
+                                    freedBytes += outcome.bytesProcessed
+                                } else {
+                                    stagedBytes += outcome.bytesProcessed
+                                }
+                                removedCount += outcome.movedOrDeletedCount
+                                failedCount += outcome.failedCount
+                            }
                         }
                     }.onFailure { err ->
+                        if (err is CancellationException) throw err
                         diagnostics.logWarning(
                             DiagnosticsSubsystem.WORKER,
                             "Auto-clean custom rules skipped",
@@ -203,6 +217,7 @@ class AutoCleanWorker(
                 runCatching {
                     WidgetUpdater.updateAll(applicationContext)
                 }.onFailure { err ->
+                    if (err is CancellationException) throw err
                     diagnostics.logWarning(
                         DiagnosticsSubsystem.WORKER,
                         "Widget refresh after auto-clean skipped",
@@ -275,6 +290,8 @@ class AutoCleanWorker(
             }
 
             Result.success()
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             diagnostics.logError(
                 DiagnosticsSubsystem.WORKER,

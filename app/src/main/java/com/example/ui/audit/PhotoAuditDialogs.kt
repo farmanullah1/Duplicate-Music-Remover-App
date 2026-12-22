@@ -38,12 +38,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.core.DiagnosticsLogger
 import com.example.core.Formatters
 import com.example.core.SafeFileActions
@@ -85,7 +87,7 @@ internal fun PhotoAuditCompareDialog(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Done") }
+            ) { Text(stringResource(R.string.photo_audit_dialog_done)) }
         }
     )
 }
@@ -142,7 +144,11 @@ internal fun ExifPrivacyAuditDialog(
                     ) {
                         Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Audit All Scanned Photos ($totalScannedCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(R.string.photo_audit_exif_audit_all_btn, totalScannedCount),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -156,14 +162,14 @@ internal fun ExifPrivacyAuditDialog(
                         .heightIn(min = 48.dp)
                         .testTag("exif_strip_confirm_btn")
                 ) {
-                    Text("Strip Metadata (${infos.size})")
+                    Text(stringResource(R.string.photo_audit_exif_strip_btn, infos.size))
                 }
             } else {
                 TextButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("OK") }
+                ) { Text(stringResource(R.string.photo_audit_dialog_ok)) }
             }
         },
         dismissButton = {
@@ -172,7 +178,7 @@ internal fun ExifPrivacyAuditDialog(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Cancel") }
+                ) { Text(stringResource(R.string.dup_dialog_cancel)) }
             }
         }
     )
@@ -296,7 +302,11 @@ internal fun BurstShotPickerDialog(
                                 ) {
                                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Keep Best & Trash ${cluster.candidatesToTrash.size}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        stringResource(R.string.photo_audit_burst_keep_trash_btn, cluster.candidatesToTrash.size),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -312,7 +322,7 @@ internal fun BurstShotPickerDialog(
                     .heightIn(min = 48.dp)
                     .testTag("burst_picker_done_btn")
             ) {
-                Text("Done")
+                Text(stringResource(R.string.photo_audit_dialog_done))
             }
         }
     )

@@ -53,6 +53,7 @@ import com.example.data.db.ScanSessionEntity
 import com.example.data.repository.HomeStats
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
+import com.example.data.settings.CustomizationDefaults
 import com.example.domain.model.MediaCategory
 import com.example.ui.components.CleanupTimelineCard
 import com.example.ui.components.IconBadge
@@ -98,8 +99,10 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
     onNavigateToPrivateVault: () -> Unit,
     onNavigateToApkInspector: () -> Unit,
     onNavigateToQuickFolders: () -> Unit,
-    onNavigateToRoute: (Route) -> Unit
+    onNavigateToRoute: (Route) -> Unit,
+    sectionFilter: String? = null
 ) {
+    if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_QUICK_TOOLS) {
     item {
         SmartTipBanner(
             visible = "tip_home_sharpest" !in settings.dismissedTips,
@@ -365,7 +368,9 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
             }
         }
     }
+    }
 
+    if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_CATEGORIES) {
     item {
         val totalIndexed = stats?.categoryTotals?.values?.sumOf { it.count } ?: 0
         SafaiCard(tonal = true) {
@@ -463,7 +468,9 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
             }
         }
     }
+    }
 
+    if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_INSIGHTS) {
     item {
         CleanupTimelineCard(
             history = scanHistory,
@@ -478,6 +485,9 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
     item {
         MilestoneProgressCard(totalFreedBytes = stats?.totalFreedBytes ?: 0L)
     }
+    }
 
-    item { Spacer(Modifier.height(Spacing.xl)) }
+    if (sectionFilter == null) {
+        item { Spacer(Modifier.height(Spacing.xl)) }
+    }
 }

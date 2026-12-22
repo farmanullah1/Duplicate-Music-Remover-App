@@ -18,12 +18,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +61,8 @@ fun RecycleBinScreen(
                 recycleBinManager = c.recycleBinManager,
                 settingsRepository = c.settingsRepository,
                 diagnostics = c.diagnosticsLogger,
-                safeCleanupUseCase = c.safeCleanupUseCase
+                safeCleanupUseCase = c.safeCleanupUseCase,
+                stringResolver = c.stringResolver
             )
         })
     }
@@ -70,13 +74,17 @@ fun RecycleBinScreen(
     val coroutineScope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
-    var showEmptyConfirm by remember { mutableStateOf(false) }
-    var showDeleteForeverConfirm by remember { mutableStateOf(false) }
-    var pendingExportIds by remember { mutableStateOf<List<Long>?>(null) }
+    var showEmptyConfirm by rememberSaveable { mutableStateOf(false) }
+    var showDeleteForeverConfirm by rememberSaveable { mutableStateOf(false) }
+    var pendingExportIdsCsv by rememberSaveable { mutableStateOf<String?>(null) }
 
     val zipExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
+        val pendingExportIds = pendingExportIdsCsv
+            ?.split(',')
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.takeIf { it.isNotEmpty() }
         if (uri != null) {
             viewModel.exportToZip(uri, pendingExportIds) { count, bytes ->
                 if (count > 0) {
@@ -86,7 +94,7 @@ fun RecycleBinScreen(
                 }
             }
         }
-        pendingExportIds = null
+        pendingExportIdsCsv = null
     }
 
     BackHandler(onBack = onNavigateBack)
@@ -114,7 +122,11 @@ fun RecycleBinScreen(
                         icon = Icons.Rounded.FolderZip,
                         enabled = !uiState.isExporting,
                         onClick = {
-                            pendingExportIds = if (uiState.isSelectionMode) uiState.selectedIds.toList() else null
+                            pendingExportIdsCsv = if (uiState.isSelectionMode) {
+                                uiState.selectedIds.joinToString(",")
+                            } else {
+                                null
+                            }
                             zipExportLauncher.launch("safai_recycle_bin_${System.currentTimeMillis()}.zip")
                         }
                     )
@@ -264,12 +276,19 @@ fun RecycleBinScreen(
                                     Text("Restore", maxLines = 1)
                                 }
 
+                                val deleteSelectedCd = stringResource(
+                                    R.string.recycle_bin_delete_selected_cd,
+                                    uiState.selectedIds.size
+                                )
                                 DangerButton(
                                     text = "Delete Forever",
                                     onClick = {
                                         showDeleteForeverConfirm = true
                                     },
-                                    modifier = Modifier.heightIn(min = 48.dp)
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .semantics { contentDescription = deleteSelectedCd }
+                                        .testTag("recycle_bin_delete_forever_btn")
                                 )
                             }
                         }
@@ -370,7 +389,9 @@ fun RecycleBinScreen(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("recycle_bin_confirm_delete_btn")
                 ) {
                     Text("Delete Permanently")
                 }
@@ -410,7 +431,9 @@ fun RecycleBinScreen(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("recycle_bin_confirm_empty_btn")
                 ) {
                     Text("Empty Bin Permanently")
                 }
@@ -459,7 +482,12 @@ private fun RecycleBinItemRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             if (isSelectionMode) {
-                Checkbox(checked = isSelected, onCheckedChange = { onSelect() })
+                val selectCd = stringResource(R.string.recycle_bin_select_item_cd, item.name)
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onSelect() },
+                    modifier = Modifier.semantics { contentDescription = selectCd }
+                )
             }
 
             val cat = runCatching { MediaCategory.valueOf(item.category) }.getOrDefault(MediaCategory.OTHER)
@@ -501,7 +529,7 @@ private fun RecycleBinItemRow(
                 IconButton(onClick = onRestore, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.RestoreFromTrash,
-                        contentDescription = "Restore",
+                        contentDescription = stringResource(R.string.recycle_bin_restore_item_cd, item.name),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }

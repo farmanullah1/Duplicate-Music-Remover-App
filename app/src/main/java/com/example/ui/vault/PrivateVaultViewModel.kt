@@ -3,15 +3,20 @@ package com.example.ui.vault
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
+import com.example.core.StringResolver
 import com.example.core.UiError
 import com.example.data.db.VaultItemEntity
 import com.example.data.repository.StatsRepository
 import com.example.data.settings.AppSettings
+import com.example.data.settings.SettingsRepository
 import com.example.data.vault.VaultImportResult
 import com.example.data.vault.VaultPinCrypto
 import com.example.data.vault.VaultRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,8 +36,13 @@ enum class VaultCategoryFilter(val label: String) {
 class PrivateVaultViewModel(
     private val vaultRepository: VaultRepository,
     private val statsRepository: StatsRepository,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val stringResolver: StringResolver? = null,
+    private val settingsRepository: SettingsRepository? = null
 ) : ViewModel() {
+
+    private fun text(@StringRes resId: Int, fallback: String, vararg args: Any): String =
+        stringResolver?.get(resId, *args) ?: if (args.isEmpty()) fallback else String.format(fallback, *args)
 
     val items: StateFlow<List<VaultItemEntity>> = vaultRepository.items.stateIn(
         viewModelScope,
@@ -180,15 +190,22 @@ class PrivateVaultViewModel(
                 }
                 statsRepository.refresh()
                 if (successCount > 0) {
-                    onFinished("Encrypted $successCount item(s) into Private Vault")
+                    if (!_isDecoyMode.value) {
+                        val now = System.currentTimeMillis()
+                        runCatching { settingsRepository?.update { it.copy(lastVaultItemAddedAtMs = now) } }
+                            .onFailure { if (it is CancellationException) throw it }
+                    }
+                    onFinished(text(R.string.vm_vault_import_success, "Encrypted %1\$d item(s) into Private Vault", successCount))
                 } else if (lastError != null) {
                     diagnostics?.logWarning(DiagnosticsSubsystem.VAULT, lastError)
-                    _errorState.value = UiError(DiagnosticsSubsystem.VAULT, "Vault Import Failed", lastError, canRetry = false)
+                    _errorState.value = UiError(DiagnosticsSubsystem.VAULT, text(R.string.vm_vault_import_failed_title, "Vault Import Failed"), lastError, canRetry = false)
                     onFinished(lastError)
                 }
             } catch (e: Exception) {
-                val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Could not encrypt file into vault", e)
-                    ?: UiError(DiagnosticsSubsystem.VAULT, "Vault Import Error", e.localizedMessage ?: "Failed")
+                if (e is CancellationException) throw e
+                val msg = text(R.string.vm_vault_import_error_msg, "Could not encrypt file into vault")
+                val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, msg, e)
+                    ?: UiError(DiagnosticsSubsystem.VAULT, text(R.string.vm_vault_import_error_title, "Vault Import Error"), e.localizedMessage ?: text(R.string.vm_generic_failed, "Operation failed"))
                 _errorState.value = err
                 onFinished(err.message)
             } finally {
@@ -199,7 +216,7 @@ class PrivateVaultViewModel(
 
     fun exportVaultArchive(destUri: Uri, passphrase: String, onFinished: (String) -> Unit) {
         if (_isDecoyMode.value) {
-            onFinished("Vault is empty — nothing to export")
+            onFinished(text(R.string.vm_vault_export_decoy_empty, "Vault is empty — nothing to export"))
             return
         }
         viewModelScope.launch {
@@ -207,11 +224,24 @@ class PrivateVaultViewModel(
             try {
                 val res = vaultRepository.exportEncryptedArchive(destUri, passphrase)
                 res.onSuccess { count ->
-                    onFinished("Exported $count encrypted item(s) to .sfvault backup")
+                    if (!_isDecoyMode.value) {
+                        val now = System.currentTimeMillis()
+                        runCatching {
+                            settingsRepository?.update {
+                                it.copy(
+                                    lastVaultBackupAtMs = now,
+                                    vaultBackupBannerDismissedAtMs = 0L
+                                )
+                            }
+                        }.onFailure { if (it is CancellationException) throw it }
+                    }
+                    onFinished(text(R.string.vm_vault_export_success, "Exported %1\$d encrypted item(s) to .safai-vault backup", count))
                 }.onFailure { err ->
-                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Vault export failed", err)
-                        ?: UiError(DiagnosticsSubsystem.VAULT, "Export Failed", err.localizedMessage ?: "Export error")
-                    onFinished(err.localizedMessage ?: "Export failed")
+                    if (err is CancellationException) throw err
+                    val msg = text(R.string.vm_vault_export_failed, "Vault export failed")
+                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, msg, err)
+                        ?: UiError(DiagnosticsSubsystem.VAULT, text(R.string.vm_vault_export_failed_title, "Export Failed"), err.localizedMessage ?: msg)
+                    onFinished(err.localizedMessage ?: msg)
                 }
             } finally {
                 _isBusy.value = false
@@ -221,7 +251,7 @@ class PrivateVaultViewModel(
 
     fun importVaultArchive(srcUri: Uri, passphrase: String, onFinished: (String) -> Unit) {
         if (_isDecoyMode.value) {
-            onFinished("Cannot import backup in decoy session")
+            onFinished(text(R.string.vm_vault_import_decoy_blocked, "Cannot import backup in decoy session"))
             return
         }
         viewModelScope.launch {
@@ -230,11 +260,19 @@ class PrivateVaultViewModel(
                 val res = vaultRepository.importEncryptedArchive(srcUri, passphrase)
                 statsRepository.refresh()
                 res.onSuccess { count ->
-                    onFinished("Imported $count encrypted item(s) into Private Vault")
+                    if (count > 0 && !_isDecoyMode.value) {
+                        val now = System.currentTimeMillis()
+                        runCatching { settingsRepository?.update { it.copy(lastVaultItemAddedAtMs = now) } }
+                            .onFailure { if (it is CancellationException) throw it }
+                    }
+                    onFinished(text(R.string.vm_vault_archive_import_success, "Imported %1\$d encrypted item(s) into Private Vault", count))
                 }.onFailure { err ->
-                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Vault archive import failed", err)
-                        ?: UiError(DiagnosticsSubsystem.VAULT, "Import Failed", err.localizedMessage ?: "Wrong passphrase or corrupt archive")
-                    onFinished(err.localizedMessage ?: "Import failed — verify passphrase")
+                    if (err is CancellationException) throw err
+                    val msg = text(R.string.vm_vault_archive_import_failed, "Vault archive import failed")
+                    val wrongPass = text(R.string.vm_vault_archive_import_wrong_pass, "Wrong passphrase or corrupt archive")
+                    _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, msg, err)
+                        ?: UiError(DiagnosticsSubsystem.VAULT, text(R.string.vm_vault_archive_import_failed_title, "Import Failed"), err.localizedMessage ?: wrongPass)
+                    onFinished(err.localizedMessage ?: wrongPass)
                 }
             } finally {
                 _isBusy.value = false
@@ -245,6 +283,7 @@ class PrivateVaultViewModel(
     suspend fun loadDecryptedBytes(item: VaultItemEntity): ByteArray? =
         runCatching { vaultRepository.decryptToBytes(item) }
             .onFailure { err ->
+                if (err is CancellationException) throw err
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Could not decrypt ${item.displayName}", err)
             }
             .getOrNull()
@@ -252,6 +291,7 @@ class PrivateVaultViewModel(
     suspend fun decryptPreviewFile(item: VaultItemEntity): File? =
         runCatching { vaultRepository.decryptToTempFile(item) }
             .onFailure { err ->
+                if (err is CancellationException) throw err
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Could not prepare preview for ${item.displayName}", err)
             }
             .getOrNull()
@@ -263,10 +303,11 @@ class PrivateVaultViewModel(
                 val res = vaultRepository.restoreItem(item)
                 statsRepository.refresh()
                 res.onSuccess {
-                    onFinished("Restored ${item.displayName}")
+                    onFinished(text(R.string.vm_vault_restore_success, "Restored %1\$s", item.displayName))
                 }.onFailure { err ->
+                    if (err is CancellationException) throw err
                     _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Failed restoring ${item.displayName}", err)
-                    onFinished(err.localizedMessage ?: "Restore failed")
+                    onFinished(err.localizedMessage ?: text(R.string.vm_vault_restore_failed, "Restore failed"))
                 }
             } finally {
                 _isBusy.value = false
@@ -280,10 +321,11 @@ class PrivateVaultViewModel(
             try {
                 vaultRepository.shredItem(item)
                 _selectedIds.value = _selectedIds.value - item.id
-                onFinished("Permanently removed ${item.displayName}")
+                onFinished(text(R.string.vm_vault_shred_success, "Permanently removed %1\$s", item.displayName))
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Failed removing ${item.displayName}", e)
-                    ?: UiError(DiagnosticsSubsystem.VAULT, "Vault Delete Error", e.localizedMessage ?: "Failed")
+                    ?: UiError(DiagnosticsSubsystem.VAULT, text(R.string.vm_vault_shred_error_title, "Vault Delete Error"), e.localizedMessage ?: text(R.string.vm_generic_failed, "Operation failed"))
                 _errorState.value = err
                 onFinished(err.message)
             } finally {
@@ -305,10 +347,12 @@ class PrivateVaultViewModel(
                 }
                 _selectedIds.value = emptySet()
                 statsRepository.refresh()
-                onFinished("Restored $restored item(s) out of Private Vault")
+                onFinished(text(R.string.vm_vault_batch_restore_success, "Restored %1\$d item(s) out of Private Vault", restored))
             } catch (e: Exception) {
-                val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Batch restore failed", e)
-                    ?: UiError(DiagnosticsSubsystem.VAULT, "Batch Restore Error", e.localizedMessage ?: "Failed")
+                if (e is CancellationException) throw e
+                val msg = text(R.string.vm_vault_batch_restore_failed, "Batch restore failed")
+                val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, msg, e)
+                    ?: UiError(DiagnosticsSubsystem.VAULT, text(R.string.vm_vault_batch_restore_error_title, "Batch Restore Error"), e.localizedMessage ?: text(R.string.vm_generic_failed, "Operation failed"))
                 _errorState.value = err
                 onFinished(err.message)
             } finally {
@@ -330,15 +374,27 @@ class PrivateVaultViewModel(
                 }
                 _selectedIds.value = emptySet()
                 statsRepository.refresh()
-                onFinished("Permanently shredded $shredded item(s)")
+                onFinished(text(R.string.vm_vault_batch_shred_success, "Permanently shredded %1\$d item(s)", shredded))
             } catch (e: Exception) {
-                val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Batch shred failed", e)
-                    ?: UiError(DiagnosticsSubsystem.VAULT, "Batch Shred Error", e.localizedMessage ?: "Failed")
+                if (e is CancellationException) throw e
+                val msg = text(R.string.vm_vault_batch_shred_failed, "Batch shred failed")
+                val err = diagnostics?.logError(DiagnosticsSubsystem.VAULT, msg, e)
+                    ?: UiError(DiagnosticsSubsystem.VAULT, text(R.string.vm_vault_batch_shred_error_title, "Batch Shred Error"), e.localizedMessage ?: text(R.string.vm_generic_failed, "Operation failed"))
                 _errorState.value = err
                 onFinished(err.message)
             } finally {
                 _isBusy.value = false
             }
+        }
+    }
+
+    fun snoozeBackupBanner() {
+        if (_isDecoyMode.value) return
+        val repo = settingsRepository ?: return
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            runCatching { repo.update { it.copy(vaultBackupBannerDismissedAtMs = now) } }
+                .onFailure { if (it is CancellationException) throw it }
         }
     }
 

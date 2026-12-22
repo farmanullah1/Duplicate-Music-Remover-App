@@ -11,6 +11,7 @@ import java.io.OutputStream
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -31,6 +32,7 @@ object VaultPinCrypto {
     private const val GCM_TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
     private const val STREAM_CHUNK_BYTES = 64 * 1024
+    private const val MAX_ARCHIVE_ENC_CHUNK_BYTES = STREAM_CHUNK_BYTES + 1024
 
     fun generateSaltHex(bytes: Int = 16): String {
         val raw = ByteArray(bytes)
@@ -40,32 +42,52 @@ object VaultPinCrypto {
 
     fun hashPin(pin: String, saltHex: String): String {
         val salt = saltHex.fromHex()
-        val spec = PBEKeySpec(pin.toCharArray(), salt, PIN_ITERATIONS, KEY_BITS)
-        val factory = SecretKeyFactory.getInstance(PBKDF2_ALGO)
-        val derived = factory.generateSecret(spec).encoded
-        spec.clearPassword()
-        return derived.toHex()
+        val chars = pin.toCharArray()
+        val spec = PBEKeySpec(chars, salt, PIN_ITERATIONS, KEY_BITS)
+        var derived: ByteArray? = null
+        return try {
+            val factory = SecretKeyFactory.getInstance(PBKDF2_ALGO)
+            derived = factory.generateSecret(spec).encoded
+            derived.toHex()
+        } finally {
+            chars.fill('\u0000')
+            spec.clearPassword()
+            derived?.fill(0)
+        }
     }
 
     fun verifyPin(pin: String, saltHex: String?, expectedHashHex: String?): Boolean {
         if (pin.isBlank() || saltHex.isNullOrBlank() || expectedHashHex.isNullOrBlank()) return false
-        val actual = hashPin(pin, saltHex).fromHex()
         val expected = expectedHashHex.fromHex()
+        if (expected.isEmpty()) return false
+        val salt = saltHex.fromHex()
+        if (salt.isEmpty()) return false
+        val actual = hashPin(pin, saltHex).fromHex()
         return actual.size == expected.size && MessageDigest.isEqual(actual, expected)
     }
 
     fun deriveArchiveKey(passphrase: CharArray, salt: ByteArray): SecretKey {
         val spec = PBEKeySpec(passphrase, salt, 80_000, KEY_BITS)
-        val factory = SecretKeyFactory.getInstance(PBKDF2_ALGO)
-        val encoded = factory.generateSecret(spec).encoded
-        spec.clearPassword()
-        return SecretKeySpec(encoded, "AES")
+        var encoded: ByteArray? = null
+        return try {
+            val factory = SecretKeyFactory.getInstance(PBKDF2_ALGO)
+            encoded = factory.generateSecret(spec).encoded
+            SecretKeySpec(encoded, "AES")
+        } finally {
+            spec.clearPassword()
+            encoded?.fill(0)
+        }
     }
 
     fun openPasswordEncryptingOutputStream(output: OutputStream, passphrase: String): OutputStream {
         require(passphrase.length >= 4) { "Passphrase must be at least 4 characters" }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val key = deriveArchiveKey(passphrase.toCharArray(), salt)
+        val chars = passphrase.toCharArray()
+        val key = try {
+            deriveArchiveKey(chars, salt)
+        } finally {
+            chars.fill('\u0000')
+        }
         val dos = DataOutputStream(output)
         dos.writeInt(ARCHIVE_MAGIC)
         dos.writeInt(ARCHIVE_VERSION)
@@ -85,7 +107,12 @@ object VaultPinCrypto {
         require(saltLen in 8..64) { "Invalid archive header" }
         val salt = ByteArray(saltLen)
         dis.readFully(salt)
-        val key = deriveArchiveKey(passphrase.toCharArray(), salt)
+        val chars = passphrase.toCharArray()
+        val key = try {
+            deriveArchiveKey(chars, salt)
+        } finally {
+            chars.fill('\u0000')
+        }
         return ChunkedAesGcmInputStream(dis, key)
     }
 
@@ -156,25 +183,28 @@ object VaultPinCrypto {
         private var eof = false
 
         private fun refill(): Boolean {
-            if (eof) return false
-            val ivLen = dis.readInt()
-            if (ivLen == -1) {
-                eof = true
-                return false
-            }
-            require(ivLen in 8..32) { "Corrupt archive IV header" }
-            val iv = ByteArray(ivLen)
-            dis.readFully(iv)
-            val encLen = dis.readInt()
-            require(encLen > 0) { "Corrupt archive encrypted block" }
-            val enc = ByteArray(encLen)
-            dis.readFully(enc)
+            while (!eof) {
+                val ivLen = dis.readInt()
+                if (ivLen == -1) {
+                    eof = true
+                    return false
+                }
+                require(ivLen in 8..32) { "Corrupt archive IV header" }
+                val iv = ByteArray(ivLen)
+                dis.readFully(iv)
+                val encLen = dis.readInt()
+                require(encLen in 1..MAX_ARCHIVE_ENC_CHUNK_BYTES) { "Corrupt or oversized archive encrypted block" }
+                val enc = ByteArray(encLen)
+                dis.readFully(enc)
 
-            val cipher = Cipher.getInstance(GCM_TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            currentPlain = cipher.doFinal(enc)
-            pos = 0
-            return currentPlain.isNotEmpty() || refill()
+                val cipher = Cipher.getInstance(GCM_TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+                currentPlain.fill(0)
+                currentPlain = cipher.doFinal(enc)
+                pos = 0
+                if (currentPlain.isNotEmpty()) return true
+            }
+            return false
         }
 
         override fun read(): Int {
@@ -201,12 +231,16 @@ object VaultPinCrypto {
         }
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(Locale.ROOT, it) }
 
     private fun String.fromHex(): ByteArray {
         if (length % 2 != 0) return ByteArray(0)
-        return ByteArray(length / 2) { i ->
-            substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        return try {
+            ByteArray(length / 2) { i ->
+                substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            }
+        } catch (_: NumberFormatException) {
+            ByteArray(0)
         }
     }
 }
@@ -223,9 +257,11 @@ open class VaultCryptoManager {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
         private const val CHUNK_SIZE = 256 * 1024
+        private const val MAX_ENC_CHUNK_BYTES = CHUNK_SIZE + 1024
         private const val MAGIC_HEADER = 0x53414656 // "SAFV"
     }
 
+    @Synchronized
     protected open fun getOrCreateKey(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
         val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
@@ -251,24 +287,28 @@ open class VaultCryptoManager {
 
         val buffer = ByteArray(CHUNK_SIZE)
         var totalPlainBytes = 0L
-        while (true) {
-            val read = input.read(buffer)
-            if (read <= 0) break
-            totalPlainBytes += read
+        try {
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                totalPlainBytes += read
 
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key)
-            val iv = cipher.iv
-            val encrypted = cipher.doFinal(buffer, 0, read)
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                val iv = cipher.iv
+                val encrypted = cipher.doFinal(buffer, 0, read)
 
-            dos.writeInt(iv.size)
-            dos.write(iv)
-            dos.writeInt(encrypted.size)
-            dos.write(encrypted)
+                dos.writeInt(iv.size)
+                dos.write(iv)
+                dos.writeInt(encrypted.size)
+                dos.write(encrypted)
+            }
+            dos.writeInt(-1) // EOF marker
+            dos.flush()
+            return totalPlainBytes
+        } finally {
+            buffer.fill(0)
         }
-        dos.writeInt(-1) // EOF marker
-        dos.flush()
-        return totalPlainBytes
     }
 
     fun decryptStream(input: InputStream, output: OutputStream) {
@@ -285,14 +325,18 @@ open class VaultCryptoManager {
             dis.readFully(iv)
 
             val encLen = dis.readInt()
-            require(encLen > 0) { "Invalid encrypted block length" }
+            require(encLen in 1..MAX_ENC_CHUNK_BYTES) { "Invalid or oversized encrypted block length" }
             val enc = ByteArray(encLen)
             dis.readFully(enc)
 
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
             val plain = cipher.doFinal(enc)
-            output.write(plain)
+            try {
+                output.write(plain)
+            } finally {
+                plain.fill(0)
+            }
         }
         output.flush()
     }

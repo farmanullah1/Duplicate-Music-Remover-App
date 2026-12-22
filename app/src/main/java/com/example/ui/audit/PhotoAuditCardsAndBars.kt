@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.core.Formatters
 import com.example.data.quality.OcrIndexProgress
 import com.example.ui.components.GlassCard
@@ -455,7 +457,7 @@ internal fun PhotoAuditFilterAndStageBar(
                     .heightIn(min = 48.dp)
                     .testTag("audit_stage_flagged_btn")
             ) {
-                Text("Stage All Flagged", maxLines = 1)
+                Text(stringResource(R.string.photo_audit_stage_all_flagged), maxLines = 1)
             }
         }
     }

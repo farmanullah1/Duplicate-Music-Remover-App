@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
+import com.example.core.ProtectedPathMatcher
 import com.example.core.UiError
 import com.example.data.repository.FileRepository
 import com.example.data.settings.AppSettings
 import com.example.data.settings.DuplicateRulePreset
 import com.example.data.settings.SettingsRepository
 import com.example.domain.model.DuplicateGroupUi
+import com.example.domain.model.MatchType
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.usecase.BatchResult
@@ -32,6 +34,7 @@ data class DuplicatesUiState(
     val filteredGroups: List<DuplicateGroupUi> = emptyList(),
     val allAudioFiles: List<MediaFile> = emptyList(),
     val selectedCategory: MediaCategory? = null,
+    val selectedMatchType: MatchType? = null,
     val selectedFormatFilter: String? = null,
     val searchQuery: String = "",
     val sort: DupSort = DupSort.MOST_SPACE,
@@ -65,6 +68,7 @@ class DuplicatesViewModel(
 ) : ViewModel() {
 
     private val _selectedCategory = MutableStateFlow<MediaCategory?>(null)
+    private val _selectedMatchType = MutableStateFlow<MatchType?>(null)
     private val _selectedFormatFilter = MutableStateFlow<String?>(null)
     private val _searchQuery = MutableStateFlow("")
     private val _sort = MutableStateFlow(DupSort.MOST_SPACE)
@@ -74,8 +78,34 @@ class DuplicatesViewModel(
     private val _aiState = MutableStateFlow<Pair<Long?, Map<Long, String>>>(null to emptyMap())
     private val _pendingPresetPreview = MutableStateFlow<RulePresetPreview?>(null)
     val pendingPresetPreview: StateFlow<RulePresetPreview?> = _pendingPresetPreview.asStateFlow()
+    private val _selectionUndoStack = MutableStateFlow<List<Map<String, Boolean>>>(emptyList())
+    val canUndoSelection: StateFlow<Boolean> = _selectionUndoStack
+        .map { it.isNotEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    private val _lastCleanedTrashIds = MutableStateFlow<List<Long>>(emptyList())
+    val lastCleanedTrashIds: StateFlow<List<Long>> = _lastCleanedTrashIds.asStateFlow()
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
+
+    private fun commitOverridesWithUndo(nextOverrides: Map<String, Boolean>) {
+        val previous = _fileKeepOverrides.value
+        if (previous != nextOverrides) {
+            _selectionUndoStack.value = (_selectionUndoStack.value + previous).takeLast(15)
+            _fileKeepOverrides.value = nextOverrides
+        }
+    }
+
+    fun undoLastSelection(): Boolean {
+        val stack = _selectionUndoStack.value
+        val previous = stack.lastOrNull() ?: return false
+        _selectionUndoStack.value = stack.dropLast(1)
+        _fileKeepOverrides.value = previous
+        return true
+    }
+
+    fun clearLastCleanedTrashIds() {
+        _lastCleanedTrashIds.value = emptyList()
+    }
 
     fun clearError() {
         _errorState.value = null
@@ -83,6 +113,7 @@ class DuplicatesViewModel(
 
     fun resetFilters() {
         _selectedCategory.value = null
+        _selectedMatchType.value = null
         _selectedFormatFilter.value = null
         _searchQuery.value = ""
         _confidenceFilter.value = setOf("Certain", "Likely", "Review")
@@ -100,7 +131,8 @@ class DuplicatesViewModel(
         _fileKeepOverrides,
         _reviewSheetOpen,
         settingsFlow,
-        _aiState
+        _aiState,
+        _selectedMatchType
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val groups = args[0] as List<DuplicateGroupUi>
@@ -116,6 +148,7 @@ class DuplicatesViewModel(
         val settings = args[8] as AppSettings
         @Suppress("UNCHECKED_CAST")
         val aiState = args[9] as Pair<Long?, Map<Long, String>>
+        val matchType = args[10] as MatchType?
 
         val allAudio = groups.flatMap { g -> g.files.map { it.file } }
             .filter { it.category == MediaCategory.AUDIO }
@@ -138,7 +171,8 @@ class DuplicatesViewModel(
                 else -> "Review"
             }
             val matchConf = confLabel in confidence
-            matchCat && matchFormat && matchQuery && matchConf
+            val matchTypeOk = matchType == null || group.matchType == matchType
+            matchCat && matchFormat && matchQuery && matchConf && matchTypeOk
         }.let { list ->
             when (sort) {
                 DupSort.MOST_SPACE -> list.sortedWith(compareByDescending<DuplicateGroupUi> { it.reclaimableBytes }.thenBy { it.id })
@@ -166,6 +200,7 @@ class DuplicatesViewModel(
             filteredGroups = filtered,
             allAudioFiles = allAudio,
             selectedCategory = category,
+            selectedMatchType = matchType,
             selectedFormatFilter = formatFilter,
             searchQuery = query,
             sort = sort,
@@ -223,18 +258,12 @@ class DuplicatesViewModel(
         val protected = uiState.value.protectedFolders
         val overrides = _fileKeepOverrides.value.toMutableMap()
         overrides.putAll(computePresetKeepOverrides(uiState.value.filteredGroups, preset, protected))
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     companion object {
-        internal fun isPathProtected(path: String, protectedFolders: Set<String>): Boolean {
-            if (protectedFolders.isEmpty()) return false
-            val normPath = path.trimEnd('/').lowercase()
-            return protectedFolders.any { raw ->
-                val normFolder = raw.trim().trimEnd('/').lowercase()
-                normFolder.isNotEmpty() && (normPath.startsWith("$normFolder/") || normPath.contains("/$normFolder/") || normPath == normFolder)
-            }
-        }
+        internal fun isPathProtected(path: String, protectedFolders: Set<String>): Boolean =
+            ProtectedPathMatcher.isProtected(path, protectedFolders)
 
         internal fun computePresetKeepOverrides(
             groups: List<DuplicateGroupUi>,
@@ -331,6 +360,10 @@ class DuplicatesViewModel(
         _selectedCategory.value = cat
     }
 
+    fun setMatchType(matchType: MatchType?) {
+        _selectedMatchType.value = matchType
+    }
+
     fun setFormatFilter(fmt: String?) {
         _selectedFormatFilter.value = fmt
     }
@@ -379,7 +412,7 @@ class DuplicatesViewModel(
             overrides[filePath] = true
         }
 
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
         return true
     }
 
@@ -399,7 +432,7 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = true
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     fun setFolderGroupSelection(groupsInFolder: List<DuplicateGroupUi>, selectForRemoval: Boolean) {
@@ -420,7 +453,7 @@ class DuplicatesViewModel(
                 }
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     fun applyGroupStrategy(group: DuplicateGroupUi, strategy: KeepStrategy) {
@@ -440,7 +473,7 @@ class DuplicatesViewModel(
                     overrides[member.file.path] = (member.file.path == keeper.file.path) ||
                         isPathProtected(member.file.path, protected)
                 }
-                _fileKeepOverrides.value = overrides
+                commitOverridesWithUndo(overrides)
             }
             return
         }
@@ -470,7 +503,7 @@ class DuplicatesViewModel(
             overrides[member.file.path] = (member.file.path == keeper.file.path) ||
                 isPathProtected(member.file.path, protected)
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     fun aiPickBestForGroup(
@@ -527,7 +560,32 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = (m.file.path == keeper.file.path) || isPathProtected(m.file.path, protected)
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
+    }
+
+    /**
+     * Batch Preset: Keep Shortest Path
+     * Keeps the file located closest to top-level storage (shortest absolute path) in each group,
+     * preferring protected folders and smaller depth/copy suffixes.
+     */
+    fun selectShortestPath(): Int {
+        val protected = uiState.value.protectedFolders
+        val groups = uiState.value.filteredGroups
+        val overrides = _fileKeepOverrides.value.toMutableMap()
+        for (group in groups) {
+            if (group.files.isEmpty()) continue
+            val keeper = group.files.minWithOrNull(
+                compareBy<com.example.domain.model.MemberUi> { !isPathProtected(it.file.path, protected) }
+                    .thenBy { it.file.path.count { ch -> ch == '/' } }
+                    .thenBy { it.file.path.length }
+                    .thenBy { it.file.modifiedMs }
+            ) ?: group.files.first()
+            group.files.forEach { m ->
+                overrides[m.file.path] = (m.file.path == keeper.file.path) || isPathProtected(m.file.path, protected)
+            }
+        }
+        commitOverridesWithUndo(overrides)
+        return groups.size
     }
 
     /**
@@ -561,7 +619,7 @@ class DuplicatesViewModel(
             }
             val overrides = _fileKeepOverrides.value.toMutableMap()
             overrides.putAll(computed)
-            _fileKeepOverrides.value = overrides
+            commitOverridesWithUndo(overrides)
             onComplete(imageGroups.size)
         }
     }
@@ -579,7 +637,7 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = (m.file.path == keeper.file.path) || isPathProtected(m.file.path, protected)
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     /**
@@ -604,7 +662,7 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = (m.file.path == keeper.file.path) || isPathProtected(m.file.path, protected)
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     /**
@@ -620,7 +678,7 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = (m.file.path == keeper.file.path) || isPathProtected(m.file.path, protected)
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     /**
@@ -638,7 +696,7 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = keep
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     /**
@@ -652,7 +710,7 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = true
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     /**
@@ -677,7 +735,7 @@ class DuplicatesViewModel(
                 }
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     fun selectRecommendedForCertain() {
@@ -689,7 +747,7 @@ class DuplicatesViewModel(
                 overrides[m.file.path] = m.recommendedKeep || isPathProtected(m.file.path, protected)
             }
         }
-        _fileKeepOverrides.value = overrides
+        commitOverridesWithUndo(overrides)
     }
 
     fun setReviewSheetOpen(open: Boolean) {
@@ -768,6 +826,9 @@ class DuplicatesViewModel(
                     } else {
                         trashUseCase.trashFromGroups(mapOf(group.id to filesToRemove))
                     }
+                    if (res.succeeded.isNotEmpty()) {
+                        _lastCleanedTrashIds.value = res.succeeded.map { it.id }
+                    }
                     if (res.failed.isNotEmpty()) {
                         diagnostics?.logWarning(DiagnosticsSubsystem.TRASH, "Clean group had failures", res.failed.first())
                     }
@@ -776,6 +837,7 @@ class DuplicatesViewModel(
                     onFinished(BatchResult(emptyList(), listOf("No duplicate files found to remove"), 0L))
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed to clean duplicate set", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed to clean group")
                 _errorState.value = err
@@ -836,6 +898,9 @@ class DuplicatesViewModel(
                 } else {
                     trashUseCase.trashFromGroups(requests)
                 }
+                if (!permanent && result.succeeded.isNotEmpty()) {
+                    _lastCleanedTrashIds.value = result.succeeded.map { it.id }
+                }
                 if (result.failed.isNotEmpty()) {
                     diagnostics?.logWarning(
                         DiagnosticsSubsystem.TRASH,
@@ -845,6 +910,7 @@ class DuplicatesViewModel(
                 }
                 onFinished(result)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Batch clean failed", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed to clean files")
                 _errorState.value = err
@@ -857,7 +923,11 @@ class DuplicatesViewModel(
         viewModelScope.launch {
             try {
                 trashUseCase.restore(ids)
+                if (_lastCleanedTrashIds.value == ids) {
+                    _lastCleanedTrashIds.value = emptyList()
+                }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(
                     DiagnosticsSubsystem.TRASH,
                     "Could not undo recent trash action",

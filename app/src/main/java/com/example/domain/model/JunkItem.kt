@@ -22,7 +22,10 @@ data class JunkItem(
     val modifiedMs: Long,
     val kind: JunkKind,
     val isDir: Boolean = false,
-    val nested: Int = 0
+    val nested: Int = 0,
+    val uri: String? = null,
+    val isSaf: Boolean = false,
+    val canDelete: Boolean = true
 )
 
 data class JunkCategoryResult(

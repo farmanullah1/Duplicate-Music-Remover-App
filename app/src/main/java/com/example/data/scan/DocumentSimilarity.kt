@@ -138,29 +138,38 @@ object DocumentSimilarity {
         return sb.toString()
     }
 
-    private fun extractShingles(
+    fun readReadableText(
         path: String,
         ext: String,
         context: Context? = null,
-        uri: String? = null
-    ): Set<String> {
+        uri: String? = null,
+        maxBytes: Int = MAX_READ_BYTES,
+        minBytes: Int = 0
+    ): String? {
+        if (!isSupportedExtension(ext)) return null
         val f = File(path)
         val hasDirectFile = f.exists() && f.isFile
-        if (hasDirectFile && f.length() < 64L) return emptySet()
+        if (hasDirectFile && f.length() < minBytes.toLong()) return null
         val contentUri = if (!hasDirectFile && context != null) {
             val raw = uri ?: path
             if (raw.startsWith("content://", ignoreCase = true)) runCatching { Uri.parse(raw) }.getOrNull() else null
         } else null
-        if (!hasDirectFile && contentUri == null) return emptySet()
+        if (!hasDirectFile && contentUri == null) return null
 
         return runCatching {
-            val maxLen = if (hasDirectFile) min(f.length().toInt().coerceAtLeast(0), MAX_READ_BYTES) else MAX_READ_BYTES
+            val boundedMax = maxBytes.coerceIn(1, MAX_READ_BYTES)
+            val maxLen = if (hasDirectFile) {
+                min(f.length().toInt().coerceAtLeast(0), boundedMax)
+            } else {
+                boundedMax
+            }
+            if (maxLen == 0) return if (minBytes == 0) "" else null
             val rawStream: InputStream = if (hasDirectFile) {
                 FileInputStream(f)
             } else {
-                val safeCtx = context ?: return emptySet()
-                val safeUri = contentUri ?: return emptySet()
-                safeCtx.contentResolver.openInputStream(safeUri) ?: return emptySet()
+                val safeCtx = context ?: return null
+                val safeUri = contentUri ?: return null
+                safeCtx.contentResolver.openInputStream(safeUri) ?: return null
             }
             val bytes = BufferedInputStream(rawStream, 16 * 1024).use { input ->
                 val buf = ByteArray(maxLen)
@@ -170,16 +179,32 @@ object DocumentSimilarity {
                     if (n <= 0) break
                     readTotal += n
                 }
-                if (readTotal < 64) return emptySet()
+                if (readTotal < minBytes) return null
                 if (readTotal == buf.size) buf else buf.copyOf(readTotal)
             }
-            val text = if (ext.equals("pdf", ignoreCase = true)) {
+            if (ext.equals("pdf", ignoreCase = true)) {
                 extractReadablePdfText(bytes)
             } else {
                 String(bytes, Charsets.UTF_8)
             }
-            extractShinglesFromText(text)
-        }.getOrElse { emptySet() }
+        }.getOrNull()
+    }
+
+    private fun extractShingles(
+        path: String,
+        ext: String,
+        context: Context? = null,
+        uri: String? = null
+    ): Set<String> {
+        val text = readReadableText(
+            path = path,
+            ext = ext,
+            context = context,
+            uri = uri,
+            maxBytes = MAX_READ_BYTES,
+            minBytes = 64
+        ) ?: return emptySet()
+        return extractShinglesFromText(text)
     }
 
     private fun fnv1a64(s: String): Long {

@@ -80,9 +80,7 @@ class ScanService : Service() {
 
         if (intent?.action == ACTION_CANCEL) {
             // Satisfy Android's startForeground contract in case cancellation arrived via startForegroundService.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                runCatching { startForegroundServiceWithNotification() }
-            }
+            runCatching { startForegroundServiceWithNotification() }
             scanJob?.cancel()
             ScanStateHolder.state.value = ScanState.Idle
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }

@@ -7,9 +7,11 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.example.MainActivity
+import com.example.R
 import com.example.SafaiApp
 import com.example.core.Formatters
 import com.example.core.StorageVolumeStats
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,18 +82,18 @@ class SafaiQuickCleanTileService : TileService() {
 
         val reclaimableBytes = runCatching {
             (application as? SafaiApp)?.container?.statsRepository?.snapshot()?.reclaimableBytes ?: 0L
-        }.getOrDefault(0L)
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(0L)
 
         tile.state = if (reclaimableBytes > 0L) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Smart Clean"
+        tile.label = getString(R.string.qs_tile_label)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = if (reclaimableBytes > 0L) {
-                "${Formatters.formatBytes(reclaimableBytes)} junk"
+                getString(R.string.qs_tile_subtitle_reclaimable, Formatters.formatBytes(reclaimableBytes))
             } else {
-                "${Formatters.formatBytes(freeBytes)} free"
+                getString(R.string.qs_tile_subtitle_free, Formatters.formatBytes(freeBytes))
             }
         }
-        tile.contentDescription = "Open Safai Smart Clean"
+        tile.contentDescription = getString(R.string.qs_tile_content_desc)
         tile.updateTile()
     }
 }

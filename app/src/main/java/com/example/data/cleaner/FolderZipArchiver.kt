@@ -6,9 +6,12 @@ import com.example.data.repository.CleanupHistoryRepository
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.domain.usecase.TrashUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -121,6 +124,7 @@ class FolderZipArchiver(
                 zos.setLevel(6)
                 val buf = ByteArray(65_536)
                 for (media in existingFiles) {
+                    coroutineContext.ensureActive()
                     val src = File(media.path)
                     try {
                         val entryName = deduplicateEntryName(src.name, usedEntryNames)
@@ -130,6 +134,7 @@ class FolderZipArchiver(
                         zos.putNextEntry(entry)
                         BufferedInputStream(FileInputStream(src)).use { input ->
                             while (true) {
+                                coroutineContext.ensureActive()
                                 val read = input.read(buf)
                                 if (read < 0) break
                                 zos.write(buf, 0, read)
@@ -139,6 +144,8 @@ class FolderZipArchiver(
                         archivedCount++
                         originalBytes += src.length()
                         archivedMedia.add(media)
+                    } catch (ce: CancellationException) {
+                        throw ce
                     } catch (e: Exception) {
                         failures.add("${src.name}: ${e.localizedMessage ?: "Read failed"}")
                     }
@@ -162,6 +169,9 @@ class FolderZipArchiver(
                 tempZip.copyTo(finalZip, overwrite = true)
                 tempZip.delete()
             }
+        } catch (ce: CancellationException) {
+            tempZip.delete()
+            throw ce
         } catch (e: Exception) {
             tempZip.delete()
             diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "ZIP creation failed", e)
@@ -178,13 +188,19 @@ class FolderZipArchiver(
 
         val archiveBytes = finalZip.length()
         val trashIds = mutableListOf<Long>()
+        var trashedBytes = 0L
         if (moveOriginalsToTrash && trashUseCase != null && archivedMedia.isNotEmpty()) {
             val trashResult = trashUseCase.trashFromGroups(mapOf(0L to archivedMedia))
             trashIds.addAll(trashResult.succeeded.map { it.id })
+            trashedBytes = trashResult.succeeded.sumOf { it.sizeBytes }
             failures.addAll(trashResult.failed)
         }
 
-        val netSaved = if (moveOriginalsToTrash) (originalBytes - archiveBytes).coerceAtLeast(0L) else 0L
+        val netSaved = if (moveOriginalsToTrash && trashedBytes > 0L) {
+            (trashedBytes - archiveBytes).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         if (cleanupHistoryRepository != null && archivedCount > 0) {
             cleanupHistoryRepository.recordRun(
                 toolSource = "ZIP_ARCHIVE",
@@ -192,7 +208,8 @@ class FolderZipArchiver(
                 itemCount = archivedCount,
                 bytesFreed = netSaved,
                 trashIds = trashIds,
-                sampleNames = archivedMedia.map { it.name }
+                sampleNames = archivedMedia.map { it.name },
+                movedToTrashBytes = trashedBytes
             )
         }
 

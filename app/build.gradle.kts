@@ -38,7 +38,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
@@ -113,7 +114,7 @@ dependencies {
   implementation(libs.coil.video)
 
   implementation(libs.glance.appwidget)
-  implementation(libs.glance.material3)
+  // Unused: implementation(libs.glance.material3)
 
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
@@ -122,7 +123,7 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
+  debugImplementation(libs.firebase.appcheck.debug)
 
   testImplementation(libs.junit)
   testImplementation("org.json:json:20231013")

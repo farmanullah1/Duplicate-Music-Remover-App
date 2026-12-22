@@ -44,7 +44,8 @@ fun CleanupHistoryScreen(
             CleanupHistoryViewModel(
                 repository = c.cleanupHistoryRepository,
                 diagnostics = c.diagnosticsLogger,
-                storageReportExporter = c.storageReportExporter
+                storageReportExporter = c.storageReportExporter,
+                stringResolver = c.stringResolver
             )
         })
     }

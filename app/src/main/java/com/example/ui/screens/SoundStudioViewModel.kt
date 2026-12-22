@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -64,9 +65,12 @@ data class SoundStudioUiState(
 )
 
 class SoundStudioViewModel(
-    private val context: Context,
+    context: Context,
     private val diagnostics: DiagnosticsLogger? = null
 ) : ViewModel() {
+
+    @SuppressLint("StaticFieldLeak")
+    private val context: Context = context.applicationContext ?: context
 
     private val _uiState = MutableStateFlow(SoundStudioUiState())
     val uiState: StateFlow<SoundStudioUiState> = _uiState.asStateFlow()
@@ -179,6 +183,10 @@ class SoundStudioViewModel(
                 onTrackReady(track)
                 onShowSnackbar("Synthesized '$trackTitle' (${interpreted.waveform.label})")
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) {
+                    _uiState.update { it.copy(isGenerating = false) }
+                    throw e
+                }
                 val err = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Sound Studio synthesis failed", e)
                     ?: UiError(DiagnosticsSubsystem.STORAGE, "Synthesis Failed", e.localizedMessage ?: "Failed to synthesize")
                 _uiState.update { it.copy(isGenerating = false, errorState = err) }
@@ -204,6 +212,7 @@ class SoundStudioViewModel(
                     onShowSnackbar("Could not export to Music folder")
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Sound Studio WAV export failed", e)
                 onShowSnackbar("Error saving: ${e.message}")
             }

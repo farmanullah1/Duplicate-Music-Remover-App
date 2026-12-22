@@ -27,8 +27,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.Formatters
 import com.example.domain.model.DuplicateGroupUi
 import com.example.ui.components.DangerButton
@@ -57,11 +59,15 @@ internal fun CleanSingleGroupDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.DeleteSweep,
-        title = "Clean Duplicate Group?",
+        title = stringResource(R.string.dup_dialog_clean_group_title),
         text = {
             Text(
-                "You are about to remove ${filesToRemove.size} duplicate copies (${Formatters.formatBytes(toRemoveBytes)}) from \"${group.files.firstOrNull()?.file?.name}\".\n\n" +
-                    "At least one original file will be safely kept. Redundant copies will be moved to your Recycle Bin."
+                stringResource(
+                    R.string.dup_dialog_clean_group_body,
+                    filesToRemove.size,
+                    Formatters.formatBytes(toRemoveBytes),
+                    group.files.firstOrNull()?.file?.name.orEmpty()
+                )
             )
         },
         confirmButton = {
@@ -74,7 +80,7 @@ internal fun CleanSingleGroupDialog(
                     contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
-                Text("Clean Group")
+                Text(stringResource(R.string.dup_dialog_clean_group_btn))
             }
         },
         dismissButton = {
@@ -83,7 +89,7 @@ internal fun CleanSingleGroupDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.dup_dialog_cancel))
             }
         }
     )
@@ -99,11 +105,14 @@ internal fun DeleteForeverConfirmDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.DeleteForever,
-        title = "Delete Files Permanently?",
+        title = stringResource(R.string.dup_dialog_delete_forever_title),
         text = {
             Text(
-                "You are about to permanently delete $selectedCount file(s) (${Formatters.formatBytes(selectedBytes)}).\n\n" +
-                    "These files will not be moved to the Recycle Bin and cannot be recovered. Are you sure you want to proceed?"
+                stringResource(
+                    R.string.dup_dialog_delete_forever_body,
+                    selectedCount,
+                    Formatters.formatBytes(selectedBytes)
+                )
             )
         },
         confirmButton = {
@@ -116,7 +125,7 @@ internal fun DeleteForeverConfirmDialog(
                     contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
-                Text("Delete Permanently")
+                Text(stringResource(R.string.dup_dialog_delete_forever_btn))
             }
         },
         dismissButton = {
@@ -125,7 +134,7 @@ internal fun DeleteForeverConfirmDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.dup_dialog_cancel))
             }
         }
     )
@@ -152,14 +161,18 @@ internal fun DuplicatesReviewBottomSheet(
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             Text(
-                text = "Review Clean Selection",
+                text = stringResource(R.string.dup_sheet_review_title),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            SafetyBadgeChip(text = "Safe auto-selection · Originals preserved")
+            SafetyBadgeChip(text = stringResource(R.string.dup_sheet_safe_badge))
             Text(
-                text = "You are about to remove $selectedCount duplicate copies (${Formatters.formatBytes(selectedBytes)}). Every duplicate set will keep at least one original copy.",
+                text = stringResource(
+                    R.string.dup_sheet_review_body,
+                    selectedCount,
+                    Formatters.formatBytes(selectedBytes)
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -171,12 +184,12 @@ internal fun DuplicatesReviewBottomSheet(
             ) {
                 Column(modifier = Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(
-                        text = "Safe Deletion Options",
+                        text = stringResource(R.string.dup_sheet_options_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "• Move to Recycle Bin: safe for 30 days with instant 1-tap restore.\n• Delete permanently: removes files immediately to free hardware storage.",
+                        text = stringResource(R.string.dup_sheet_options_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -188,14 +201,14 @@ internal fun DuplicatesReviewBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 PrimaryButton(
-                    text = "To Recycle Bin",
+                    text = stringResource(R.string.dup_sheet_to_bin),
                     onClick = onMoveToRecycleBin,
                     icon = Icons.Rounded.DeleteOutline,
                     modifier = Modifier.weight(1f)
                 )
 
                 DangerButton(
-                    text = "Delete Forever",
+                    text = stringResource(R.string.dup_sheet_delete_forever),
                     onClick = onRequestDeleteForever,
                     modifier = Modifier.weight(1f)
                 )
@@ -213,7 +226,7 @@ fun RulePresetPreviewDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.DeleteSweep,
-        title = "Preview: ${preview.preset.label}",
+        title = stringResource(R.string.dup_rule_preview_title, preview.preset.label),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(
@@ -233,25 +246,29 @@ fun RulePresetPreviewDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Dry-run impact (${preview.totalGroupsCount} sets)",
+                            text = stringResource(R.string.dup_rule_preview_impact, preview.totalGroupsCount),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "• Sets changing selection: ${preview.changedGroupsCount}",
+                            text = stringResource(R.string.dup_rule_preview_changing, preview.changedGroupsCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "• Files marked REMOVE: ${preview.removeFilesCount} (${Formatters.formatBytes(preview.reclaimBytes)})",
+                            text = stringResource(
+                                R.string.dup_rule_preview_removing,
+                                preview.removeFilesCount,
+                                Formatters.formatBytes(preview.reclaimBytes)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
                         )
                         if (preview.protectedKeptCount > 0) {
                             Text(
-                                text = "• Protected folder files safely kept: ${preview.protectedKeptCount}",
+                                text = stringResource(R.string.dup_rule_preview_protected, preview.protectedKeptCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -268,7 +285,7 @@ fun RulePresetPreviewDialog(
                     .heightIn(min = 48.dp)
                     .testTag("rule_preset_confirm_btn")
             ) {
-                Text("Apply Rule")
+                Text(stringResource(R.string.dup_rule_preview_apply))
             }
         },
         dismissButton = {
@@ -279,7 +296,7 @@ fun RulePresetPreviewDialog(
                     .heightIn(min = 48.dp)
                     .testTag("rule_preset_cancel_btn")
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.dup_dialog_cancel))
             }
         }
     )

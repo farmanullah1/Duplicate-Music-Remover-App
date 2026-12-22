@@ -16,6 +16,7 @@ import com.example.NotificationChannels
 import com.example.R
 import com.example.core.Formatters
 import com.example.core.StorageVolumeStats
+import com.example.data.settings.CustomizationDefaults
 import kotlinx.coroutines.flow.first
 
 class StorageAlertWorker(
@@ -40,13 +41,17 @@ class StorageAlertWorker(
 
             val nm = applicationContext.getSystemService(NotificationManager::class.java)
 
-            val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(
-                    applicationContext,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
+            val quietNow = settings != null && CustomizationDefaults.isNotificationSuppressedByQuietHours(settings)
+            val canNotify = !quietNow && (
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(
+                        applicationContext,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                )
 
-            if (freeBytes < 1_000_000_000L || freeRatio < thresholdRatio) {
+            val lowSpaceEnabled = settings?.alertLowSpaceEnabled != false
+            if (lowSpaceEnabled && (freeBytes < 1_000_000_000L || freeRatio < thresholdRatio)) {
                 if (canNotify) {
                     val intent = Intent(applicationContext, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -73,7 +78,7 @@ class StorageAlertWorker(
             }
 
             // Detect folder bloat spikes against previous scan snapshot
-            if (settings?.bloatAnomalyAlertsEnabled != false && container != null) {
+            if (settings?.alertBloatSpikeEnabled != false && settings?.bloatAnomalyAlertsEnabled != false && container != null) {
                 val thresholdBytes = (settings?.bloatSpikeThresholdMb ?: 500).toLong() * 1024L * 1024L
                 val spikes = container.computeStorageDiffUseCase.detectLatestBloatSpikes(
                     minDeltaBytes = thresholdBytes,

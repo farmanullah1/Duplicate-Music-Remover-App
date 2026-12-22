@@ -34,7 +34,9 @@ import com.example.domain.usecase.CleanupAction
 import com.example.domain.usecase.CleanupCandidate
 import com.example.domain.usecase.SafeCleanupUseCase
 import com.example.domain.usecase.TrashUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.coroutines.coroutineContext
 
 data class CleanResult(
     val freedBytes: Long,
@@ -134,7 +137,12 @@ class JunkViewModel(
                     _currentScanningDir.value = dir
                 }
                 _junkCategories.value = results
-                _selectedKinds.value = results.filter { it.preselected }.map { it.kind }.toSet()
+                _selectedKinds.value = results
+                    .filter { it.preselected && (it.items.isEmpty() || it.items.any { item -> item.canDelete }) }
+                    .map { it.kind }
+                    .toSet()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Junk scan failed", t)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Junk Scan Error", t.localizedMessage ?: "Scan failed")
@@ -151,6 +159,8 @@ class JunkViewModel(
             try {
                 val list = junkScanner.findLargeFiles(minSizeMb)
                 _largeFiles.value = list
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not load large files", t)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Large Files Error", t.localizedMessage ?: "Failed to load")
@@ -159,6 +169,10 @@ class JunkViewModel(
     }
 
     fun toggleCategory(kind: JunkKind) {
+        val category = _junkCategories.value.firstOrNull { it.kind == kind }
+        if (category != null && category.items.isNotEmpty() && category.items.none { it.canDelete }) {
+            return
+        }
         val current = _selectedKinds.value.toMutableSet()
         if (kind in current) current.remove(kind) else current.add(kind)
         _selectedKinds.value = current
@@ -232,22 +246,25 @@ class JunkViewModel(
 
     private fun buildCandidatesForCategory(cat: JunkCategoryResult): List<CleanupCandidate> {
         val mediaCat = junkKindToMediaCategory(cat.kind)
-        return cat.items.map { item ->
-            val f = File(item.path)
-            CleanupCandidate(
-                file = MediaFile(
-                    path = item.path,
-                    name = f.name.ifBlank { cat.kind.name },
-                    sizeBytes = item.sizeBytes,
-                    modifiedMs = item.modifiedMs,
-                    category = mediaCat,
-                    mime = null,
-                    extension = item.path.substringAfterLast('.', "").lowercase()
-                ),
-                isDirectory = item.isDir,
-                skipModifiedCheck = true
-            )
-        }
+        return cat.items
+            .filter { it.canDelete }
+            .map { item ->
+                val f = File(item.path)
+                CleanupCandidate(
+                    file = MediaFile(
+                        path = item.path,
+                        name = f.name.ifBlank { cat.kind.name },
+                        sizeBytes = item.sizeBytes,
+                        modifiedMs = item.modifiedMs,
+                        category = mediaCat,
+                        mime = null,
+                        extension = item.path.substringAfterLast('.', "").lowercase(),
+                        uri = item.uri
+                    ),
+                    isDirectory = item.isDir,
+                    skipModifiedCheck = true
+                )
+            }
     }
 
     fun cleanSelectedJunk(onFinished: (CleanResult) -> Unit) {
@@ -337,8 +354,8 @@ class JunkViewModel(
                 for (cat in categories) {
                     if (cat.kind in selected) {
                         var catBytes = 0L
-                        val allowedItems = cat.items.filterNot {
-                            ProtectedPathMatcher.isProtected(it.path, protectedFolders)
+                        val allowedItems = cat.items.filter {
+                            it.canDelete && !ProtectedPathMatcher.isProtected(it.path, protectedFolders)
                         }
                         if (cat.kind in recycleBinKinds) {
                             val mediaFiles = allowedItems.flatMap { item ->
@@ -368,7 +385,8 @@ class JunkViewModel(
                                             modifiedMs = item.modifiedMs,
                                             category = catType,
                                             mime = null,
-                                            extension = item.path.substringAfterLast('.', "")
+                                            extension = item.path.substringAfterLast('.', ""),
+                                            uri = item.uri
                                         )
                                     )
                                 }
@@ -378,7 +396,7 @@ class JunkViewModel(
                                 allowedItems.forEach { dirItem ->
                                     val d = File(dirItem.path)
                                     if (d.exists() && d.isDirectory && d.walkTopDown().none { it.isFile }) {
-                                        runCatching { d.deleteRecursively() }
+                                        runCatching { ProtectedPathMatcher.deleteTreeRespectingProtected(d, protectedFolders) }
                                     }
                                 }
                             }
@@ -387,18 +405,28 @@ class JunkViewModel(
                             movedToTrashBytes += catBytes
                         } else {
                             for (item in allowedItems) {
+                                coroutineContext.ensureActive()
                                 try {
                                     val f = File(item.path)
                                     if (f.exists()) {
-                                        val s = item.sizeBytes
-                                        val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
-                                        if (deleted) {
-                                            catBytes += s
-                                            permanentlyDeletedBytes += s
-                                            cleanedCount++
+                                        if (item.isDir && f.isDirectory) {
+                                            val delRes = ProtectedPathMatcher.deleteTreeRespectingProtected(f, protectedFolders)
+                                            if (delRes.fullyDeleted || delRes.deletedBytes > 0L) {
+                                                catBytes += delRes.deletedBytes
+                                                permanentlyDeletedBytes += delRes.deletedBytes
+                                                cleanedCount++
+                                            }
+                                        } else {
+                                            val s = item.sizeBytes
+                                            if (f.delete()) {
+                                                catBytes += s
+                                                permanentlyDeletedBytes += s
+                                                cleanedCount++
+                                            }
                                         }
                                     }
                                 } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
                                     diagnostics?.logWarning(
                                         DiagnosticsSubsystem.TRASH,
                                         "Skipped locked junk item: ${File(item.path).name}",
@@ -451,6 +479,8 @@ class JunkViewModel(
                 _cleanResult.value = result
                 scanJunk()
                 onFinished(result)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Junk cleanup failed", t)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Cleanup Error", t.localizedMessage ?: "Failed")
@@ -484,15 +514,17 @@ class JunkViewModel(
                     processedBytes = summary.totalProcessedBytes
                 } else {
                     val protectedFolders = settingsRepository.flow.first().protectedFolders
-                    val allowedItems = cat.items.filterNot {
-                        ProtectedPathMatcher.isProtected(it.path, protectedFolders)
+                    val allowedItems = cat.items.filter {
+                        it.canDelete && !ProtectedPathMatcher.isProtected(it.path, protectedFolders)
                     }
                     if (kind in recycleBinKinds) {
                         val mediaFiles = allowedItems.flatMap { item ->
                             val f = File(item.path)
                             val catType = junkKindToMediaCategory(kind)
                             if (item.isDir && f.isDirectory) {
-                                f.walkTopDown().filter { it.isFile }.map { child ->
+                                f.walkTopDown()
+                                    .filter { it.isFile && !ProtectedPathMatcher.isProtected(it.absolutePath, protectedFolders) }
+                                    .map { child ->
                                     MediaFile(
                                         path = child.absolutePath,
                                         name = child.name,
@@ -512,7 +544,8 @@ class JunkViewModel(
                                         modifiedMs = item.modifiedMs,
                                         category = catType,
                                         mime = null,
-                                        extension = item.path.substringAfterLast('.', "")
+                                        extension = item.path.substringAfterLast('.', ""),
+                                        uri = item.uri
                                     )
                                 )
                             }
@@ -521,14 +554,20 @@ class JunkViewModel(
                     } else {
                         var deletedBytes = 0L
                         for (item in allowedItems) {
+                            coroutineContext.ensureActive()
                             try {
                                 val f = File(item.path)
                                 if (f.exists()) {
-                                    val s = item.sizeBytes
-                                    val deleted = if (item.isDir) f.deleteRecursively() else f.delete()
-                                    if (deleted) deletedBytes += s
+                                    if (item.isDir && f.isDirectory) {
+                                        val delRes = ProtectedPathMatcher.deleteTreeRespectingProtected(f, protectedFolders)
+                                        deletedBytes += delRes.deletedBytes
+                                    } else {
+                                        val s = item.sizeBytes
+                                        if (f.delete()) deletedBytes += s
+                                    }
                                 }
                             } catch (e: Exception) {
+                                if (e is CancellationException) throw e
                                 diagnostics?.logWarning(
                                     DiagnosticsSubsystem.TRASH,
                                     "Skipped locked item: ${File(item.path).name}",
@@ -552,6 +591,8 @@ class JunkViewModel(
                 _selectedKinds.value = currentSel
                 statsRepository?.refresh()
                 onFinished(processedBytes)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning ${kind.name}", t)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Category Clean Error", t.localizedMessage ?: "Failed")
@@ -568,10 +609,16 @@ class JunkViewModel(
         viewModelScope.launch {
             val ok = if (fileRepository != null) {
                 fileRepository.renameFile(path, newName)
+            } else if (!FileRepository.isValidSingleFileName(newName)) {
+                false
             } else {
                 val f = File(path)
-                val target = f.parentFile?.let { File(it, newName) }
-                f.exists() && target != null && !target.exists() && f.renameTo(target)
+                val parent = f.parentFile
+                val target = parent?.let { File(it, newName) }
+                val sameParent = parent != null && target != null && runCatching {
+                    target.canonicalFile.parentFile == parent.canonicalFile
+                }.getOrDefault(false)
+                f.exists() && target != null && sameParent && !target.exists() && f.renameTo(target)
             }
             if (ok) {
                 loadLargeFiles(thresholdMb)
@@ -637,6 +684,8 @@ class JunkViewModel(
                 statsRepository?.refresh()
                 loadLargeFiles(settings.value.largeFileThresholdMb)
                 onFinished(res.succeeded.size, res.succeeded.map { it.id })
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not move large files", t)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Move Failed", t.localizedMessage ?: "Failed")
@@ -653,6 +702,8 @@ class JunkViewModel(
                 statsRepository?.refresh()
                 loadLargeFiles(settings.value.largeFileThresholdMb)
                 onFinished(restored)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not restore files", t)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", t.localizedMessage ?: "Failed")

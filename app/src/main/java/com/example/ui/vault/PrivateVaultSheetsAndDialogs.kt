@@ -1,6 +1,5 @@
 package com.example.ui.vault
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -45,7 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import com.example.data.vault.VaultRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -249,10 +253,19 @@ internal fun VaultItemRow(
     onRestore: () -> Unit,
     onShred: () -> Unit
 ) {
-    var thumbBytes by remember(item.id) { mutableStateOf<ByteArray?>(null) }
-    LaunchedEffect(item.id) {
+    val density = LocalDensity.current
+    val thumbPx = remember(density.density) { with(density) { 52.dp.roundToPx().coerceAtLeast(64) } }
+    var bmp by remember(item.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(item.id, thumbPx) {
         if (item.category == MediaCategory.IMAGE.name && item.sizeBytes < 15L * 1024L * 1024L) {
-            thumbBytes = loadThumb()
+            val raw = loadThumb() ?: return@LaunchedEffect
+            bmp = try {
+                withContext(Dispatchers.Default) {
+                    VaultRepository.decodeDownsampledBitmap(raw, maxWidth = thumbPx, maxHeight = thumbPx)?.asImageBitmap()
+                }
+            } finally {
+                raw.fill(0)
+            }
         }
     }
 
@@ -277,12 +290,10 @@ internal fun VaultItemRow(
                     modifier = Modifier.testTag("vault_select_${item.id}")
                 )
             }
-            val bmp = remember(thumbBytes) {
-                thumbBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-            }
-            if (bmp != null) {
+            val decodedThumb = bmp
+            if (decodedThumb != null) {
                 Image(
-                    bitmap = bmp,
+                    bitmap = decodedThumb,
                     contentDescription = item.displayName,
                     modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop

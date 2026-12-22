@@ -1,6 +1,9 @@
 package com.example.data.junk
 
 import android.content.Context
+import com.example.core.ProtectedPathMatcher
+import com.example.core.SafTreeWalker
+import com.example.core.StorageAccess
 import com.example.data.scan.FileScanner
 import com.example.data.settings.AppSettings
 import com.example.domain.model.JunkCategoryResult
@@ -83,6 +86,8 @@ class JunkScanner(
         val messagingItems = mutableListOf<JunkItem>()
         val screenshotItems = mutableListOf<JunkItem>()
         val oldDownloadItems = mutableListOf<JunkItem>()
+        val seenFileKeys = HashSet<String>()
+        val seenEmptyDirKeys = HashSet<String>()
 
         val roots = scanner.roots()
         val rootPaths = roots.map { it.absolutePath }.toSet()
@@ -95,6 +100,79 @@ class JunkScanner(
         val threeDaysAgo = now - 3L * 86_400_000L
         val screenshotCutoff = now - (settings.screenshotsDays.toLong().takeIf { it > 0 } ?: 30L) * 86_400_000L
         val downloadCutoff = now - (settings.oldDownloadsDays.toLong().takeIf { it > 0 } ?: 90L) * 86_400_000L
+
+        fun classifyFile(
+            filePath: String,
+            parentPath: String,
+            name: String,
+            size: Long,
+            mod: Long,
+            uri: String? = null,
+            isSaf: Boolean = false,
+            canDelete: Boolean = true
+        ) {
+            if (!seenFileKeys.add(SafTreeWalker.normalizePathKey(filePath))) return
+            val ext = name.substringAfterLast('.', "").lowercase()
+
+            // Empty file (never flag .nomedia, .keep, .gitkeep, or dotfiles)
+            if (isSafeZeroByteJunk(name, parentPath, size)) {
+                emptyFileItems.add(JunkItem(filePath, 0L, mod, JunkKind.EMPTY_FILE, uri = uri, isSaf = isSaf, canDelete = canDelete))
+            }
+
+            // Stale unfinished download (24h+ old only — never touch active downloads)
+            val isIncomplete = isStaleIncompleteDownload(name, parentPath, mod, now)
+            if (isIncomplete) {
+                incompleteItems.add(JunkItem(filePath, size, mod, JunkKind.INCOMPLETE_DOWNLOAD, uri = uri, isSaf = isSaf, canDelete = canDelete))
+            }
+
+            // Temp & Log Documents (avoid double-counting stale unfinished downloads)
+            val isTempName = name.startsWith("~$") ||
+                    name.startsWith(".thumbdata") ||
+                    name.equals("thumbs.db", ignoreCase = true) ||
+                    name.equals(".DS_Store", ignoreCase = true) ||
+                    name.equals("desktop.ini", ignoreCase = true)
+
+            if (!isIncomplete && (ext in tempExtensions || isTempName)) {
+                if (ext != "inprogress" || mod < oneDayAgo) {
+                    tempLogItems.add(JunkItem(filePath, size, mod, JunkKind.TEMP_LOG, uri = uri, isSaf = isSaf, canDelete = canDelete))
+                }
+            }
+
+            // Thumbnails folder
+            if (parentPath.contains("/.thumbnails") || parentPath.contains("/.thumbs") || parentPath.contains("/thumbnails")) {
+                if (parentPath.contains("/DCIM") || parentPath.contains("/Pictures")) {
+                    thumbnailItems.add(JunkItem(filePath, size, mod, JunkKind.THUMBNAILS, uri = uri, isSaf = isSaf, canDelete = canDelete))
+                }
+            }
+
+            // APK installers
+            if (ext == "apk" && !parentPath.contains("/Android/")) {
+                apkItems.add(JunkItem(filePath, size, mod, JunkKind.APK_INSTALLER, uri = uri, isSaf = isSaf, canDelete = canDelete))
+            }
+
+            // Messaging media (WhatsApp older than 30 days)
+            if (parentPath.contains("WhatsApp") && parentPath.contains("Media")) {
+                val isStatus = parentPath.contains(".Statuses")
+                val isEligible = isStatus && mod < threeDaysAgo || mod < thirtyDaysAgo
+                if (isEligible) {
+                    messagingItems.add(JunkItem(filePath, size, mod, JunkKind.MESSAGING_MEDIA, uri = uri, isSaf = isSaf, canDelete = canDelete))
+                }
+            }
+
+            // Old Screenshots
+            val isScreenshotFolder = parentPath.contains("Screenshot", ignoreCase = true) ||
+                    parentPath.contains("Screen recording", ignoreCase = true) ||
+                    parentPath.contains("Screenrecorder", ignoreCase = true)
+            if (isScreenshotFolder && mod < screenshotCutoff) {
+                screenshotItems.add(JunkItem(filePath, size, mod, JunkKind.SCREENSHOTS, uri = uri, isSaf = isSaf, canDelete = canDelete))
+            }
+
+            // Old Downloads (>90d by default, excluding APKs and partial downloads)
+            val isDownloadFolder = parentPath.contains("/Download", ignoreCase = true) && !parentPath.contains("/Android/")
+            if (isDownloadFolder && mod < downloadCutoff && ext != "apk" && ext !in incompleteExtensions) {
+                oldDownloadItems.add(JunkItem(filePath, size, mod, JunkKind.OLD_DOWNLOADS, uri = uri, isSaf = isSaf, canDelete = canDelete))
+            }
+        }
 
         val stack = ArrayDeque<File>().apply { addAll(roots) }
 
@@ -115,69 +193,13 @@ class JunkScanner(
                         stack.addLast(f)
                     }
                 } else if (f.isFile) {
-                    val name = f.name
-                    val ext = name.substringAfterLast('.', "").lowercase()
-                    val size = f.length()
-                    val mod = f.lastModified()
-
-                    // Empty file (never flag .nomedia, .keep, .gitkeep, or dotfiles)
-                    if (isSafeZeroByteJunk(name, p, size)) {
-                        emptyFileItems.add(JunkItem(f.absolutePath, 0L, mod, JunkKind.EMPTY_FILE))
-                    }
-
-                    // Stale unfinished download (24h+ old only — never touch active downloads)
-                    val isIncomplete = isStaleIncompleteDownload(name, p, mod, now)
-                    if (isIncomplete) {
-                        incompleteItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.INCOMPLETE_DOWNLOAD))
-                    }
-
-                    // Temp & Log Documents (avoid double-counting stale unfinished downloads)
-                    val isTempName = name.startsWith("~$") ||
-                            name.startsWith(".thumbdata") ||
-                            name.equals("thumbs.db", ignoreCase = true) ||
-                            name.equals(".DS_Store", ignoreCase = true) ||
-                            name.equals("desktop.ini", ignoreCase = true)
-
-                    if (!isIncomplete && (ext in tempExtensions || isTempName)) {
-                        if (ext != "inprogress" || mod < oneDayAgo) {
-                            tempLogItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.TEMP_LOG))
-                        }
-                    }
-
-                    // Thumbnails folder
-                    if (p.contains("/.thumbnails") || p.contains("/.thumbs") || p.contains("/thumbnails")) {
-                        if (p.contains("/DCIM") || p.contains("/Pictures")) {
-                            thumbnailItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.THUMBNAILS))
-                        }
-                    }
-
-                    // APK installers
-                    if (ext == "apk" && !p.contains("/Android/")) {
-                        apkItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.APK_INSTALLER))
-                    }
-
-                    // Messaging media (WhatsApp older than 30 days)
-                    if (p.contains("WhatsApp") && p.contains("Media")) {
-                        val isStatus = p.contains(".Statuses")
-                        val isEligible = isStatus && mod < threeDaysAgo || mod < thirtyDaysAgo
-                        if (isEligible) {
-                            messagingItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.MESSAGING_MEDIA))
-                        }
-                    }
-
-                    // Old Screenshots
-                    val isScreenshotFolder = p.contains("Screenshot", ignoreCase = true) ||
-                            p.contains("Screen recording", ignoreCase = true) ||
-                            p.contains("Screenrecorder", ignoreCase = true)
-                    if (isScreenshotFolder && mod < screenshotCutoff) {
-                        screenshotItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.SCREENSHOTS))
-                    }
-
-                    // Old Downloads (>90d by default, excluding APKs and partial downloads)
-                    val isDownloadFolder = p.contains("/Download", ignoreCase = true) && !p.contains("/Android/")
-                    if (isDownloadFolder && mod < downloadCutoff && ext != "apk" && ext !in incompleteExtensions) {
-                        oldDownloadItems.add(JunkItem(f.absolutePath, size, mod, JunkKind.OLD_DOWNLOADS))
-                    }
+                    classifyFile(
+                        filePath = f.absolutePath,
+                        parentPath = p,
+                        name = f.name,
+                        size = f.length(),
+                        mod = f.lastModified()
+                    )
                 }
             }
         }
@@ -197,8 +219,60 @@ class JunkScanner(
             dir.name !in protectedFolderNames &&
             dir.absolutePath !in rootPaths
         }.map { dir ->
+            seenEmptyDirKeys.add(SafTreeWalker.normalizePathKey(dir.absolutePath))
             val nestedCount = emptyDirs.count { it != dir && it.absolutePath.startsWith(dir.absolutePath + File.separator) }
             JunkItem(dir.absolutePath, 0L, dir.lastModified(), JunkKind.EMPTY_FOLDER, isDir = true, nested = nestedCount)
+        }.toMutableList()
+
+        // Persisted Storage Access Framework (SAF) granted folders (deduplicated against File scan)
+        val safGrants = StorageAccess.persistedSafGrants(ctx)
+        for (grant in safGrants) {
+            coroutineContext.ensureActive()
+            val walk = SafTreeWalker.walkGrant(
+                context = ctx,
+                grant = grant,
+                skipHidden = false,
+                excludedFolders = settings.excludedFolders,
+                protectedFolders = settings.protectedFolders,
+                onDirectory = onProgress
+            )
+            for (node in walk.files) {
+                if (ProtectedPathMatcher.isProtected(node.logicalPath, settings.protectedFolders)) continue
+                classifyFile(
+                    filePath = node.logicalPath,
+                    parentPath = node.parentLogicalPath,
+                    name = node.displayName,
+                    size = node.sizeBytes,
+                    mod = node.lastModifiedMs,
+                    uri = node.documentUri.toString(),
+                    isSaf = true,
+                    canDelete = node.canDelete
+                )
+            }
+            val emptySafIds = walk.emptyDirectories.map { it.documentId }.toSet()
+            for (dir in walk.emptyDirectories) {
+                if (dir.parentDocumentId in emptySafIds) continue
+                if (dir.displayName in protectedFolderNames) continue
+                if (ProtectedPathMatcher.isProtected(dir.logicalPath, settings.protectedFolders)) continue
+                val key = SafTreeWalker.normalizePathKey(dir.logicalPath)
+                if (!seenEmptyDirKeys.add(key)) continue
+                val nestedCount = walk.emptyDirectories.count {
+                    it.documentId != dir.documentId && it.logicalPath.startsWith("${dir.logicalPath}/")
+                }
+                topMostEmptyFolders.add(
+                    JunkItem(
+                        path = dir.logicalPath,
+                        sizeBytes = 0L,
+                        modifiedMs = dir.lastModifiedMs,
+                        kind = JunkKind.EMPTY_FOLDER,
+                        isDir = true,
+                        nested = nestedCount,
+                        uri = dir.documentUri.toString(),
+                        isSaf = true,
+                        canDelete = dir.canDelete
+                    )
+                )
+            }
         }
 
         // App cache

@@ -75,6 +75,7 @@ class SocialCleanerViewModel(
                     )
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Social media scan failed", e)
                     ?: UiError(DiagnosticsSubsystem.SCAN, "Social Scan Error", e.localizedMessage ?: "Unknown error")
                 _uiState.update {
@@ -177,10 +178,13 @@ class SocialCleanerViewModel(
                     if (!item.file.exists()) continue
                     val bytes = item.sizeBytes
                     val mediaFile = toMediaFile(item, cat)
-                    val outcome = recycleBinManager.moveToTrash(mediaFile)
-                    if (outcome is TrashOutcome.Ok) {
-                        totalFreed += bytes
-                        trashedIds.add(outcome.entity.id)
+                    when (val outcome = recycleBinManager.moveToTrash(mediaFile)) {
+                        is TrashOutcome.Ok -> {
+                            totalFreed += bytes
+                            trashedIds.add(outcome.entity.id)
+                        }
+                        is TrashOutcome.RequiresUserConsent -> recycleBinManager.discardStaged(outcome)
+                        is TrashOutcome.Fail -> Unit
                     }
                 }
 
@@ -194,6 +198,8 @@ class SocialCleanerViewModel(
                     )
                 }
                 onDone(totalFreed, trashedIds)
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed purging social files", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed")
@@ -222,14 +228,22 @@ class SocialCleanerViewModel(
                         )
                         res.trashIds
                     } else {
-                        val outcome = recycleBinManager.moveToTrash(mediaFile)
-                        if (outcome is TrashOutcome.Ok) listOf(outcome.entity.id) else emptyList()
+                        when (val outcome = recycleBinManager.moveToTrash(mediaFile)) {
+                            is TrashOutcome.Ok -> listOf(outcome.entity.id)
+                            is TrashOutcome.RequiresUserConsent -> {
+                                recycleBinManager.discardStaged(outcome)
+                                emptyList()
+                            }
+                            is TrashOutcome.Fail -> emptyList()
+                        }
                     }
                     statsRepository?.refresh()
                     val updatedResult = scanner.scan()
                     _uiState.update { it.copy(result = updatedResult) }
                     onDone(ids)
                 }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not clean ${item.file.name}", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Clean Failed", e.localizedMessage ?: "Failed")
@@ -251,6 +265,7 @@ class SocialCleanerViewModel(
                 _uiState.update { it.copy(result = updatedResult) }
                 onDone(restored)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Could not restore social files", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Restore Failed", e.localizedMessage ?: "Failed")
                 onDone(0)
@@ -277,6 +292,7 @@ class SocialCleanerViewModel(
                     }
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 onDone(false, e.localizedMessage ?: "Vault move failed")
             }
         }

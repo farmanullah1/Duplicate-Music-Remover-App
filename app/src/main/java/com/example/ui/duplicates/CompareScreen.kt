@@ -17,12 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
 import com.example.core.Formatters
 import com.example.core.SafeFileActions
 import com.example.data.settings.AppSettings
@@ -73,35 +75,52 @@ fun CompareScreen(
     var showConfirmCleanDialog by remember { mutableStateOf(false) }
     var showBatchAudioMetadataDialog by remember { mutableStateOf(false) }
     var showCloudAiBurstConsent by remember { mutableStateOf(false) }
+    var showShortcutsDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { coordinator.pause() }
     }
 
-    BackHandler(onBack = onNavigateBack)
+    BackHandler {
+        if (showShortcutsDialog) showShortcutsDialog = false else onNavigateBack()
+    }
 
     val count = uiState.groups.size
     val current = if (count > 0) uiState.currentIndex + 1 else 0
 
     SafaiScreenScaffold(
-        title = "Compare Copies",
-        subtitle = if (count > 0) "Group $current of $count" else null,
+        title = stringResource(R.string.compare_title),
+        subtitle = if (count > 0) stringResource(R.string.compare_group_counter, current, count) else null,
         onNavigateBack = onNavigateBack,
+        overflowActions = listOf(
+            TopBarOverflowAction(
+                id = "compare_keyboard_shortcuts",
+                label = stringResource(R.string.shortcuts_dialog_title),
+                icon = Icons.Rounded.Keyboard,
+                onClick = { showShortcutsDialog = true }
+            )
+        ),
         actions = {
             if (uiState.groups.size > 1) {
                 IconButton(
                     onClick = { viewModel.selectGroupIndex(uiState.currentIndex - 1) },
                     enabled = uiState.currentIndex > 0,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp).testTag("compare_prev_group_btn")
                 ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous group")
+                    Icon(
+                        Icons.Rounded.ChevronLeft,
+                        contentDescription = stringResource(R.string.compare_prev_group_cd)
+                    )
                 }
                 IconButton(
                     onClick = { viewModel.selectGroupIndex(uiState.currentIndex + 1) },
                     enabled = uiState.currentIndex < uiState.groups.size - 1,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(48.dp).testTag("compare_next_group_btn")
                 ) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next group")
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = stringResource(R.string.compare_next_group_cd)
+                    )
                 }
             }
         },
@@ -109,12 +128,24 @@ fun CompareScreen(
         onRetryError = { viewModel.clearError() },
         onDismissError = { viewModel.clearError() },
         onOpenDiagnostics = onOpenDiagnostics,
-        modifier = modifier
+        modifier = modifier.safaiKeyboardShortcuts(
+            onMoveFocus = if (uiState.groups.size > 1) { delta ->
+                val target = (uiState.currentIndex + delta).coerceIn(0, uiState.groups.lastIndex)
+                if (target != uiState.currentIndex) viewModel.selectGroupIndex(target)
+            } else null,
+            onDeleteSelection = if (group != null) {
+                { showConfirmCleanDialog = true }
+            } else null,
+            onEscape = {
+                if (showShortcutsDialog) showShortcutsDialog = false else onNavigateBack()
+            },
+            onShowShortcuts = { showShortcutsDialog = true }
+        )
     ) { contentModifier ->
         if (group == null) {
             Box(modifier = contentModifier, contentAlignment = Alignment.Center) {
                 Text(
-                    text = "No duplicate group to compare",
+                    text = stringResource(R.string.dup_review_no_items),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -141,7 +172,7 @@ fun CompareScreen(
                     onCopyPath = { path ->
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("File Path", path))
-                        onShowSnackbar("Path copied to clipboard")
+                        onShowSnackbar(context.getString(R.string.compare_path_copied))
                     },
                     onEditTags = { fileForTagEdit = it }
                 )
@@ -152,7 +183,7 @@ fun CompareScreen(
                     cloudAiEnabled = settings.cloudAiEnabled,
                     onToggleFileKeep = { path ->
                         val ok = viewModel.toggleFileKeep(path)
-                        if (!ok) onShowSnackbar("Protected folder files and at least one keeper copy must stay protected")
+                        if (!ok) onShowSnackbar(context.getString(R.string.compare_keep_guard_msg))
                     },
                     onShowBatchAudioTags = { showBatchAudioMetadataDialog = true },
                     onPickBestShot = {
@@ -164,7 +195,7 @@ fun CompareScreen(
                     },
                     onMarkNotDuplicate = {
                         viewModel.markNotDuplicate {
-                            onShowSnackbar("Marked as not duplicate")
+                            onShowSnackbar(context.getString(R.string.compare_marked_not_dup))
                             onNavigateBack()
                         }
                     },
@@ -217,7 +248,7 @@ fun CompareScreen(
                 coordinator.pause()
                 viewModel.cleanGroup { batch ->
                     if (batch.succeeded.isNotEmpty()) {
-                        onShowSnackbar("Moved ${batch.succeeded.size} file(s) to Recycle Bin")
+                        onShowSnackbar(context.getString(R.string.compare_moved_to_trash, batch.succeeded.size))
                         onNavigateBack()
                     } else {
                         onShowSnackbar(batch.failed.firstOrNull() ?: "Could not remove files")
@@ -278,10 +309,14 @@ fun CompareScreen(
             onDismiss = { showCloudAiBurstConsent = false }
         )
     }
+
+    if (showShortcutsDialog) {
+        KeyboardShortcutsDialog(onDismiss = { showShortcutsDialog = false })
+    }
 }
 
 @Composable
-private fun CompareGroupPreviewSection(
+internal fun CompareGroupPreviewSection(
     group: DuplicateGroupUi,
     playerState: PlayerCoordinator.UiState,
     coordinator: PlayerCoordinator,
@@ -303,12 +338,12 @@ private fun CompareGroupPreviewSection(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when (group.matchType) {
-                            MatchType.EXACT_CONTENT -> "100% Exact Byte Match"
-                            MatchType.SIMILAR_IMAGE -> "Similar photo ${(group.score * 100).toInt()}%"
-                            MatchType.SIMILAR_VIDEO -> "Similar video ${(group.score * 100).toInt()}%"
-                            MatchType.SIMILAR_DOCUMENT -> "Similar doc ${(group.score * 100).toInt()}%"
-                            MatchType.SAME_AUDIO_TAGS -> "Same song tags"
-                            MatchType.NAME_VARIATION -> "Name variation"
+                            MatchType.EXACT_CONTENT -> stringResource(R.string.compare_match_exact)
+                            MatchType.SIMILAR_IMAGE -> stringResource(R.string.compare_match_similar_image, (group.score * 100).toInt())
+                            MatchType.SIMILAR_VIDEO -> stringResource(R.string.compare_match_similar_video, (group.score * 100).toInt())
+                            MatchType.SIMILAR_DOCUMENT -> stringResource(R.string.compare_match_similar_doc, (group.score * 100).toInt())
+                            MatchType.SAME_AUDIO_TAGS -> stringResource(R.string.compare_match_same_tags)
+                            MatchType.NAME_VARIATION -> stringResource(R.string.compare_match_name_variation)
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
@@ -317,7 +352,7 @@ private fun CompareGroupPreviewSection(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${group.files.size} copies · ${Formatters.formatBytes(group.reclaimableBytes)} can be freed",
+                        text = stringResource(R.string.compare_copies_reclaimable, group.files.size, Formatters.formatBytes(group.reclaimableBytes)),
                         style = MonoMetricStyle.copy(fontSize = 12.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -373,9 +408,9 @@ private fun CompareDecisionActionsCard(
     onCleanRemove: () -> Unit
 ) {
     SafaiCard(tonal = true) {
-        Text("Decide Keep or Remove", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.compare_decide_header), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(Spacing.xs))
-        SafetyBadgeChip(text = "Moves safely to 30-day Recycle Bin")
+        SafetyBadgeChip(text = stringResource(R.string.compare_safe_trash_badge))
         Spacer(Modifier.height(Spacing.sm))
 
         group.files.forEach { member ->
@@ -403,7 +438,7 @@ private fun CompareDecisionActionsCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 AssistChip(
                     onClick = onShowBatchAudioTags,
-                    label = { Text("Batch ID3 Tags (All Copies)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(stringResource(R.string.compare_batch_id3_btn), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Rounded.EditNote, contentDescription = null, tint = CatAudio, modifier = Modifier.size(16.dp)) },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
@@ -435,7 +470,12 @@ private fun CompareDecisionActionsCard(
                 AssistChip(
                     onClick = onPickBestShot,
                     enabled = !uiState.aiPicking,
-                    label = { Text(if (uiState.aiPicking) "Analyzing…" else "AI Pick Best Shot", maxLines = 1) },
+                    label = {
+                        Text(
+                            stringResource(if (uiState.aiPicking) R.string.compare_ai_analyzing else R.string.compare_ai_pick_btn),
+                            maxLines = 1
+                        )
+                    },
                     leadingIcon = {
                         if (uiState.aiPicking) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -461,13 +501,13 @@ private fun CompareDecisionActionsCard(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
             ) {
                 Text(
-                    text = "Not a duplicate",
+                    text = stringResource(R.string.compare_not_duplicate_btn),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            DangerButton(text = "Clean REMOVE", onClick = onCleanRemove, modifier = Modifier.weight(1f))
+            DangerButton(text = stringResource(R.string.compare_clean_remove_btn), onClick = onCleanRemove, modifier = Modifier.weight(1f))
         }
     }
 }

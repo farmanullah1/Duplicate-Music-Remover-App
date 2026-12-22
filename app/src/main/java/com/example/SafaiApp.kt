@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.os.Build
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -182,24 +181,22 @@ object NotificationChannels {
     const val CLEANUP = "cleanup"
 
     fun create(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = context.getSystemService(NotificationManager::class.java) ?: return
-            val progressChannel = NotificationChannel(
-                SCAN_PROGRESS,
-                context.getString(R.string.channel_scan_progress_name),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = context.getString(R.string.channel_scan_progress_desc)
-            }
-            val cleanupChannel = NotificationChannel(
-                CLEANUP,
-                context.getString(R.string.channel_cleanup_name),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = context.getString(R.string.channel_cleanup_desc)
-            }
-            nm.createNotificationChannel(progressChannel)
-            nm.createNotificationChannel(cleanupChannel)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val progressChannel = NotificationChannel(
+            SCAN_PROGRESS,
+            context.getString(R.string.channel_scan_progress_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = context.getString(R.string.channel_scan_progress_desc)
         }
+        val cleanupChannel = NotificationChannel(
+            CLEANUP,
+            context.getString(R.string.channel_cleanup_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.channel_cleanup_desc)
+        }
+        nm.createNotificationChannel(progressChannel)
+        nm.createNotificationChannel(cleanupChannel)
     }
 }

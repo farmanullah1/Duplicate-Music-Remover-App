@@ -2,16 +2,22 @@ package com.example.data.privacy
 
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
+import com.example.core.ProtectedPathMatcher
 import com.example.data.db.DuplicateDao
 import com.example.data.db.ScannedFileDao
 import com.example.data.repository.CleanupHistoryRepository
+import com.example.data.settings.SettingsRepository
 import com.example.domain.model.MediaFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.SecureRandom
+import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 
 data class SecureShredResult(
@@ -33,7 +39,8 @@ class SecureShredder(
     private val duplicateDao: DuplicateDao? = null,
     private val cleanupHistoryRepository: CleanupHistoryRepository? = null,
     private val diagnostics: DiagnosticsLogger? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val settingsRepository: SettingsRepository? = null
 ) {
     private val secureRandom = SecureRandom()
 
@@ -47,7 +54,21 @@ class SecureShredder(
         val failures = ArrayList<String>()
         val shreddedNames = ArrayList<String>()
 
-        for (media in files.distinctBy { it.path }) {
+        val distinctFiles = files.distinctBy { it.path }
+        val protectedFolders = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+        val protectedKeepers = findProtectedDuplicateKeepers(distinctFiles.map { it.path })
+
+        for (media in distinctFiles) {
+            coroutineContext.ensureActive()
+            if (ProtectedPathMatcher.isProtected(media.path, protectedFolders)) {
+                failures.add("${media.name}: Protected folder")
+                continue
+            }
+            val guardedGroupId = protectedKeepers[media.path]
+            if (guardedGroupId != null) {
+                failures.add("${media.name}: Kept as last copy in duplicate group #$guardedGroupId")
+                continue
+            }
             val target = File(media.path)
             if (!target.exists() || !target.isFile) {
                 failures.add("${media.name}: File unavailable")
@@ -70,6 +91,8 @@ class SecureShredder(
                 shredded++
                 totalBytes += length
                 shreddedNames.add(media.name)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 failures.add("${media.name}: ${e.localizedMessage ?: "Shred error"}")
                 diagnostics?.logWarning(DiagnosticsSubsystem.STORAGE, "Secure shred failed for ${media.name}", e.localizedMessage)
@@ -128,6 +151,23 @@ class SecureShredder(
             }
         }
         return target.delete()
+    }
+
+    private suspend fun findProtectedDuplicateKeepers(paths: List<String>): Map<String, Long> {
+        val dao = duplicateDao ?: return emptyMap()
+        if (paths.isEmpty()) return emptyMap()
+        val batchSet = paths.toSet()
+        val groupIds = paths.chunked(500).flatMap { dao.openGroupIdsForPaths(it) }.distinct()
+        if (groupIds.isEmpty()) return emptyMap()
+        val keepers = mutableMapOf<String, Long>()
+        for (gid in groupIds) {
+            val members = dao.getMembers(gid)
+            if (members.size >= 2 && members.all { it.path in batchSet }) {
+                val keeper = members.firstOrNull { it.recommendedKeep } ?: members.first()
+                keepers.putIfAbsent(keeper.path, gid)
+            }
+        }
+        return keepers
     }
 
     companion object {

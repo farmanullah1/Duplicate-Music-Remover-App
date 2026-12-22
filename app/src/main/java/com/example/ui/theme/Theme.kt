@@ -33,10 +33,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
+import com.example.core.Formatters
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
+import com.example.data.settings.CornerStylePreset
 import com.example.data.settings.FontScalePreset
+import com.example.data.settings.GlassSurfacePreset
+import com.example.data.settings.HapticStrength
 import com.example.data.settings.LightSurfaceStyle
+import com.example.data.settings.ListDensityPreset
 import com.example.data.settings.ThemeMode
 import com.example.data.settings.isNightScheduleActive
 import kotlinx.coroutines.delay
@@ -50,6 +55,9 @@ val LocalLightSurfaceStyle = staticCompositionLocalOf { LightSurfaceStyle.CRISP_
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
 val LocalIsPowerSaveMode = staticCompositionLocalOf { false }
 val LocalReduceTransparency = staticCompositionLocalOf { false }
+val LocalGlassSurfacePreset = staticCompositionLocalOf { GlassSurfacePreset.BALANCED }
+val LocalCornerStylePreset = staticCompositionLocalOf { CornerStylePreset.STANDARD }
+val LocalListDensityPreset = staticCompositionLocalOf { ListDensityPreset.COMFORTABLE }
 
 fun resolveIsDarkTheme(
     mode: ThemeMode,
@@ -144,9 +152,47 @@ fun SafaiTheme(
         else -> buildLightScheme(palette, highContrast, lightStyle)
     }
 
+    // Sync global byte unit formatter immediately on preference change
+    Formatters.useBinaryUnits = settings.useBinaryByteUnits
+
     val reduce = settings.reduceMotion || rememberAnimatorScaleZero()
     val reduceTransparency = highContrast || isPowerSave
-    val activeScheme = rawScheme
+    val customHex = settings.customAccentHex
+    val activeScheme = if (!settings.dynamicColor && customHex != null) {
+        if (dark) {
+            val primary = CustomAccentColorMath.deriveDarkPrimaryArgb(customHex)
+            val secondary = CustomAccentColorMath.deriveSecondaryArgb(customHex, isDark = true)
+            val container = CustomAccentColorMath.deriveDarkContainerArgb(customHex)
+            val onContainer = CustomAccentColorMath.deriveDarkOnContainerArgb(customHex)
+            rawScheme.copy(
+                primary = CustomAccentColorMath.toColor(primary),
+                onPrimary = CustomAccentColorMath.toColor(CustomAccentColorMath.bestOnColorArgb(primary)),
+                primaryContainer = CustomAccentColorMath.toColor(container),
+                onPrimaryContainer = CustomAccentColorMath.toColor(onContainer),
+                secondary = CustomAccentColorMath.toColor(secondary),
+                onSecondary = CustomAccentColorMath.toColor(CustomAccentColorMath.bestOnColorArgb(secondary)),
+                inversePrimary = CustomAccentColorMath.toColor(CustomAccentColorMath.deriveLightPrimaryArgb(customHex)),
+                surfaceTint = CustomAccentColorMath.toColor(primary)
+            )
+        } else {
+            val primary = CustomAccentColorMath.deriveLightPrimaryArgb(customHex)
+            val secondary = CustomAccentColorMath.deriveSecondaryArgb(customHex, isDark = false)
+            val container = CustomAccentColorMath.deriveLightContainerArgb(customHex)
+            val onContainer = CustomAccentColorMath.deriveLightOnContainerArgb(customHex)
+            rawScheme.copy(
+                primary = CustomAccentColorMath.toColor(primary),
+                onPrimary = CustomAccentColorMath.toColor(CustomAccentColorMath.bestOnColorArgb(primary)),
+                primaryContainer = CustomAccentColorMath.toColor(container),
+                onPrimaryContainer = CustomAccentColorMath.toColor(onContainer),
+                secondary = CustomAccentColorMath.toColor(secondary),
+                onSecondary = CustomAccentColorMath.toColor(CustomAccentColorMath.bestOnColorArgb(secondary)),
+                inversePrimary = CustomAccentColorMath.toColor(CustomAccentColorMath.deriveDarkPrimaryArgb(customHex)),
+                surfaceTint = CustomAccentColorMath.toColor(primary)
+            )
+        }
+    } else {
+        rawScheme
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -175,9 +221,13 @@ fun SafaiTheme(
         LocalHighContrast provides highContrast,
         LocalFontScalePreset provides settings.fontScalePreset,
         LocalLightSurfaceStyle provides lightStyle,
-        LocalHapticsEnabled provides settings.haptics,
+        LocalHapticsEnabled provides (settings.haptics && settings.hapticStrength != HapticStrength.OFF),
+        LocalHapticStrength provides settings.hapticStrength,
         LocalIsPowerSaveMode provides isPowerSave,
         LocalReduceTransparency provides reduceTransparency,
+        LocalGlassSurfacePreset provides settings.glassSurfacePreset,
+        LocalCornerStylePreset provides settings.cornerStylePreset,
+        LocalListDensityPreset provides settings.listDensityPreset,
         LocalDensity provides scaledDensity
     ) {
         MaterialTheme(

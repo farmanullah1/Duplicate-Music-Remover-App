@@ -2,38 +2,39 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Safai domain models, ViewModels & Room entities
+# ViewModel instantiation via ViewModelProvider
 -keepclassmembers class * extends androidx.lifecycle.ViewModel {
-    <init>(...);
+    public <init>(...);
 }
--keep class com.example.data.db.** { *; }
--keep class com.example.domain.model.** { *; }
 
-# Coroutines & DataStore
+# Room generated database implementation & annotated schema classes
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class com.example.data.db.AppDatabase_Impl {
+    <init>();
+}
+-keep @androidx.room.Entity class com.example.data.db.**
+-keep @androidx.room.Dao interface com.example.data.db.**
+
+# Coroutines dispatcher ServiceLoader & DataStore serializers
 -keepnames class kotlinx.coroutines.android.AndroidDispatcherFactory
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory
--dontwarn kotlinx.coroutines.**
 -keepclassmembers class * implements androidx.datastore.core.Serializer {
     public *;
 }
 
-# Media3 & Transformer
--keep class androidx.media3.** { *; }
--dontwarn androidx.media3.**
-
-# Glance AppWidgets & WorkManager
--keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
--keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
+# Glance AppWidgets & WorkManager reflective constructors
+-keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver {
+    public <init>();
+}
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget {
+    public <init>(...);
+}
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# ExifInterface & ML Kit Text Recognition
--keep class androidx.exifinterface.media.ExifInterface { *; }
--keep class com.google.mlkit.vision.text.** { *; }
--dontwarn com.google.mlkit.**
-
-# Firebase AI Logic & App Check (guarded runtime reflections)
--keep class com.google.firebase.ai.** { *; }
--keep class com.google.firebase.appcheck.** { *; }
--dontwarn com.google.firebase.**
+# Media3, ML Kit Text Recognition, Firebase AI Logic, and Firebase App Check
+# rely on their bundled consumer ProGuard rules. Add only targeted rules here
+# if R8 reports a specific missing class or reflection path.

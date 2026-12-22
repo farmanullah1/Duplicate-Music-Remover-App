@@ -3,19 +3,25 @@ package com.example.core
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.ln
-import kotlin.math.pow
 
 object Formatters {
-    fun formatBytes(b: Long): String {
-        if (b < 1000) return "$b B"
-        val units = arrayOf("KB", "MB", "GB", "TB")
+    /**
+     * Global display preference synced from [com.example.data.settings.AppSettings.useBinaryByteUnits].
+     * Kept as a volatile flag so existing call sites update instantaneously when the user toggles units.
+     */
+    @Volatile
+    var useBinaryUnits: Boolean = false
+
+    fun formatBytes(b: Long, binary: Boolean = useBinaryUnits): String {
+        val step = if (binary) 1024.0 else 1000.0
+        val units = if (binary) arrayOf("KiB", "MiB", "GiB", "TiB") else arrayOf("KB", "MB", "GB", "TB")
+        if (b < step.toLong()) return "$b B"
         var v = b.toDouble()
         var i = -1
         do {
-            v /= 1000.0
+            v /= step
             i++
-        } while (v >= 1000.0 && i < units.lastIndex)
+        } while (v >= step && i < units.lastIndex)
         val pattern = if (v >= 100) "%.0f %s" else if (v >= 10) "%.1f %s" else "%.2f %s"
         return String.format(Locale.US, pattern, v, units[i])
     }

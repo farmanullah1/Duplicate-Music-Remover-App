@@ -10,12 +10,18 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -49,13 +55,16 @@ fun StorageScreen(
         viewModel(factory = viewModelFactory {
             StorageViewModel(
                 storageAnalyzer = c.storageAnalyzer,
+                safeCleanupUseCase = c.safeCleanupUseCase,
                 recycleBinManager = c.recycleBinManager,
                 statsRepository = c.statsRepository,
                 fileRepository = c.fileRepository,
                 trashUseCase = c.trashUseCase,
                 diagnostics = c.diagnosticsLogger,
                 computeStorageDiffUseCase = c.computeStorageDiffUseCase,
-                folderZipArchiver = c.folderZipArchiver
+                folderZipArchiver = c.folderZipArchiver,
+                ioDispatcher = c.ioDispatcher,
+                stringResolver = c.stringResolver
             )
         })
     }
@@ -69,14 +78,27 @@ fun StorageScreen(
     val storageDiff by viewModel.storageDiff.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var showConfirmTrashDialog by remember { mutableStateOf(false) }
-    var showExplorerDrawer by remember { mutableStateOf(false) }
-    var drawerInitialMoveMode by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showConfirmTrashDialog by rememberSaveable { mutableStateOf(false) }
+    var showExplorerDrawer by rememberSaveable { mutableStateOf(false) }
+    var drawerInitialMoveMode by rememberSaveable { mutableStateOf(false) }
     var guardReport by remember { mutableStateOf<com.example.core.HealthGuardReport?>(null) }
     var previewingFile by remember { mutableStateOf<MediaFile?>(null) }
     val isWide = rememberIsWideLayout()
+    var storageMode by remember { mutableStateOf(StorageAccess.mode(context)) }
     var safGrants by remember { mutableStateOf(StorageAccess.persistedSafGrants(context)) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                storageMode = StorageAccess.mode(context)
+                safGrants = StorageAccess.persistedSafGrants(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val safFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -92,11 +114,37 @@ fun StorageScreen(
         }
     }
 
-    val hasFullAccess = StorageAccess.mode(context) == StorageAccess.Mode.FULL
+    val hasFullAccess = storageMode == StorageAccess.Mode.FULL
+
+    fun openAllFilesSettings() {
+        val res = SafeFileActions.openSystemIntent(
+            context = context,
+            primaryIntent = StorageAccess.allFilesIntent(context),
+            fallbackIntent = StorageAccess.appDetailsIntent(context),
+            diagnostics = appContainer.diagnosticsLogger,
+            errorMessage = "Could not open storage permission settings"
+        )
+        if (!res.success && res.message != null) onShowSnackbar(res.message)
+    }
+
+    fun showTrashFeedback(summary: StorageTrashSummary, singleLabel: String? = null) {
+        val msg = formatStorageTrashFeedback(summary, singleLabel)
+        if (summary.movedCount > 0 && summary.trashIds.isNotEmpty()) {
+            onShowSnackbarWithAction(msg, "Undo") {
+                viewModel.undoTrash(summary.trashIds) { restored ->
+                    onShowSnackbar("Restored $restored item(s)")
+                }
+            }
+        } else {
+            onShowSnackbar(msg)
+        }
+    }
 
     fun requestAnalyze() {
         val report = com.example.core.PermissionHealthGuard.inspect(context)
-        if (report.level == com.example.core.HealthGuardLevel.READY) {
+        if (report.level == com.example.core.HealthGuardLevel.READY ||
+            report.storageMode == StorageAccess.Mode.MEDIA_ONLY
+        ) {
             viewModel.analyze()
         } else {
             guardReport = report
@@ -180,7 +228,7 @@ fun StorageScreen(
                     selectedId = selectedTab,
                     onSelect = { tab ->
                         selectedTab = tab
-                        if (tab > 0 && uiState.index == null && !uiState.isAnalyzing) {
+                        if (tab > 0 && hasFullAccess && uiState.index == null && !uiState.isAnalyzing) {
                             requestAnalyze()
                         }
                     },
@@ -244,69 +292,128 @@ fun StorageScreen(
         )
     ) { contentModifier ->
         Column(modifier = contentModifier) {
-            if (!hasFullAccess) {
-                PermissionCard(
-                    title = stringResource(R.string.perm_all_files_title),
-                    text = "Storage Analyzer needs All Files Access to calculate folder sizes and reveal what is occupying disk space.",
-                    buttonLabel = stringResource(R.string.perm_all_files_button),
-                    onClick = {
-                        val res = SafeFileActions.openSystemIntent(
-                            context = context,
-                            primaryIntent = StorageAccess.allFilesIntent(context),
-                            fallbackIntent = StorageAccess.appDetailsIntent(context),
-                            diagnostics = appContainer.diagnosticsLogger,
-                            errorMessage = "Could not open storage permission settings"
-                        )
-                        if (!res.success && res.message != null) onShowSnackbar(res.message)
-                    },
-                    modifier = Modifier.padding(Spacing.md)
-                )
-            } else {
-                when (selectedTab) {
-                    0 -> StorageDashboardTabContent(
+            when (selectedTab) {
+                0 -> {
+                    if (!hasFullAccess) {
+                        SafaiCard(
+                            tonal = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                                .testTag("storage_scoped_dashboard_banner")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.storage_scoped_banner_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = stringResource(R.string.storage_scoped_banner_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = Spacing.xs),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { safFolderLauncher.launch(null) },
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("storage_choose_folder_btn")
+                                ) {
+                                    Text(stringResource(R.string.storage_choose_folder), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = ::openAllFilesSettings,
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("storage_optional_all_files_btn")
+                                ) {
+                                    Text(stringResource(R.string.storage_all_files_optional), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    StorageDashboardTabContent(
                         stats = stats,
                         scanHistory = scanHistory,
                         storageDiff = storageDiff,
                         onNavigateToDuplicates = onNavigateToDuplicates,
                         onSwitchToExplorer = {
                             selectedTab = 2
-                            if (uiState.index == null && !uiState.isAnalyzing) requestAnalyze()
+                            if (hasFullAccess && uiState.index == null && !uiState.isAnalyzing) requestAnalyze()
                         },
                         onOpenDrawer = {
                             drawerInitialMoveMode = false
                             showExplorerDrawer = true
-                        }
+                        },
+                        modifier = Modifier.weight(1f)
                     )
-                    1 -> StorageTreemapTabContent(
-                        uiState = uiState,
-                        onRequestAnalyze = ::requestAnalyze,
-                        onPreviewFile = { previewingFile = it },
-                        onMoveNodeToTrash = { path, onDone -> viewModel.moveNodesToTrashWithIds(listOf(path), onDone) },
-                        onArchiveFolder = { path, outDir, onDone -> viewModel.archiveNodeToZip(path, outDir, onDone) },
-                        onUndoTrash = viewModel::undoTrash,
-                        onShowSnackbar = onShowSnackbar,
-                        onShowSnackbarWithAction = onShowSnackbarWithAction
-                    )
-                    else -> StorageExplorerTabContent(
-                        context = context,
-                        appContainer = appContainer,
-                        coroutineScope = coroutineScope,
-                        uiState = uiState,
-                        safGrants = safGrants,
-                        previewingFile = previewingFile,
-                        onSetPreviewingFile = { previewingFile = it },
-                        onRequestAnalyze = ::requestAnalyze,
-                        onLaunchSafPicker = { safFolderLauncher.launch(null) },
-                        onNavigateTo = viewModel::navigateTo,
-                        onNavigateToBreadcrumb = viewModel::navigateToBreadcrumb,
-                        onToggleNodeSelection = viewModel::toggleNodeSelection,
-                        onSetNodeSelected = viewModel::setNodeSelected,
-                        onRenameNode = viewModel::renameNode,
-                        onMoveNodeToTrash = { path, onDone -> viewModel.moveNodesToTrashWithIds(listOf(path), onDone) },
-                        onUndoTrash = viewModel::undoTrash,
-                        onShowSnackbar = onShowSnackbar,
-                        onShowSnackbarWithAction = onShowSnackbarWithAction
-                    )
+                }
+                1 -> {
+                    if (!hasFullAccess && uiState.index == null && !uiState.isAnalyzing) {
+                        ScopedStorageExplorerPrompt(
+                            safGrantCount = safGrants.size,
+                            onChooseFolder = { safFolderLauncher.launch(null) },
+                            onGrantAllFiles = ::openAllFilesSettings,
+                            onAnalyzeAvailable = ::requestAnalyze,
+                            modifier = Modifier.padding(Spacing.md)
+                        )
+                    } else {
+                        StorageTreemapTabContent(
+                            uiState = uiState,
+                            onRequestAnalyze = ::requestAnalyze,
+                            onPreviewFile = { previewingFile = it },
+                            onMoveNodeToTrash = { path, onDone ->
+                                viewModel.moveNodesToTrashDetailed(listOf(path), onFinished = onDone)
+                            },
+                            onArchiveFolder = { path, outDir, onDone -> viewModel.archiveNodeToZip(path, outDir, onDone) },
+                            onUndoTrash = viewModel::undoTrash,
+                            onShowSnackbar = onShowSnackbar,
+                            onShowSnackbarWithAction = onShowSnackbarWithAction
+                        )
+                    }
+                }
+                else -> {
+                    if (!hasFullAccess && uiState.index == null && !uiState.isAnalyzing) {
+                        ScopedStorageExplorerPrompt(
+                            safGrantCount = safGrants.size,
+                            onChooseFolder = { safFolderLauncher.launch(null) },
+                            onGrantAllFiles = ::openAllFilesSettings,
+                            onAnalyzeAvailable = ::requestAnalyze,
+                            modifier = Modifier.padding(Spacing.md)
+                        )
+                    } else {
+                        StorageExplorerTabContent(
+                            context = context,
+                            appContainer = appContainer,
+                            coroutineScope = coroutineScope,
+                            uiState = uiState,
+                            safGrants = safGrants,
+                            previewingFile = previewingFile,
+                            onSetPreviewingFile = { previewingFile = it },
+                            onRequestAnalyze = ::requestAnalyze,
+                            onLaunchSafPicker = { safFolderLauncher.launch(null) },
+                            onNavigateTo = viewModel::navigateTo,
+                            onNavigateToBreadcrumb = viewModel::navigateToBreadcrumb,
+                            onToggleNodeSelection = viewModel::toggleNodeSelection,
+                            onSetNodeSelected = viewModel::setNodeSelected,
+                            onRenameNode = viewModel::renameNode,
+                            onMoveNodeToTrash = { path, onDone ->
+                                viewModel.moveNodesToTrashDetailed(listOf(path), onFinished = onDone)
+                            },
+                            onUndoTrash = viewModel::undoTrash,
+                            onShowSnackbar = onShowSnackbar,
+                            onShowSnackbarWithAction = onShowSnackbarWithAction
+                        )
+                    }
                 }
             }
         }
@@ -325,19 +432,17 @@ fun StorageScreen(
                     Button(
                         onClick = {
                             showConfirmTrashDialog = false
-                            viewModel.moveSelectedToTrashWithIds { count, ids ->
-                                val msg = "Moved $count item(s) to Recycle Bin"
-                                if (ids.isNotEmpty()) {
-                                    onShowSnackbarWithAction(msg, "Undo") {
-                                        viewModel.undoTrash(ids) { restored -> onShowSnackbar("Restored $restored item(s)") }
-                                    }
-                                } else {
-                                    onShowSnackbar(msg)
-                                }
+                            viewModel.moveSelectedToTrashDetailed { summary ->
+                                showTrashFeedback(summary)
                             }
                         },
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .semantics {
+                                contentDescription = "Move ${uiState.selectedNodes.size} selected items to Recycle Bin"
+                            }
+                            .testTag("storage_confirm_trash_btn"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -392,14 +497,8 @@ fun StorageScreen(
                 },
                 onRename = { newName -> viewModel.renameNode(file.path, newName, onShowSnackbar) },
                 onMoveToTrash = {
-                    viewModel.moveNodesToTrashWithIds(listOf(file.path)) { count, ids ->
-                        if (count > 0 && ids.isNotEmpty()) {
-                            onShowSnackbarWithAction("Moved ${file.name} to Recycle Bin", "Undo") {
-                                viewModel.undoTrash(ids) { restored -> onShowSnackbar("Restored $restored item(s)") }
-                            }
-                        } else {
-                            onShowSnackbar("Moved ${file.name} to Recycle Bin")
-                        }
+                    viewModel.moveNodesToTrashDetailed(listOf(file.path)) { summary ->
+                        showTrashFeedback(summary, singleLabel = file.name)
                     }
                 },
                 onSecureShred = {
@@ -449,12 +548,8 @@ fun StorageScreen(
                 }
             },
             onTrashPaths = { paths ->
-                viewModel.moveNodesToTrashWithIds(paths) { count, ids ->
-                    if (count > 0 && ids.isNotEmpty()) {
-                        onShowSnackbarWithAction("Moved $count item(s) to Recycle Bin", "Undo") {
-                            viewModel.undoTrash(ids) { restored -> onShowSnackbar("Restored $restored item(s)") }
-                        }
-                    }
+                viewModel.moveNodesToTrashDetailed(paths) { summary ->
+                    showTrashFeedback(summary)
                 }
             },
             onOpenFile = { ioFile ->
@@ -462,5 +557,89 @@ fun StorageScreen(
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             }
         )
+    }
+}
+
+internal fun formatStorageTrashFeedback(summary: StorageTrashSummary, singleLabel: String? = null): String {
+    if (summary.isDuplicateOperation) return "Cleanup request already processed"
+    if (summary.movedCount > 0) {
+        val base = if (singleLabel != null && summary.movedCount == 1) {
+            "Moved $singleLabel to Recycle Bin"
+        } else {
+            "Moved ${summary.movedCount} item(s) to Recycle Bin"
+        }
+        val notes = buildList {
+            if (summary.blockedProtectedCount > 0) add("${summary.blockedProtectedCount} protected skipped")
+            if (summary.skippedGroupGuardCount > 0) add("${summary.skippedGroupGuardCount} duplicate keeper(s) kept")
+            if (summary.failedCount > 0) add("${summary.failedCount} failed")
+        }
+        return if (notes.isEmpty()) base else "$base · ${notes.joinToString(", ")}"
+    }
+    return when {
+        summary.blockedProtectedCount > 0 ->
+            "Blocked: ${summary.blockedProtectedCount} item(s) in protected folders"
+        summary.skippedGroupGuardCount > 0 ->
+            "Kept at least one copy in a duplicate group"
+        summary.firstFailure != null ->
+            summary.firstFailure
+        else ->
+            "No items were moved to Recycle Bin"
+    }
+}
+
+@Composable
+private fun ScopedStorageExplorerPrompt(
+    safGrantCount: Int,
+    onChooseFolder: () -> Unit,
+    onGrantAllFiles: () -> Unit,
+    onAnalyzeAvailable: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SafaiCard(
+        tonal = true,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("storage_explorer_scoped_prompt")
+    ) {
+        Text(
+            text = stringResource(R.string.storage_explorer_scoped_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = stringResource(R.string.storage_explorer_scoped_desc, safGrantCount),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(Spacing.sm))
+        PrimaryButton(
+            text = stringResource(R.string.storage_choose_folder),
+            onClick = onChooseFolder,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("storage_explorer_pick_folder_btn")
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        FilledTonalButton(
+            onClick = onAnalyzeAvailable,
+            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("storage_explorer_analyze_available_btn")
+        ) {
+            Text(stringResource(R.string.storage_analyze_available))
+        }
+        Spacer(Modifier.height(Spacing.xs))
+        OutlinedButton(
+            onClick = onGrantAllFiles,
+            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("storage_explorer_all_files_optional_btn")
+        ) {
+            Text(stringResource(R.string.storage_all_files_optional))
+        }
     }
 }

@@ -261,6 +261,12 @@ fun ApkInspectorScreen(
                         )
                     }
                 }
+                val cacheWatchCard: @Composable () -> Unit = {
+                    AppCacheWatchCompactCard(
+                        onShowSnackbar = onShowSnackbar,
+                        diagnostics = appContainer.diagnosticsLogger
+                    )
+                }
 
                 val listPane: @Composable () -> Unit = {
                     if (visibleApks.isEmpty() && visibleDownloads.isEmpty()) {
@@ -392,6 +398,7 @@ fun ApkInspectorScreen(
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             summaryHero()
+                            cacheWatchCard()
                             UnifiedFilterBar(
                                 options = filterOptions,
                                 selectedId = filter,
@@ -438,6 +445,7 @@ fun ApkInspectorScreen(
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
                             summaryHero()
+                            cacheWatchCard()
                             UnifiedFilterBar(
                                 options = filterOptions,
                                 selectedId = filter,

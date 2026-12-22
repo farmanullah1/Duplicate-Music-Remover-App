@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import com.example.data.db.ScanSessionEntity
 import com.example.data.settings.AccentPalette
 import com.example.data.settings.AppSettings
 import com.example.data.settings.FontScalePreset
+import com.example.data.settings.HapticStrength
 import com.example.data.settings.ThemeMode
 import com.example.service.SafaiQuickCleanTileService
 import com.example.ui.components.DualThemePreviewCard
@@ -75,6 +77,7 @@ import com.example.ui.theme.Danger
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LightText
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.CustomAccentColorMath
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 
@@ -83,6 +86,7 @@ import com.example.ui.theme.Spacing
 internal fun SettingsAppearanceCard(
     settings: AppSettings,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onOpenCustomAccentPicker: () -> Unit = {},
     onRestoreTips: () -> Unit,
     onReplaySafetyTour: () -> Unit
 ) {
@@ -117,7 +121,7 @@ internal fun SettingsAppearanceCard(
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -142,66 +146,130 @@ internal fun SettingsAppearanceCard(
             fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(Spacing.xs))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            AccentPalette.entries.forEach { pal ->
-                val swatchColor = Color(if (isDark) pal.darkPrimaryHex else pal.lightPrimaryHex)
-                val selected = settings.accentPalette == pal && !settings.dynamicColor
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
-                        .clickable {
-                            onUpdateSettings { it.copy(accentPalette = pal, dynamicColor = false) }
-                        },
-                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                    color = if (selected) swatchColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(
-                        width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) swatchColor else MaterialTheme.colorScheme.outlineVariant
-                    )
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            val paletteItems = AccentPalette.entries.map { pal -> pal to null } + listOf(null to settings.customAccentHex)
+            paletteItems.chunked(3).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (selected) {
-                                val checkTint = if (swatchColor.luminance() > 0.5f) {
-                                    LightText
-                                } else {
-                                    Color.White
-                                }
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = stringResource(R.string.action_selected),
-                                    tint = checkTint,
-                                    modifier = Modifier.size(14.dp)
+                    rowItems.forEach { (pal, customHex) ->
+                        if (pal != null) {
+                            val swatchColor = Color(if (isDark) pal.darkPrimaryHex else pal.lightPrimaryHex)
+                            val selected = settings.accentPalette == pal && !settings.dynamicColor && settings.customAccentHex == null
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
+                                    .clickable {
+                                        onUpdateSettings {
+                                            it.copy(
+                                                accentPalette = pal,
+                                                dynamicColor = false,
+                                                customAccentHex = null
+                                            )
+                                        }
+                                    }
+                                    .testTag("accent_swatch_${pal.name.lowercase()}"),
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                                color = if (selected) swatchColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) swatchColor else MaterialTheme.colorScheme.outlineVariant
                                 )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            val checkTint = if (swatchColor.luminance() > 0.5f) LightText else Color.White
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = stringResource(R.string.action_selected),
+                                                tint = checkTint,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = pal.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else {
+                            val hasCustom = customHex != null
+                            val selected = !settings.dynamicColor && hasCustom
+                            val swatchColor = if (customHex != null) CustomAccentColorMath.toColor(customHex) else MaterialTheme.colorScheme.primary
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
+                                    .clickable(onClick = onOpenCustomAccentPicker)
+                                    .testTag("custom_accent_swatch"),
+                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                                color = if (selected) swatchColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) swatchColor else MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val tint = if (swatchColor.luminance() > 0.5f) LightText else Color.White
+                                        Icon(
+                                            imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.Palette,
+                                            contentDescription = stringResource(R.string.custom_accent_label),
+                                            tint = tint,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.custom_accent_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
-                        Text(
-                            text = pal.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(Spacing.xs))
+        AppearanceGlassDensityControls(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings
+        )
 
         Spacer(Modifier.height(Spacing.xs))
         Text(stringResource(R.string.appearance_text_size_comfort), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -219,7 +287,7 @@ internal fun SettingsAppearanceCard(
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -237,8 +305,17 @@ internal fun SettingsAppearanceCard(
         SettingSwitchRow(stringResource(R.string.settings_dynamic_color_long), settings.dynamicColor) {
             onUpdateSettings { s -> s.copy(dynamicColor = it) }
         }
-        SettingSwitchRow(stringResource(R.string.settings_haptics), settings.haptics) {
-            onUpdateSettings { s -> s.copy(haptics = it) }
+        SettingSwitchRow(stringResource(R.string.settings_haptics), settings.haptics) { enabled ->
+            onUpdateSettings { s ->
+                s.copy(
+                    haptics = enabled,
+                    hapticStrength = if (enabled) {
+                        if (s.hapticStrength == HapticStrength.OFF) HapticStrength.MEDIUM else s.hapticStrength
+                    } else {
+                        HapticStrength.OFF
+                    }
+                )
+            }
         }
         SettingSwitchRow(stringResource(R.string.settings_reduce_motion), settings.reduceMotion) {
             onUpdateSettings { s -> s.copy(reduceMotion = it) }

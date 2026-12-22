@@ -2,6 +2,7 @@ package com.example.data.settings
 
 import android.content.Context
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -10,10 +11,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -104,6 +105,14 @@ data class AppSettings(
     val autoCleanQuickFoldersDays: Int = 60,
     val lastAutoCleanAtMs: Long = 0L,
     val lastAutoCleanBytes: Long = 0L,
+    val autoCleanRequireRuleApproval: Boolean = true,
+    val pendingRuleDigestId: Long = 0L,
+    val pendingRuleDigestAtMs: Long = 0L,
+    val pendingRuleDigestRuleCount: Int = 0,
+    val pendingRuleDigestSafeCount: Int = 0,
+    val pendingRuleDigestSafeBytes: Long = 0L,
+    val pendingRuleDigestPermanentCount: Int = 0,
+    val pendingRuleDigestPermanentBytes: Long = 0L,
 
     // Goals & Streaks
     val storageSavingsGoalBytes: Long = 2_000_000_000L,
@@ -134,6 +143,11 @@ data class AppSettings(
     val vaultPinSalt: String? = null,
     val vaultDecoyPinHash: String? = null,
     val vaultDecoyPinSalt: String? = null,
+    val lastVaultBackupAtMs: Long = 0L,
+    val lastVaultItemAddedAtMs: Long = 0L,
+    val vaultBackupReminderDays: Int = 30,
+    val vaultBackupBannerDismissedAtMs: Long = 0L,
+    val lastVaultBackupReminderNotifiedAtMs: Long = 0L,
 
     // Appearance
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -168,8 +182,72 @@ data class AppSettings(
 
     // Permission-Upgrade Rescan Tracking
     val lastScanAccessMode: String? = null,
-    val dismissedUpgradePromptScanAtMs: Long = 0L
-)
+    val dismissedUpgradePromptScanAtMs: Long = 0L,
+
+    // Wave 6: Visual & Layout Customizations
+    val glassSurfacePreset: GlassSurfacePreset = GlassSurfacePreset.BALANCED,
+    val cornerStylePreset: CornerStylePreset = CornerStylePreset.STANDARD,
+    val listDensityPreset: ListDensityPreset = ListDensityPreset.COMFORTABLE,
+    val customAccentHex: Long? = null,
+    val startTabRoute: String = "home",
+    val homeCardOrder: List<String> = CustomizationDefaults.DEFAULT_HOME_CARD_ORDER,
+    val hiddenHomeCards: Set<String> = emptySet(),
+
+    // Wave 6: Quiet Hours, Per-Alert Toggles & Vault Auto-Lock
+    val quietHoursEnabled: Boolean = false,
+    val quietStartHour: Int = CustomizationDefaults.DEFAULT_QUIET_START_HOUR,
+    val quietEndHour: Int = CustomizationDefaults.DEFAULT_QUIET_END_HOUR,
+    val alertLowSpaceEnabled: Boolean = true,
+    val alertBloatSpikeEnabled: Boolean = true,
+    val alertVaultBackupEnabled: Boolean = true,
+    val vaultAutoLockSeconds: Int = 120,
+
+    // Wave 6: Byte Units & Haptic Strength
+    val useBinaryByteUnits: Boolean = false,
+    val hapticStrength: HapticStrength = HapticStrength.MEDIUM
+) {
+    val hasPendingRuleDigest: Boolean
+        get() = pendingRuleDigestId > 0L && (pendingRuleDigestSafeCount + pendingRuleDigestPermanentCount) > 0
+
+    val pendingRuleDigestTotalCount: Int
+        get() = (pendingRuleDigestSafeCount + pendingRuleDigestPermanentCount).coerceAtLeast(0)
+
+    val pendingRuleDigestTotalBytes: Long
+        get() = (pendingRuleDigestSafeBytes + pendingRuleDigestPermanentBytes).coerceAtLeast(0L)
+
+    fun clearedRuleDigest(): AppSettings = copy(
+        pendingRuleDigestId = 0L,
+        pendingRuleDigestAtMs = 0L,
+        pendingRuleDigestRuleCount = 0,
+        pendingRuleDigestSafeCount = 0,
+        pendingRuleDigestSafeBytes = 0L,
+        pendingRuleDigestPermanentCount = 0,
+        pendingRuleDigestPermanentBytes = 0L
+    )
+
+    fun clearedSafeRuleDigest(remainingPermanentRuleCount: Int = if (pendingRuleDigestPermanentCount > 0) 1 else 0): AppSettings =
+        if (pendingRuleDigestPermanentCount <= 0) {
+            clearedRuleDigest()
+        } else {
+            copy(
+                pendingRuleDigestRuleCount = remainingPermanentRuleCount.coerceAtLeast(1),
+                pendingRuleDigestSafeCount = 0,
+                pendingRuleDigestSafeBytes = 0L
+            )
+        }
+
+    fun isVaultBackupOverdue(nowMs: Long): Boolean {
+        if (vaultBackupReminderDays <= 0) return false
+        if (lastVaultBackupAtMs <= 0L) return true
+        return (nowMs - lastVaultBackupAtMs) >= vaultBackupReminderDays.toLong() * 86_400_000L
+    }
+
+    fun isVaultBackupBannerSnoozed(nowMs: Long): Boolean =
+        vaultBackupBannerDismissedAtMs > 0L && (nowMs - vaultBackupBannerDismissedAtMs) in 0 until SettingsRepository.VAULT_BACKUP_SNOOZE_MS
+
+    val hasNewVaultItemsSinceBackup: Boolean
+        get() = lastVaultBackupAtMs > 0L && lastVaultItemAddedAtMs > lastVaultBackupAtMs
+}
 
 private val Context.dataStore by preferencesDataStore(
     name = "safai_settings",
@@ -206,6 +284,14 @@ class SettingsRepository(
         val AUTO_CLEAN_QUICK_FOLDERS_DAYS = intPreferencesKey("auto_clean_quick_folders_days")
         val LAST_AUTO_CLEAN_AT_MS = longPreferencesKey("last_auto_clean_at_ms")
         val LAST_AUTO_CLEAN_BYTES = longPreferencesKey("last_auto_clean_bytes")
+        val AUTO_CLEAN_REQUIRE_RULE_APPROVAL = booleanPreferencesKey("auto_clean_require_rule_approval")
+        val PENDING_RULE_DIGEST_ID = longPreferencesKey("pending_rule_digest_id")
+        val PENDING_RULE_DIGEST_AT_MS = longPreferencesKey("pending_rule_digest_at_ms")
+        val PENDING_RULE_DIGEST_RULE_COUNT = intPreferencesKey("pending_rule_digest_rule_count")
+        val PENDING_RULE_DIGEST_SAFE_COUNT = intPreferencesKey("pending_rule_digest_safe_count")
+        val PENDING_RULE_DIGEST_SAFE_BYTES = longPreferencesKey("pending_rule_digest_safe_bytes")
+        val PENDING_RULE_DIGEST_PERM_COUNT = intPreferencesKey("pending_rule_digest_perm_count")
+        val PENDING_RULE_DIGEST_PERM_BYTES = longPreferencesKey("pending_rule_digest_perm_bytes")
 
         val STORAGE_SAVINGS_GOAL_BYTES = longPreferencesKey("storage_savings_goal_bytes")
         val WEEKLY_GOAL_PROGRESS_BYTES = longPreferencesKey("weekly_goal_progress_bytes")
@@ -233,6 +319,11 @@ class SettingsRepository(
         val VAULT_PIN_SALT = stringPreferencesKey("vault_pin_salt")
         val VAULT_DECOY_PIN_HASH = stringPreferencesKey("vault_decoy_pin_hash")
         val VAULT_DECOY_PIN_SALT = stringPreferencesKey("vault_decoy_pin_salt")
+        val LAST_VAULT_BACKUP_AT_MS = longPreferencesKey("last_vault_backup_at_ms")
+        val LAST_VAULT_ITEM_ADDED_AT_MS = longPreferencesKey("last_vault_item_added_at_ms")
+        val VAULT_BACKUP_REMINDER_DAYS = intPreferencesKey("vault_backup_reminder_days")
+        val VAULT_BACKUP_BANNER_DISMISSED_AT_MS = longPreferencesKey("vault_backup_banner_dismissed_at_ms")
+        val LAST_VAULT_BACKUP_NOTIFIED_AT_MS = longPreferencesKey("last_vault_backup_notified_at_ms")
 
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LIGHT_SURFACE_STYLE = stringPreferencesKey("light_surface_style")
@@ -263,6 +354,23 @@ class SettingsRepository(
         val CLOUD_AI_CONSENT_GRANTED_AT_MS = longPreferencesKey("cloud_ai_consent_granted_at_ms")
         val LAST_SCAN_ACCESS_MODE = stringPreferencesKey("last_scan_access_mode")
         val DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS = longPreferencesKey("dismissed_upgrade_prompt_scan_at_ms")
+
+        val GLASS_SURFACE_PRESET = stringPreferencesKey("glass_surface_preset")
+        val CORNER_STYLE_PRESET = stringPreferencesKey("corner_style_preset")
+        val LIST_DENSITY_PRESET = stringPreferencesKey("list_density_preset")
+        val CUSTOM_ACCENT_HEX = longPreferencesKey("custom_accent_hex")
+        val START_TAB_ROUTE = stringPreferencesKey("start_tab_route")
+        val HOME_CARD_ORDER = stringPreferencesKey("home_card_order")
+        val HIDDEN_HOME_CARDS = stringSetPreferencesKey("hidden_home_cards")
+        val QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
+        val QUIET_START_HOUR = intPreferencesKey("quiet_start_hour")
+        val QUIET_END_HOUR = intPreferencesKey("quiet_end_hour")
+        val ALERT_LOW_SPACE_ENABLED = booleanPreferencesKey("alert_low_space_enabled")
+        val ALERT_BLOAT_SPIKE_ENABLED = booleanPreferencesKey("alert_bloat_spike_enabled")
+        val ALERT_VAULT_BACKUP_ENABLED = booleanPreferencesKey("alert_vault_backup_enabled")
+        val VAULT_AUTO_LOCK_SECONDS = intPreferencesKey("vault_auto_lock_seconds")
+        val USE_BINARY_BYTE_UNITS = booleanPreferencesKey("use_binary_byte_units")
+        val HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data
@@ -273,7 +381,10 @@ class SettingsRepository(
                 throw err
             }
         }
-        .map { prefs ->
+        .map(::mapPreferences)
+        .distinctUntilChanged()
+
+    private fun mapPreferences(prefs: Preferences): AppSettings =
         AppSettings(
             scanAudio = prefs[Keys.SCAN_AUDIO] ?: true,
             scanImages = prefs[Keys.SCAN_IMAGES] ?: true,
@@ -301,6 +412,14 @@ class SettingsRepository(
             autoCleanQuickFoldersDays = prefs[Keys.AUTO_CLEAN_QUICK_FOLDERS_DAYS] ?: 60,
             lastAutoCleanAtMs = prefs[Keys.LAST_AUTO_CLEAN_AT_MS] ?: 0L,
             lastAutoCleanBytes = prefs[Keys.LAST_AUTO_CLEAN_BYTES] ?: 0L,
+            autoCleanRequireRuleApproval = prefs[Keys.AUTO_CLEAN_REQUIRE_RULE_APPROVAL] ?: true,
+            pendingRuleDigestId = (prefs[Keys.PENDING_RULE_DIGEST_ID] ?: 0L).coerceAtLeast(0L),
+            pendingRuleDigestAtMs = (prefs[Keys.PENDING_RULE_DIGEST_AT_MS] ?: 0L).coerceAtLeast(0L),
+            pendingRuleDigestRuleCount = (prefs[Keys.PENDING_RULE_DIGEST_RULE_COUNT] ?: 0).coerceAtLeast(0),
+            pendingRuleDigestSafeCount = (prefs[Keys.PENDING_RULE_DIGEST_SAFE_COUNT] ?: 0).coerceAtLeast(0),
+            pendingRuleDigestSafeBytes = (prefs[Keys.PENDING_RULE_DIGEST_SAFE_BYTES] ?: 0L).coerceAtLeast(0L),
+            pendingRuleDigestPermanentCount = (prefs[Keys.PENDING_RULE_DIGEST_PERM_COUNT] ?: 0).coerceAtLeast(0),
+            pendingRuleDigestPermanentBytes = (prefs[Keys.PENDING_RULE_DIGEST_PERM_BYTES] ?: 0L).coerceAtLeast(0L),
 
             storageSavingsGoalBytes = prefs[Keys.STORAGE_SAVINGS_GOAL_BYTES] ?: 2_000_000_000L,
             weeklyGoalProgressBytes = prefs[Keys.WEEKLY_GOAL_PROGRESS_BYTES] ?: 0L,
@@ -330,6 +449,11 @@ class SettingsRepository(
             vaultPinSalt = prefs[Keys.VAULT_PIN_SALT],
             vaultDecoyPinHash = prefs[Keys.VAULT_DECOY_PIN_HASH],
             vaultDecoyPinSalt = prefs[Keys.VAULT_DECOY_PIN_SALT],
+            lastVaultBackupAtMs = (prefs[Keys.LAST_VAULT_BACKUP_AT_MS] ?: 0L).coerceAtLeast(0L),
+            lastVaultItemAddedAtMs = (prefs[Keys.LAST_VAULT_ITEM_ADDED_AT_MS] ?: 0L).coerceAtLeast(0L),
+            vaultBackupReminderDays = normalizeVaultBackupDays(prefs[Keys.VAULT_BACKUP_REMINDER_DAYS] ?: 30),
+            vaultBackupBannerDismissedAtMs = (prefs[Keys.VAULT_BACKUP_BANNER_DISMISSED_AT_MS] ?: 0L).coerceAtLeast(0L),
+            lastVaultBackupReminderNotifiedAtMs = (prefs[Keys.LAST_VAULT_BACKUP_NOTIFIED_AT_MS] ?: 0L).coerceAtLeast(0L),
 
             themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM),
             lightSurfaceStyle = runCatching { LightSurfaceStyle.valueOf(prefs[Keys.LIGHT_SURFACE_STYLE] ?: LightSurfaceStyle.CRISP_WHITE.name) }.getOrDefault(LightSurfaceStyle.CRISP_WHITE),
@@ -361,14 +485,49 @@ class SettingsRepository(
             cloudAiEnabled = prefs[Keys.CLOUD_AI_ENABLED] ?: false,
             cloudAiConsentGrantedAtMs = prefs[Keys.CLOUD_AI_CONSENT_GRANTED_AT_MS] ?: 0L,
             lastScanAccessMode = prefs[Keys.LAST_SCAN_ACCESS_MODE],
-            dismissedUpgradePromptScanAtMs = prefs[Keys.DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS] ?: 0L
+            dismissedUpgradePromptScanAtMs = prefs[Keys.DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS] ?: 0L,
+            glassSurfacePreset = runCatching {
+                GlassSurfacePreset.valueOf(prefs[Keys.GLASS_SURFACE_PRESET] ?: GlassSurfacePreset.BALANCED.name)
+            }.getOrDefault(GlassSurfacePreset.BALANCED),
+            cornerStylePreset = runCatching {
+                CornerStylePreset.valueOf(prefs[Keys.CORNER_STYLE_PRESET] ?: CornerStylePreset.STANDARD.name)
+            }.getOrDefault(CornerStylePreset.STANDARD),
+            listDensityPreset = runCatching {
+                ListDensityPreset.valueOf(prefs[Keys.LIST_DENSITY_PRESET] ?: ListDensityPreset.COMFORTABLE.name)
+            }.getOrDefault(ListDensityPreset.COMFORTABLE),
+            customAccentHex = prefs[Keys.CUSTOM_ACCENT_HEX],
+            startTabRoute = CustomizationDefaults.normalizeStartTabRoute(prefs[Keys.START_TAB_ROUTE]),
+            homeCardOrder = CustomizationDefaults.normalizeHomeCardOrder(
+                prefs[Keys.HOME_CARD_ORDER]?.split(',')?.filter { it.isNotBlank() }.orEmpty()
+            ),
+            hiddenHomeCards = (prefs[Keys.HIDDEN_HOME_CARDS] ?: emptySet())
+                .filter { it in CustomizationDefaults.DEFAULT_HOME_CARD_ORDER }.toSet(),
+            quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: false,
+            quietStartHour = (prefs[Keys.QUIET_START_HOUR] ?: CustomizationDefaults.DEFAULT_QUIET_START_HOUR).coerceIn(0, 23),
+            quietEndHour = (prefs[Keys.QUIET_END_HOUR] ?: CustomizationDefaults.DEFAULT_QUIET_END_HOUR).coerceIn(0, 23),
+            alertLowSpaceEnabled = prefs[Keys.ALERT_LOW_SPACE_ENABLED] ?: true,
+            alertBloatSpikeEnabled = prefs[Keys.ALERT_BLOAT_SPIKE_ENABLED] ?: true,
+            alertVaultBackupEnabled = prefs[Keys.ALERT_VAULT_BACKUP_ENABLED] ?: true,
+            vaultAutoLockSeconds = CustomizationDefaults.normalizeVaultAutoLockSeconds(
+                prefs[Keys.VAULT_AUTO_LOCK_SECONDS] ?: 120
+            ),
+            useBinaryByteUnits = prefs[Keys.USE_BINARY_BYTE_UNITS] ?: false,
+            hapticStrength = runCatching {
+                val raw = prefs[Keys.HAPTIC_STRENGTH]
+                if (raw != null) HapticStrength.valueOf(raw)
+                else if (prefs[Keys.HAPTICS] == false) HapticStrength.OFF
+                else HapticStrength.MEDIUM
+            }.getOrDefault(HapticStrength.MEDIUM)
         )
-    }.distinctUntilChanged()
 
     suspend fun update(block: (AppSettings) -> AppSettings) {
-        val current = flow.first()
-        val next = block(current)
+        var previous: AppSettings? = null
+        var updated: AppSettings? = null
         context.dataStore.edit { prefs ->
+            val current = mapPreferences(prefs)
+            val next = block(current)
+            previous = current
+            updated = next
             prefs[Keys.SCAN_AUDIO] = next.scanAudio
             prefs[Keys.SCAN_IMAGES] = next.scanImages
             prefs[Keys.SCAN_VIDEOS] = next.scanVideos
@@ -395,6 +554,14 @@ class SettingsRepository(
             prefs[Keys.AUTO_CLEAN_QUICK_FOLDERS_DAYS] = next.autoCleanQuickFoldersDays
             prefs[Keys.LAST_AUTO_CLEAN_AT_MS] = next.lastAutoCleanAtMs
             prefs[Keys.LAST_AUTO_CLEAN_BYTES] = next.lastAutoCleanBytes
+            prefs[Keys.AUTO_CLEAN_REQUIRE_RULE_APPROVAL] = next.autoCleanRequireRuleApproval
+            prefs[Keys.PENDING_RULE_DIGEST_ID] = next.pendingRuleDigestId.coerceAtLeast(0L)
+            prefs[Keys.PENDING_RULE_DIGEST_AT_MS] = next.pendingRuleDigestAtMs.coerceAtLeast(0L)
+            prefs[Keys.PENDING_RULE_DIGEST_RULE_COUNT] = next.pendingRuleDigestRuleCount.coerceAtLeast(0)
+            prefs[Keys.PENDING_RULE_DIGEST_SAFE_COUNT] = next.pendingRuleDigestSafeCount.coerceAtLeast(0)
+            prefs[Keys.PENDING_RULE_DIGEST_SAFE_BYTES] = next.pendingRuleDigestSafeBytes.coerceAtLeast(0L)
+            prefs[Keys.PENDING_RULE_DIGEST_PERM_COUNT] = next.pendingRuleDigestPermanentCount.coerceAtLeast(0)
+            prefs[Keys.PENDING_RULE_DIGEST_PERM_BYTES] = next.pendingRuleDigestPermanentBytes.coerceAtLeast(0L)
 
             prefs[Keys.STORAGE_SAVINGS_GOAL_BYTES] = next.storageSavingsGoalBytes
             prefs[Keys.WEEKLY_GOAL_PROGRESS_BYTES] = next.weeklyGoalProgressBytes
@@ -422,6 +589,11 @@ class SettingsRepository(
             if (next.vaultPinSalt != null) prefs[Keys.VAULT_PIN_SALT] = next.vaultPinSalt else prefs.remove(Keys.VAULT_PIN_SALT)
             if (next.vaultDecoyPinHash != null) prefs[Keys.VAULT_DECOY_PIN_HASH] = next.vaultDecoyPinHash else prefs.remove(Keys.VAULT_DECOY_PIN_HASH)
             if (next.vaultDecoyPinSalt != null) prefs[Keys.VAULT_DECOY_PIN_SALT] = next.vaultDecoyPinSalt else prefs.remove(Keys.VAULT_DECOY_PIN_SALT)
+            prefs[Keys.LAST_VAULT_BACKUP_AT_MS] = next.lastVaultBackupAtMs.coerceAtLeast(0L)
+            prefs[Keys.LAST_VAULT_ITEM_ADDED_AT_MS] = next.lastVaultItemAddedAtMs.coerceAtLeast(0L)
+            prefs[Keys.VAULT_BACKUP_REMINDER_DAYS] = normalizeVaultBackupDays(next.vaultBackupReminderDays)
+            prefs[Keys.VAULT_BACKUP_BANNER_DISMISSED_AT_MS] = next.vaultBackupBannerDismissedAtMs.coerceAtLeast(0L)
+            prefs[Keys.LAST_VAULT_BACKUP_NOTIFIED_AT_MS] = next.lastVaultBackupReminderNotifiedAtMs.coerceAtLeast(0L)
 
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.LIGHT_SURFACE_STYLE] = next.lightSurfaceStyle.name
@@ -456,7 +628,31 @@ class SettingsRepository(
                 prefs.remove(Keys.LAST_SCAN_ACCESS_MODE)
             }
             prefs[Keys.DISMISSED_UPGRADE_PROMPT_SCAN_AT_MS] = next.dismissedUpgradePromptScanAtMs
+            prefs[Keys.GLASS_SURFACE_PRESET] = next.glassSurfacePreset.name
+            prefs[Keys.CORNER_STYLE_PRESET] = next.cornerStylePreset.name
+            prefs[Keys.LIST_DENSITY_PRESET] = next.listDensityPreset.name
+            if (next.customAccentHex != null) {
+                prefs[Keys.CUSTOM_ACCENT_HEX] = next.customAccentHex
+            } else {
+                prefs.remove(Keys.CUSTOM_ACCENT_HEX)
+            }
+            prefs[Keys.START_TAB_ROUTE] = CustomizationDefaults.normalizeStartTabRoute(next.startTabRoute)
+            prefs[Keys.HOME_CARD_ORDER] = CustomizationDefaults.normalizeHomeCardOrder(next.homeCardOrder).joinToString(",")
+            prefs[Keys.HIDDEN_HOME_CARDS] = next.hiddenHomeCards
+                .filter { it in CustomizationDefaults.DEFAULT_HOME_CARD_ORDER }.toSet()
+            prefs[Keys.QUIET_HOURS_ENABLED] = next.quietHoursEnabled
+            prefs[Keys.QUIET_START_HOUR] = next.quietStartHour.coerceIn(0, 23)
+            prefs[Keys.QUIET_END_HOUR] = next.quietEndHour.coerceIn(0, 23)
+            prefs[Keys.ALERT_LOW_SPACE_ENABLED] = next.alertLowSpaceEnabled
+            prefs[Keys.ALERT_BLOAT_SPIKE_ENABLED] = next.alertBloatSpikeEnabled
+            prefs[Keys.ALERT_VAULT_BACKUP_ENABLED] = next.alertVaultBackupEnabled
+            prefs[Keys.VAULT_AUTO_LOCK_SECONDS] = CustomizationDefaults.normalizeVaultAutoLockSeconds(next.vaultAutoLockSeconds)
+            prefs[Keys.USE_BINARY_BYTE_UNITS] = next.useBinaryByteUnits
+            prefs[Keys.HAPTIC_STRENGTH] = next.hapticStrength.name
+            prefs[Keys.HAPTICS] = next.hapticStrength != HapticStrength.OFF
         }
+        val current = previous ?: return
+        val next = updated ?: return
         val widgetRelevantChanged = current.themeMode != next.themeMode ||
             current.lightSurfaceStyle != next.lightSurfaceStyle ||
             current.accentPalette != next.accentPalette ||
@@ -471,6 +667,7 @@ class SettingsRepository(
             runCatching {
                 com.example.widget.WidgetUpdater.updateAll(context)
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 android.util.Log.w("SettingsRepository", "Widget refresh failed", err)
             }
         }
@@ -508,6 +705,11 @@ class SettingsRepository(
     }
 
     companion object {
+        val VAULT_BACKUP_CADENCE_OPTIONS: List<Int> = listOf(0, 14, 30, 60, 90)
+        const val VAULT_BACKUP_SNOOZE_MS: Long = 7L * 24L * 3600L * 1000L
+
+        fun normalizeVaultBackupDays(days: Int): Int =
+            if (days in VAULT_BACKUP_CADENCE_OPTIONS) days else 30
         fun encode(s: AppSettings): String = org.json.JSONObject().apply {
             put("scanAudio", s.scanAudio)
             put("scanImages", s.scanImages)
@@ -535,6 +737,8 @@ class SettingsRepository(
             put("autoCleanQuickFoldersDays", s.autoCleanQuickFoldersDays)
             put("lastAutoCleanAtMs", s.lastAutoCleanAtMs)
             put("lastAutoCleanBytes", s.lastAutoCleanBytes)
+            put("autoCleanRequireRuleApproval", s.autoCleanRequireRuleApproval)
+            put("vaultBackupReminderDays", normalizeVaultBackupDays(s.vaultBackupReminderDays))
 
             put("storageSavingsGoalBytes", s.storageSavingsGoalBytes)
             put("weeklyGoalProgressBytes", s.weeklyGoalProgressBytes)
@@ -584,6 +788,22 @@ class SettingsRepository(
             put("cloudAiConsentGrantedAtMs", s.cloudAiConsentGrantedAtMs)
             if (s.lastScanAccessMode != null) put("lastScanAccessMode", s.lastScanAccessMode)
             put("dismissedUpgradePromptScanAtMs", s.dismissedUpgradePromptScanAtMs)
+            put("glassSurfacePreset", s.glassSurfacePreset.name)
+            put("cornerStylePreset", s.cornerStylePreset.name)
+            put("listDensityPreset", s.listDensityPreset.name)
+            if (s.customAccentHex != null) put("customAccentHex", s.customAccentHex)
+            put("startTabRoute", CustomizationDefaults.normalizeStartTabRoute(s.startTabRoute))
+            put("homeCardOrder", org.json.JSONArray(CustomizationDefaults.normalizeHomeCardOrder(s.homeCardOrder)))
+            put("hiddenHomeCards", org.json.JSONArray(s.hiddenHomeCards.toList()))
+            put("quietHoursEnabled", s.quietHoursEnabled)
+            put("quietStartHour", s.quietStartHour.coerceIn(0, 23))
+            put("quietEndHour", s.quietEndHour.coerceIn(0, 23))
+            put("alertLowSpaceEnabled", s.alertLowSpaceEnabled)
+            put("alertBloatSpikeEnabled", s.alertBloatSpikeEnabled)
+            put("alertVaultBackupEnabled", s.alertVaultBackupEnabled)
+            put("vaultAutoLockSeconds", CustomizationDefaults.normalizeVaultAutoLockSeconds(s.vaultAutoLockSeconds))
+            put("useBinaryByteUnits", s.useBinaryByteUnits)
+            put("hapticStrength", s.hapticStrength.name)
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -619,6 +839,8 @@ class SettingsRepository(
                     autoCleanQuickFoldersDays = o.optInt("autoCleanQuickFoldersDays", d.autoCleanQuickFoldersDays),
                     lastAutoCleanAtMs = o.optLong("lastAutoCleanAtMs", d.lastAutoCleanAtMs),
                     lastAutoCleanBytes = o.optLong("lastAutoCleanBytes", d.lastAutoCleanBytes),
+                    autoCleanRequireRuleApproval = o.optBoolean("autoCleanRequireRuleApproval", d.autoCleanRequireRuleApproval),
+                    vaultBackupReminderDays = normalizeVaultBackupDays(o.optInt("vaultBackupReminderDays", d.vaultBackupReminderDays)),
 
                     storageSavingsGoalBytes = o.optLong("storageSavingsGoalBytes", d.storageSavingsGoalBytes),
                     weeklyGoalProgressBytes = o.optLong("weeklyGoalProgressBytes", d.weeklyGoalProgressBytes),
@@ -673,7 +895,38 @@ class SettingsRepository(
                     lastScanAccessMode = if (o.has("lastScanAccessMode") && !o.isNull("lastScanAccessMode")) {
                         o.optString("lastScanAccessMode").takeIf { it.isNotBlank() }
                     } else d.lastScanAccessMode,
-                    dismissedUpgradePromptScanAtMs = o.optLong("dismissedUpgradePromptScanAtMs", d.dismissedUpgradePromptScanAtMs)
+                    dismissedUpgradePromptScanAtMs = o.optLong("dismissedUpgradePromptScanAtMs", d.dismissedUpgradePromptScanAtMs),
+                    glassSurfacePreset = runCatching {
+                        GlassSurfacePreset.valueOf(o.optString("glassSurfacePreset", d.glassSurfacePreset.name))
+                    }.getOrDefault(d.glassSurfacePreset),
+                    cornerStylePreset = runCatching {
+                        CornerStylePreset.valueOf(o.optString("cornerStylePreset", d.cornerStylePreset.name))
+                    }.getOrDefault(d.cornerStylePreset),
+                    listDensityPreset = runCatching {
+                        ListDensityPreset.valueOf(o.optString("listDensityPreset", d.listDensityPreset.name))
+                    }.getOrDefault(d.listDensityPreset),
+                    customAccentHex = if (o.has("customAccentHex") && !o.isNull("customAccentHex")) {
+                        o.optLong("customAccentHex")
+                    } else d.customAccentHex,
+                    startTabRoute = CustomizationDefaults.normalizeStartTabRoute(o.optString("startTabRoute", d.startTabRoute)),
+                    homeCardOrder = CustomizationDefaults.normalizeHomeCardOrder(
+                        o.optJSONArray("homeCardOrder")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                    ),
+                    hiddenHomeCards = set("hiddenHomeCards", d.hiddenHomeCards)
+                        .filter { it in CustomizationDefaults.DEFAULT_HOME_CARD_ORDER }.toSet(),
+                    quietHoursEnabled = o.optBoolean("quietHoursEnabled", d.quietHoursEnabled),
+                    quietStartHour = o.optInt("quietStartHour", d.quietStartHour).coerceIn(0, 23),
+                    quietEndHour = o.optInt("quietEndHour", d.quietEndHour).coerceIn(0, 23),
+                    alertLowSpaceEnabled = o.optBoolean("alertLowSpaceEnabled", d.alertLowSpaceEnabled),
+                    alertBloatSpikeEnabled = o.optBoolean("alertBloatSpikeEnabled", d.alertBloatSpikeEnabled),
+                    alertVaultBackupEnabled = o.optBoolean("alertVaultBackupEnabled", d.alertVaultBackupEnabled),
+                    vaultAutoLockSeconds = CustomizationDefaults.normalizeVaultAutoLockSeconds(
+                        o.optInt("vaultAutoLockSeconds", d.vaultAutoLockSeconds)
+                    ),
+                    useBinaryByteUnits = o.optBoolean("useBinaryByteUnits", d.useBinaryByteUnits),
+                    hapticStrength = runCatching {
+                        HapticStrength.valueOf(o.optString("hapticStrength", d.hapticStrength.name))
+                    }.getOrDefault(d.hapticStrength)
                 )
             }.getOrDefault(d)
         }

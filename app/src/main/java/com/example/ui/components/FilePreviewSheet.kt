@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.example.R
 import com.example.core.Formatters
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
@@ -120,6 +122,7 @@ fun FilePreviewContent(
     corruptReason: String? = null,
     hasExifGps: Boolean = false
 ) {
+    val context = LocalContext.current
     var editingName by remember(file.path) { mutableStateOf(false) }
     var draftName by remember(file.path, file.name) { mutableStateOf(file.name) }
     var nameError by remember(file.path) { mutableStateOf<String?>(null) }
@@ -158,7 +161,10 @@ fun FilePreviewContent(
                     )
                 }
                 Text(
-                    text = "Modified ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(file.modifiedMs))}",
+                    text = stringResource(
+                        R.string.preview_modified_at,
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(file.modifiedMs))
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -180,7 +186,7 @@ fun FilePreviewContent(
                 }
                 if (hasExifGps) {
                     SafetyBadgeChip(
-                        text = "Contains EXIF GPS location",
+                        text = stringResource(R.string.preview_exif_gps_badge),
                         icon = Icons.Rounded.PrivacyTip,
                         tint = Warning,
                         modifier = Modifier.testTag("preview_exif_gps_badge")
@@ -207,7 +213,7 @@ fun FilePreviewContent(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "Location",
+                    text = stringResource(R.string.preview_location_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -261,7 +267,7 @@ fun FilePreviewContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Offline OCR Index",
+                            text = stringResource(R.string.preview_ocr_title),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -308,7 +314,7 @@ fun FilePreviewContent(
                         draftName = it
                         nameError = null
                     },
-                    label = { Text("New file name") },
+                    label = { Text(stringResource(R.string.preview_rename_label)) },
                     singleLine = true,
                     isError = nameError != null,
                     supportingText = nameError?.let { msg -> { Text(msg) } },
@@ -324,16 +330,16 @@ fun FilePreviewContent(
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.dup_dialog_cancel))
                     }
                     Spacer(Modifier.width(Spacing.xs))
                     Button(
                         onClick = {
                             val trimmed = draftName.trim()
                             when {
-                                trimmed.isBlank() -> nameError = "File name cannot be empty"
+                                trimmed.isBlank() -> nameError = context.getString(R.string.preview_rename_empty_err)
                                 trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('\u0000') ->
-                                    nameError = "Invalid characters in file name"
+                                    nameError = context.getString(R.string.preview_rename_invalid_err)
                                 else -> {
                                     onRename(trimmed)
                                     editingName = false
@@ -345,7 +351,7 @@ fun FilePreviewContent(
                             .heightIn(min = 48.dp)
                             .testTag("preview_rename_confirm")
                     ) {
-                        Text("Save Name")
+                        Text(stringResource(R.string.preview_rename_save))
                     }
                 }
             }
@@ -363,7 +369,7 @@ fun FilePreviewContent(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Open", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.preview_action_open), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OutlinedButton(
                 onClick = onShare,
@@ -373,7 +379,7 @@ fun FilePreviewContent(
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.preview_action_share), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (onRename != null) {
                 OutlinedButton(
@@ -384,7 +390,7 @@ fun FilePreviewContent(
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Rename", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.preview_action_rename), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -403,7 +409,7 @@ fun FilePreviewContent(
                     ) {
                         Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Lock in Vault", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.preview_action_vault), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (onMoveToTrash != null) {
@@ -419,7 +425,7 @@ fun FilePreviewContent(
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Recycle Bin", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.preview_action_trash), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -438,7 +444,7 @@ fun FilePreviewContent(
             ) {
                 Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Secure Shred Forever (2-Pass Wipe)", fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.preview_action_shred), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -447,10 +453,15 @@ fun FilePreviewContent(
         GlassDialog(
             onDismissRequest = { showShredConfirm = false },
             icon = Icons.Rounded.WarningAmber,
-            title = "Shred File Permanently?",
+            title = stringResource(R.string.preview_shred_dialog_title),
             text = {
                 Text(
-                    "\"${file.name}\" (${Formatters.formatBytes(file.sizeBytes)}) will be overwritten with cryptographic random bytes + zeros and unlinked.\n\nThis bypasses the Recycle Bin and cannot be undone.\n\n${com.example.data.privacy.SecureShredder.FLASH_STORAGE_DISCLAIMER}",
+                    stringResource(
+                        R.string.preview_shred_dialog_body,
+                        file.name,
+                        Formatters.formatBytes(file.sizeBytes),
+                        com.example.data.privacy.SecureShredder.FLASH_STORAGE_DISCLAIMER
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -468,7 +479,7 @@ fun FilePreviewContent(
                     ),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_shred_btn")
                 ) {
-                    Text("Shred Forever")
+                    Text(stringResource(R.string.preview_shred_confirm))
                 }
             },
             dismissButton = {
@@ -477,7 +488,7 @@ fun FilePreviewContent(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("cancel_shred_btn")
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.dup_dialog_cancel))
                 }
             }
         )
@@ -628,7 +639,7 @@ private fun InlineMediaPreviewPlayer(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause preview" else "Play preview"
+                        contentDescription = stringResource(if (isPlaying) R.string.preview_pause_cd else R.string.preview_play_cd)
                     )
                 }
 
@@ -658,7 +669,7 @@ private fun InlineMediaPreviewPlayer(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = if (durationMs > 0L) Formatters.formatDuration(durationMs) else if (isVideo) "Video Preview" else "Audio Preview",
+                            text = if (durationMs > 0L) Formatters.formatDuration(durationMs) else stringResource(if (isVideo) R.string.preview_video_label else R.string.preview_audio_label),
                             style = MonoMetricStyle.copy(fontSize = 11.sp),
                             color = MaterialTheme.colorScheme.primary
                         )

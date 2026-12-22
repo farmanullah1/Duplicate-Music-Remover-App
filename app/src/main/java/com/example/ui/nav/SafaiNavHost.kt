@@ -160,6 +160,9 @@ fun SafaiNavHost(
                     if (cat != null) navController.navigateSafely("duplicates?category=$cat")
                     else navController.navigateSafely(Route.Duplicates.path)
                 },
+                onNavigateToExactDuplicates = {
+                    navController.navigateSafely("duplicates?matchType=EXACT_CONTENT")
+                },
                 onNavigateToJunk = { navController.navigateSafely(Route.Junk.path) },
                 onNavigateToStorage = { navController.navigateSafely(Route.Storage.path) },
                 onNavigateToRecycleBin = { navController.navigateSafely(Route.RecycleBin.path) },
@@ -214,20 +217,30 @@ fun SafaiNavHost(
         }
 
         composable(
-            route = "duplicates?category={category}",
-            arguments = listOf(navArgument("category") {
-                type = NavType.StringType
-                nullable = true
-                defaultValue = null
-            })
+            route = "duplicates?category={category}&matchType={matchType}",
+            arguments = listOf(
+                navArgument("category") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("matchType") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
         ) { backStackEntry ->
             val cat = backStackEntry.arguments?.getString("category")
+            val matchType = backStackEntry.arguments?.getString("matchType")
             DuplicatesScreen(
                 initialCategory = cat,
+                initialMatchType = matchType,
                 onNavigateToCompare = { groupId ->
                     navController.navigateSafely(Route.Compare.go(groupId))
                 },
                 onNavigateToScan = { navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true) },
+                onOpenHistory = { navController.navigateSafely(Route.CleanupHistory.path) },
                 onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) },
                 onShowSnackbar = { showSnackbar(it) }
@@ -397,7 +410,8 @@ fun SafaiNavHost(
                         navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
-                onShowSnackbar = { showSnackbar(it) }
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
             )
         }
 

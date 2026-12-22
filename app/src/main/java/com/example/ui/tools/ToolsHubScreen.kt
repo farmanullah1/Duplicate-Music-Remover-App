@@ -30,7 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
@@ -40,7 +43,6 @@ import com.example.data.settings.AppSettings
 import com.example.di.LocalAppContainer
 import com.example.ui.components.*
 import com.example.ui.theme.*
-import kotlinx.coroutines.flow.map
 
 private data class ToolsHubItem(
     val id: String,
@@ -66,18 +68,27 @@ fun ToolsHubScreen(
     modifier: Modifier = Modifier
 ) {
     val container = LocalAppContainer.current
-    val stats by container.statsRepository.stats.collectAsStateWithLifecycle(initialValue = null)
-    val settings by container.settingsRepository.flow.collectAsStateWithLifecycle(initialValue = AppSettings())
-    val vaultCount by container.database.vaultDao().count().collectAsStateWithLifecycle(initialValue = 0)
-    val activeRulesCount by container.database.smartRuleDao().allFlow()
-        .map { rules -> rules.count { it.enabled } }
-        .collectAsStateWithLifecycle(initialValue = 0)
+    val vm: ToolsHubViewModel = viewModel(
+        factory = remember(container) {
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    ToolsHubViewModel(
+                        statsRepository = container.statsRepository,
+                        settingsRepository = container.settingsRepository,
+                        vaultRepository = container.vaultRepository,
+                        smartRulesRepository = container.smartRulesRepository
+                    ) as T
+            }
+        }
+    )
+    val uiState by vm.uiState.collectAsStateWithLifecycle()
 
     ToolsHubContent(
-        stats = stats,
-        settings = settings,
-        vaultCount = vaultCount,
-        activeRulesCount = activeRulesCount,
+        stats = uiState.stats,
+        settings = uiState.settings,
+        vaultCount = uiState.vaultCount,
+        activeRulesCount = uiState.activeRulesCount,
         onNavigateToPrivateVault = onNavigateToPrivateVault,
         onNavigateToCompressor = onNavigateToCompressor,
         onNavigateToStudio = onNavigateToStudio,
@@ -113,8 +124,12 @@ fun ToolsHubContent(
             id = "vault",
             testTag = "tools_hub_vault_card",
             title = stringResource(R.string.vault_title),
-            subtitle = "AES-256 encrypted local safe with biometric lock",
-            metric = if (vaultCount > 0) "$vaultCount protected" else "Biometric lock",
+            subtitle = stringResource(R.string.tools_hub_vault_subtitle),
+            metric = if (vaultCount > 0) {
+                stringResource(R.string.tools_hub_vault_metric, vaultCount)
+            } else {
+                stringResource(R.string.tools_hub_vault_metric_empty)
+            },
             icon = Icons.Rounded.Lock,
             tint = Violet400,
             artworkRes = R.drawable.img_vault_shield,
@@ -123,9 +138,9 @@ fun ToolsHubContent(
         ToolsHubItem(
             id = "compressor",
             testTag = "tools_hub_compressor_card",
-            title = "Media Compressor",
-            subtitle = "Shrink photos & videos with side-by-side preview",
-            metric = "Save up to 75%",
+            title = stringResource(R.string.tools_hub_compressor_title),
+            subtitle = stringResource(R.string.tools_hub_compressor_subtitle),
+            metric = stringResource(R.string.tools_hub_compressor_metric),
             icon = Icons.Rounded.Compress,
             tint = CatImage,
             onClick = onNavigateToCompressor
@@ -133,9 +148,9 @@ fun ToolsHubContent(
         ToolsHubItem(
             id = "studio",
             testTag = "tools_hub_studio_card",
-            title = "Ringtone & Sound Studio",
-            subtitle = "Interactive synth moods, presets & WAV ringtones",
-            metric = "Offline DSP",
+            title = stringResource(R.string.tools_hub_studio_title),
+            subtitle = stringResource(R.string.tools_hub_studio_subtitle),
+            metric = stringResource(R.string.tools_hub_studio_metric),
             icon = Icons.Rounded.MusicNote,
             tint = CatAudio,
             artworkRes = R.drawable.img_sound_studio,
@@ -145,8 +160,12 @@ fun ToolsHubContent(
             id = "recycle_bin",
             testTag = "tools_hub_recycle_card",
             title = stringResource(R.string.recycle_bin_title),
-            subtitle = "Restore cleaned items or export a ZIP backup",
-            metric = if (trashCount > 0) "$trashCount items · ${Formatters.formatBytes(trashBytes)}" else "Empty",
+            subtitle = stringResource(R.string.tools_hub_recycle_subtitle),
+            metric = if (trashCount > 0) {
+                stringResource(R.string.tools_hub_recycle_metric, trashCount, Formatters.formatBytes(trashBytes))
+            } else {
+                stringResource(R.string.tools_hub_recycle_metric_empty)
+            },
             icon = Icons.Rounded.DeleteOutline,
             tint = Warning,
             onClick = onNavigateToRecycleBin
@@ -154,9 +173,9 @@ fun ToolsHubContent(
         ToolsHubItem(
             id = "smart_rules",
             testTag = "tools_hub_rules_card",
-            title = "Smart Clean Rules",
-            subtitle = "Automate safe age, folder & size cleanup rules",
-            metric = "$activeRulesCount active rules",
+            title = stringResource(R.string.tools_hub_rules_title),
+            subtitle = stringResource(R.string.tools_hub_rules_subtitle),
+            metric = stringResource(R.string.tools_hub_rules_metric, activeRulesCount),
             icon = Icons.Rounded.AutoFixHigh,
             tint = Teal400,
             onClick = onNavigateToSmartRules
@@ -164,9 +183,9 @@ fun ToolsHubContent(
         ToolsHubItem(
             id = "cleanup_history",
             testTag = "tools_hub_history_card",
-            title = "Cleanup History & Reports",
-            subtitle = "Audit freed space, undo moves & export reports",
-            metric = "${Formatters.formatBytes(totalSaved)} freed",
+            title = stringResource(R.string.tools_hub_history_title),
+            subtitle = stringResource(R.string.tools_hub_history_subtitle),
+            metric = stringResource(R.string.tools_hub_history_metric, Formatters.formatBytes(totalSaved)),
             icon = Icons.Rounded.History,
             tint = Success,
             onClick = onNavigateToCleanupHistory
@@ -175,7 +194,7 @@ fun ToolsHubContent(
 
     SafaiScreenScaffold(
         title = stringResource(R.string.tab_tools),
-        subtitle = "Vault, Studio, Compression & Automation",
+        subtitle = stringResource(R.string.tools_hub_subtitle),
         modifier = modifier
     ) { contentModifier ->
         Box(
@@ -228,7 +247,11 @@ fun ToolsHubContent(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (settings.cloudAiEnabled) "Privacy Center · Cloud AI Enabled" else "Privacy Center · 100% Offline",
+                                    text = if (settings.cloudAiEnabled) {
+                                        stringResource(R.string.tools_hub_privacy_cloud_on)
+                                    } else {
+                                        stringResource(R.string.tools_hub_privacy_offline)
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -236,7 +259,7 @@ fun ToolsHubContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Manage SAF folder grants, Cloud AI consent, diagnostics logs & appearance",
+                                    text = stringResource(R.string.tools_hub_privacy_subtitle),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
@@ -245,7 +268,7 @@ fun ToolsHubContent(
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Open Settings & Privacy Center",
+                                contentDescription = stringResource(R.string.tools_hub_privacy_open_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -253,7 +276,7 @@ fun ToolsHubContent(
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionHeader(title = "Utilities & Automation")
+                    SectionHeader(title = stringResource(R.string.tools_hub_section_title))
                 }
 
                 items(utilities, key = { it.id }) { tool ->
@@ -321,7 +344,7 @@ fun ToolsHubContent(
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Open ${tool.title}",
+                                contentDescription = stringResource(R.string.hub_open_item_cd, tool.title),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )

@@ -59,7 +59,7 @@ object PermissionHealthGuard {
                 isLowHeadroom = lowHeadroom,
                 notificationsGranted = notificationsGranted,
                 headline = "Storage Access Required",
-                detail = "Safai has no permission to read storage yet. Grant All Files Access or Media Access before scanning."
+                detail = "Safai has no permission to read storage yet. Grant Media Access, choose a folder, or optionally enable All Files Access."
             )
             lowHeadroom -> HealthGuardReport(
                 level = HealthGuardLevel.ADVISORY,
@@ -78,8 +78,8 @@ object PermissionHealthGuard {
                 availableBytes = availableBytes,
                 isLowHeadroom = false,
                 notificationsGranted = notificationsGranted,
-                headline = "Partial Photo Access Only",
-                detail = "You selected specific photos. Allow full media or All Files Access so scans don't miss hidden duplicates."
+                headline = "Selected Photo Access Active",
+                detail = "Only your chosen photos are visible. Allow full media access or pick a folder so scans can find more duplicates."
             )
             storageMode == StorageAccess.Mode.MEDIA_ONLY -> HealthGuardReport(
                 level = HealthGuardLevel.ADVISORY,
@@ -88,8 +88,8 @@ object PermissionHealthGuard {
                 availableBytes = availableBytes,
                 isLowHeadroom = false,
                 notificationsGranted = notificationsGranted,
-                headline = "Media-Only Access Active",
-                detail = "Photos, audio, and video can be scanned. Grant All Files Access for junk, APK, and document cleaning."
+                headline = "Media Access Active",
+                detail = "Photos, audio, and video can be scanned. Pick folders or optionally enable All Files Access for junk, APK, and document cleaning."
             )
             else -> HealthGuardReport(
                 level = HealthGuardLevel.READY,

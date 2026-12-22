@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.data.settings.CornerStylePreset
+import com.example.data.settings.GlassSurfacePreset
 import com.example.data.settings.LightSurfaceStyle
 
 enum class GlassSurfaceLevel {
@@ -64,14 +66,17 @@ object GlassTokens {
     ): GlassStyleSpec {
         val isDark = LocalIsDarkTheme.current
         val lightStyle = LocalLightSurfaceStyle.current
+        val glassPreset = LocalGlassSurfacePreset.current
+        val cornerPreset = LocalCornerStylePreset.current
         val highContrast = LocalHighContrast.current
         val reduceMotion = LocalReduceMotion.current
         val reduceTransparency = LocalReduceTransparency.current
         val isPowerSave = LocalIsPowerSaveMode.current
         val scheme = MaterialTheme.colorScheme
 
-        val opaqueFallback = highContrast || reduceTransparency
+        val opaqueFallback = highContrast || reduceTransparency || glassPreset == GlassSurfacePreset.SOLID
         val blurEnabled = allowBlur &&
+            glassPreset.allowBlur &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !opaqueFallback &&
             !reduceMotion &&
@@ -86,7 +91,7 @@ object GlassTokens {
             GlassSurfaceLevel.Recessed -> scheme.surfaceContainerHighest
         }
 
-        val alpha = when {
+        val baseAlpha = when {
             opaqueFallback -> 0.98f
             level == GlassSurfaceLevel.Chrome -> if (isDark) 0.84f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.86f
             level == GlassSurfaceLevel.Sheet -> if (isDark) 0.92f else 0.94f
@@ -95,6 +100,7 @@ object GlassTokens {
             level == GlassSurfaceLevel.Pill -> if (isDark) 0.82f else 0.88f
             else -> if (isDark) 0.70f else 0.80f
         }
+        val alpha = if (opaqueFallback) baseAlpha else (baseAlpha + glassPreset.alphaDelta).coerceIn(0.60f, 0.99f)
 
         val borderWidth = if (highContrast) 1.5.dp else 1.dp
         val borderColor = if (highContrast) {
@@ -115,17 +121,18 @@ object GlassTokens {
             else -> scheme.outlineVariant.copy(alpha = 0.35f)
         }
 
+        val radiusScale = cornerPreset.radiusScale
         val cornerRadius = when (level) {
-            GlassSurfaceLevel.Chrome -> ChromeCornerRadius
-            GlassSurfaceLevel.Card, GlassSurfaceLevel.TonalCard -> CardCornerRadius
+            GlassSurfaceLevel.Chrome -> (ChromeCornerRadius.value * radiusScale).dp
+            GlassSurfaceLevel.Card, GlassSurfaceLevel.TonalCard -> (CardCornerRadius.value * radiusScale).dp
             GlassSurfaceLevel.Pill -> PillCornerRadius
-            GlassSurfaceLevel.Sheet -> SheetCornerRadius
-            GlassSurfaceLevel.Recessed -> RecessedCornerRadius
+            GlassSurfaceLevel.Sheet -> (SheetCornerRadius.value * radiusScale).dp
+            GlassSurfaceLevel.Recessed -> (RecessedCornerRadius.value * radiusScale).dp
         }
 
-        val blurRadius = when (level) {
-            GlassSurfaceLevel.Sheet -> OverlayBlurRadius
-            GlassSurfaceLevel.Chrome -> ChromeBlurRadius
+        val blurRadius = when {
+            level == GlassSurfaceLevel.Sheet -> OverlayBlurRadius
+            level == GlassSurfaceLevel.Chrome -> ChromeBlurRadius
             else -> 0.dp
         }
 

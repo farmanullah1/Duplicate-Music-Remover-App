@@ -9,11 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.Formatters
 import com.example.domain.model.DuplicateGroupUi
 import com.example.domain.model.MediaCategory
@@ -27,6 +29,7 @@ import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
+import java.util.Locale
 
 @Composable
 internal fun ComparisonMatrixCard(
@@ -37,7 +40,7 @@ internal fun ComparisonMatrixCard(
     val files = group.files.map { it.file }
     SafaiCard {
         Text(
-            text = "Detailed Comparison Matrix",
+            text = stringResource(R.string.compare_matrix_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold
         )
@@ -65,7 +68,7 @@ internal fun ComparisonMatrixCard(
                 "Megapixels",
                 files.map {
                     val mp = ((it.width ?: 0) * (it.height ?: 0)) / 1_000_000f
-                    if (mp > 0) String.format("%.1f MP", mp) else "—"
+                    if (mp > 0) String.format(Locale.getDefault(), "%.1f MP", mp) else "—"
                 },
                 bestIndex = files.indices.maxByOrNull { (files[it].width ?: 0) * (files[it].height ?: 0) },
                 monospaced = true
@@ -73,8 +76,31 @@ internal fun ComparisonMatrixCard(
         }
 
         if (group.category == MediaCategory.VIDEO) {
-            MatrixRow("Resolution", files.map { if ((it.width ?: 0) > 0) "${it.width}×${it.height}" else "—" }, monospaced = true)
+            val pixelAreas = files.map { (it.width ?: 0).toLong() * (it.height ?: 0).toLong() }
+            val bestPixels = pixelAreas.maxOrNull()?.takeIf { it > 0L }
+            val bestResIdx = bestPixels?.let { maxP -> pixelAreas.indexOfFirst { it == maxP }.takeIf { it >= 0 } }
+            val bitrates = files.map { it.bitrateKbps ?: 0 }
+            val bestBr = bitrates.maxOrNull()?.takeIf { it > 0 }
+            val bestBrIdx = bestBr?.let { maxB -> bitrates.indexOfFirst { it == maxB }.takeIf { it >= 0 } }
+
+            MatrixRow(
+                "Resolution",
+                files.map { if ((it.width ?: 0) > 0 && (it.height ?: 0) > 0) "${it.width}×${it.height}" else "—" },
+                bestIndex = bestResIdx,
+                monospaced = true
+            )
+            MatrixRow(
+                "Bitrate",
+                files.map { if ((it.bitrateKbps ?: 0) > 0) "${it.bitrateKbps} kbps" else "—" },
+                bestIndex = bestBrIdx,
+                monospaced = true
+            )
             MatrixRow("Duration", files.map { Formatters.formatDuration(it.durationMs ?: 0L) }, monospaced = true)
+            MatrixRow("Format", files.map { it.extension.uppercase(Locale.ROOT).ifBlank { "—" } })
+        }
+
+        if (group.category == MediaCategory.DOCUMENT) {
+            MatrixRow("Format", files.map { it.extension.uppercase(Locale.ROOT).ifBlank { "—" } })
         }
 
         MatrixRow("File Fingerprint", files.map { it.fullHash?.take(10)?.plus("…") ?: "—" }, monospaced = true)
@@ -148,12 +174,14 @@ internal fun CompareConfirmCleanDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.DeleteOutline,
-        title = "Move to Recycle Bin?",
+        title = stringResource(R.string.compare_clean_dialog_title),
         text = {
             Text(
-                "Are you sure you want to move " + filesToRemove.size + " file(s) (" +
-                    Formatters.formatBytes(bytesToFree) +
-                    ") to the Recycle Bin? You can restore them anytime within 30 days."
+                stringResource(
+                    R.string.compare_clean_dialog_body,
+                    filesToRemove.size,
+                    Formatters.formatBytes(bytesToFree)
+                )
             )
         },
         confirmButton = {
@@ -166,7 +194,7 @@ internal fun CompareConfirmCleanDialog(
                     contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
-                Text("Clean Files")
+                Text(stringResource(R.string.compare_clean_dialog_btn))
             }
         },
         dismissButton = {
@@ -175,7 +203,7 @@ internal fun CompareConfirmCleanDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.dup_dialog_cancel))
             }
         }
     )

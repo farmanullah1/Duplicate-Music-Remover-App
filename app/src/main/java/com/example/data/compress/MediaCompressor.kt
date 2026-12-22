@@ -27,10 +27,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
@@ -78,10 +81,99 @@ data class CompressionResult(
 
 class MediaCompressor(
     private val context: Context,
-    private val recycleBinManager: RecycleBinManager
+    private val recycleBinManager: RecycleBinManager,
+    private val settingsRepository: com.example.data.settings.SettingsRepository? = null
 ) {
     companion object {
         const val VIDEO_MIN_BYTES = 15_000_000L
+
+        /**
+         * Moves or copies [tempOutput] into [targetFile] and verifies exact [expectedSize]
+         * before removing or replacing [originalFile], avoiding data loss on write failure.
+         */
+        internal fun promoteCompressedOutput(
+            tempOutput: File,
+            originalFile: File,
+            targetFile: File,
+            expectedSize: Long,
+            backupAlreadyTaken: Boolean
+        ) {
+            if (expectedSize <= 0L || !tempOutput.exists() || tempOutput.length() != expectedSize) {
+                throw IOException("Compressed output is missing or incomplete")
+            }
+            if (targetFile != originalFile) {
+                try {
+                    tempOutput.copyTo(targetFile, overwrite = true)
+                    if (targetFile.length() != expectedSize) {
+                        throw IOException("Failed to verify compressed output")
+                    }
+                } catch (t: Throwable) {
+                    runCatching { targetFile.delete() }
+                    throw t
+                }
+                if (!backupAlreadyTaken && originalFile.exists()) {
+                    runCatching { originalFile.delete() }
+                }
+                return
+            }
+
+            if (backupAlreadyTaken || !originalFile.exists()) {
+                tempOutput.copyTo(targetFile, overwrite = true)
+                if (targetFile.length() != expectedSize) {
+                    throw IOException("Failed to verify compressed output")
+                }
+                return
+            }
+
+            val parent = targetFile.parentFile
+            if (parent == null) {
+                tempOutput.copyTo(targetFile, overwrite = true)
+                if (targetFile.length() != expectedSize) {
+                    throw IOException("Failed to verify compressed output")
+                }
+                return
+            }
+
+            val sameDir = runCatching { tempOutput.parentFile?.canonicalFile == parent.canonicalFile }
+                .getOrDefault(false)
+            val staged = if (sameDir) {
+                tempOutput
+            } else {
+                File(parent, ".safai_comp_stage_${UUID.randomUUID()}.tmp")
+            }
+            val rollback = File(parent, ".safai_comp_rollback_${UUID.randomUUID()}.tmp")
+            var movedOriginal = false
+            try {
+                if (!sameDir) {
+                    tempOutput.copyTo(staged, overwrite = true)
+                    if (staged.length() != expectedSize) {
+                        throw IOException("Failed to stage compressed output")
+                    }
+                }
+                if (!originalFile.renameTo(rollback)) {
+                    throw IOException("Could not stage original file before replacement")
+                }
+                movedOriginal = true
+                if (!staged.renameTo(targetFile) || targetFile.length() != expectedSize) {
+                    runCatching { targetFile.delete() }
+                    rollback.renameTo(targetFile)
+                    movedOriginal = false
+                    throw IOException("Could not replace original file with compressed output")
+                }
+            } catch (t: Throwable) {
+                if (movedOriginal && rollback.exists() && !targetFile.exists()) {
+                    runCatching { rollback.renameTo(targetFile) }
+                }
+                throw t
+            } finally {
+                if (!sameDir && staged.exists()) {
+                    runCatching { staged.delete() }
+                }
+                if (rollback.exists() && targetFile.exists() && targetFile.length() == expectedSize) {
+                    runCatching { rollback.delete() }
+                }
+            }
+        }
     }
 
     /**
@@ -143,21 +235,30 @@ class MediaCompressor(
             }
             val bitmap = BitmapFactory.decodeFile(originalFile.absolutePath, decodeOpts) ?: return@runCatching null
 
-            val outW = bitmap.width
-            val outH = bitmap.height
+            val outW: Int
+            val outH: Int
             val previewOut = File(context.cacheDir, "comp_preview.webp")
-            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSY
-            } else {
-                @Suppress("DEPRECATION")
-                Bitmap.CompressFormat.WEBP
+            val compressedOk = try {
+                outW = bitmap.width
+                outH = bitmap.height
+                val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSY
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+                FileOutputStream(previewOut).use { out ->
+                    bitmap.compress(format, quality.coerceIn(10, 100), out)
+                }
+            } finally {
+                bitmap.recycle()
             }
-            FileOutputStream(previewOut).use { out ->
-                bitmap.compress(format, quality.coerceIn(10, 100), out)
-            }
-            bitmap.recycle()
 
             val previewBytes = previewOut.length()
+            if (!compressedOk || previewBytes <= 0L) {
+                runCatching { previewOut.delete() }
+                return@runCatching null
+            }
             val savings = (originalSize - previewBytes).coerceAtLeast(0L)
             val previewMedia = file.copy(
                 path = previewOut.absolutePath,
@@ -177,6 +278,7 @@ class MediaCompressor(
                 estimatedSavingsBytes = savings
             )
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             android.util.Log.w("MediaCompressor", "Preview failed for ${file.name}", err)
         }.getOrNull()
     }
@@ -191,6 +293,17 @@ class MediaCompressor(
         maxDimension: Int = 2048,
         backupToRecycleBin: Boolean = true
     ): CompressionResult = withContext(Dispatchers.IO) {
+        val protectedFolders = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+        if (com.example.core.ProtectedPathMatcher.isProtected(file.path, protectedFolders)) {
+            return@withContext CompressionResult(
+                originalPath = file.path,
+                originalSizeBytes = file.sizeBytes,
+                newSizeBytes = file.sizeBytes,
+                freedBytes = 0L,
+                success = false,
+                errorMessage = "Protected folder cannot be overwritten"
+            )
+        }
         val originalFile = File(file.path)
         if (!originalFile.exists() || !originalFile.canWrite()) {
             return@withContext CompressionResult(
@@ -203,6 +316,7 @@ class MediaCompressor(
             )
         }
 
+        var tempFile: File? = null
         try {
             val originalSize = originalFile.length()
 
@@ -231,7 +345,8 @@ class MediaCompressor(
                 ?: return@withContext CompressionResult(file.path, originalSize, originalSize, 0L, false, "Decoding failed")
 
             // 4. Compress to temporary file
-            val tempFile = File(originalFile.parentFile ?: context.cacheDir, "comp_${System.currentTimeMillis()}_${originalFile.name}")
+            val outTemp = File(originalFile.parentFile ?: context.cacheDir, "comp_${System.currentTimeMillis()}_${originalFile.name}")
+            tempFile = outTemp
             val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Bitmap.CompressFormat.WEBP_LOSSY
             } else {
@@ -239,15 +354,27 @@ class MediaCompressor(
                 Bitmap.CompressFormat.WEBP
             }
 
-            FileOutputStream(tempFile).use { out ->
-                bitmap.compress(format, quality, out)
+            val compressedOk = try {
+                FileOutputStream(outTemp).use { out ->
+                    bitmap.compress(format, quality.coerceIn(10, 100), out)
+                }
+            } finally {
+                bitmap.recycle()
             }
-            bitmap.recycle()
 
-            val compressedSize = tempFile.length()
+            val compressedSize = outTemp.length()
+            if (!compressedOk || compressedSize <= 0L) {
+                return@withContext CompressionResult(
+                    originalPath = file.path,
+                    originalSizeBytes = originalSize,
+                    newSizeBytes = originalSize,
+                    freedBytes = 0L,
+                    success = false,
+                    errorMessage = "Image compression produced an empty output"
+                )
+            }
             if (compressedSize >= originalSize) {
                 // If compression didn't save space, keep original
-                tempFile.delete()
                 return@withContext CompressionResult(
                     originalPath = file.path,
                     originalSizeBytes = originalSize,
@@ -262,7 +389,6 @@ class MediaCompressor(
             if (backupToRecycleBin) {
                 when (val backupOutcome = recycleBinManager.moveToTrash(file)) {
                     is com.example.data.trash.TrashOutcome.Fail -> {
-                        tempFile.delete()
                         return@withContext CompressionResult(
                             originalPath = file.path,
                             originalSizeBytes = originalSize,
@@ -272,13 +398,29 @@ class MediaCompressor(
                             errorMessage = "Recycle Bin backup failed: ${backupOutcome.reason}"
                         )
                     }
+                    is com.example.data.trash.TrashOutcome.RequiresUserConsent -> {
+                        recycleBinManager.discardStaged(backupOutcome)
+                        return@withContext CompressionResult(
+                            originalPath = file.path,
+                            originalSizeBytes = originalSize,
+                            newSizeBytes = originalSize,
+                            freedBytes = 0L,
+                            success = false,
+                            errorMessage = "System delete confirmation required before replacing original"
+                        )
+                    }
                     is com.example.data.trash.TrashOutcome.Ok -> Unit
                 }
             }
 
-            // 6. Replace original with compressed file
-            tempFile.copyTo(originalFile, overwrite = true)
-            tempFile.delete()
+            // 6. Replace original with verified compressed file
+            promoteCompressedOutput(
+                tempOutput = outTemp,
+                originalFile = originalFile,
+                targetFile = originalFile,
+                expectedSize = compressedSize,
+                backupAlreadyTaken = backupToRecycleBin
+            )
 
             val freed = (originalSize - compressedSize).coerceAtLeast(0L)
             CompressionResult(
@@ -288,6 +430,8 @@ class MediaCompressor(
                 freedBytes = freed,
                 success = true
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             CompressionResult(
                 originalPath = file.path,
@@ -297,6 +441,8 @@ class MediaCompressor(
                 success = false,
                 errorMessage = e.localizedMessage ?: "Compression failed"
             )
+        } finally {
+            runCatching { tempFile?.delete() }
         }
     }
 
@@ -312,6 +458,17 @@ class MediaCompressor(
         onProgress: (Float) -> Unit = {},
         onRegisterCancel: ((() -> Unit) -> Unit)? = null
     ): CompressionResult = withContext(Dispatchers.IO) {
+        val protectedFolders = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
+        if (com.example.core.ProtectedPathMatcher.isProtected(file.path, protectedFolders)) {
+            return@withContext CompressionResult(
+                originalPath = file.path,
+                originalSizeBytes = file.sizeBytes,
+                newSizeBytes = file.sizeBytes,
+                freedBytes = 0L,
+                success = false,
+                errorMessage = "Protected folder cannot be overwritten"
+            )
+        }
         val originalFile = File(file.path)
         if (!originalFile.exists() || !originalFile.canWrite()) {
             return@withContext CompressionResult(
@@ -398,13 +555,28 @@ class MediaCompressor(
                             errorMessage = "Recycle Bin backup failed: ${backupOutcome.reason}"
                         )
                     }
+                    is com.example.data.trash.TrashOutcome.RequiresUserConsent -> {
+                        recycleBinManager.discardStaged(backupOutcome)
+                        return@withContext CompressionResult(
+                            originalPath = file.path,
+                            originalSizeBytes = originalSize,
+                            newSizeBytes = originalSize,
+                            freedBytes = 0L,
+                            success = false,
+                            errorMessage = "System delete confirmation required before replacing original"
+                        )
+                    }
                     is com.example.data.trash.TrashOutcome.Ok -> Unit
                 }
-            } else if (targetFile != originalFile) {
-                originalFile.delete()
             }
 
-            tempOutput.copyTo(targetFile, overwrite = true)
+            promoteCompressedOutput(
+                tempOutput = tempOutput,
+                originalFile = originalFile,
+                targetFile = targetFile,
+                expectedSize = compressedSize,
+                backupAlreadyTaken = backupToRecycleBin
+            )
             runCatching {
                 MediaScannerConnection.scanFile(context, arrayOf(targetFile.absolutePath), arrayOf("video/mp4"), null)
             }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import com.example.R
 import com.example.core.Formatters
 import com.example.data.settings.AppSettings
 import com.example.data.settings.DuplicateRulePreset
+import com.example.data.settings.SettingsRepository
 import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafetyBadgeChip
@@ -321,6 +323,18 @@ internal fun AutoCleanRulesCard(
                 SettingSwitchRow("Enable weekly Smart Auto-Clean (charging & idle)", settings.autoCleanWeekly) {
                     onUpdateSettings { s -> s.copy(autoCleanWeekly = it) }
                 }
+                SettingSwitchRow(
+                    title = stringResource(R.string.settings_rules_preview_title),
+                    checked = settings.autoCleanRequireRuleApproval
+                ) {
+                    onUpdateSettings { s -> s.copy(autoCleanRequireRuleApproval = it) }
+                }
+                Text(
+                    text = stringResource(R.string.settings_rules_preview_sub),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = Spacing.xs)
+                )
                 SettingSwitchRow("Temp logs & residual crash files", settings.autoCleanTempLogs) {
                     onUpdateSettings { s -> s.copy(autoCleanTempLogs = it) }
                 }
@@ -487,7 +501,9 @@ internal fun VaultDisguiseCard(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     onConfigurePins: () -> Unit,
-    onDisableDisguise: () -> Unit
+    onDisableDisguise: () -> Unit,
+    onSelectBackupCadence: (Int) -> Unit = {},
+    onSelectVaultAutoLockSeconds: (Int) -> Unit = {}
 ) {
     SafaiCard(tonal = true, modifier = Modifier.animateContentSize()) {
         CollapsibleSectionHeader(
@@ -541,6 +557,56 @@ internal fun VaultDisguiseCard(
                         }
                     }
                 }
+                Spacer(Modifier.height(Spacing.xs))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(Spacing.xxs))
+                val statusLabel = if (settings.lastVaultBackupAtMs > 0L) {
+                    stringResource(R.string.vault_backup_last_date, Formatters.formatDate(settings.lastVaultBackupAtMs))
+                } else {
+                    stringResource(R.string.vault_backup_never_short)
+                }
+                Text(
+                    text = stringResource(R.string.vault_backup_cadence_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.vault_backup_cadence_sub, statusLabel),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    SettingsRepository.VAULT_BACKUP_CADENCE_OPTIONS.forEach { days ->
+                        val selected = settings.vaultBackupReminderDays == days
+                        val label = if (days == 0) {
+                            stringResource(R.string.vault_backup_cadence_off)
+                        } else {
+                            stringResource(R.string.vault_backup_cadence_days, days)
+                        }
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectBackupCadence(days) },
+                            label = { Text(label, maxLines = 1) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(selected),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("vault_backup_cadence_$days")
+                        )
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(Spacing.xxs))
+                SettingsVaultAutoLockSection(
+                    selectedSeconds = settings.vaultAutoLockSeconds,
+                    onSelectSeconds = onSelectVaultAutoLockSeconds
+                )
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.example.ui.folders
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Refresh
@@ -40,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +53,7 @@ import com.example.core.Formatters
 import com.example.core.HealthGuardLevel
 import com.example.core.HealthGuardReport
 import com.example.core.PermissionHealthGuard
+import com.example.core.PersistedSafGrant
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
 import com.example.data.cleaner.QuickFolderItem
@@ -113,19 +118,49 @@ fun QuickFolderCleanerScreen(
     var showConfirmDialog by remember { mutableStateOf(false) }
     var archivePreview by remember { mutableStateOf<ZipArchivePreview?>(null) }
     var previewItem by remember { mutableStateOf<QuickFolderItem?>(null) }
+    var safGrants by remember { mutableStateOf<List<PersistedSafGrant>>(emptyList()) }
+    val hasFullAccess = StorageAccess.mode(context) == StorageAccess.Mode.FULL
 
-    fun requestScan() {
+    fun requestScan(grantsSnapshot: List<PersistedSafGrant> = safGrants) {
         val report = PermissionHealthGuard.inspect(context)
-        if (report.level == HealthGuardLevel.READY) {
+        if (report.level == HealthGuardLevel.READY || grantsSnapshot.isNotEmpty()) {
             viewModel.scan()
         } else {
             guardReport = report
         }
     }
 
+    val safTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val persisted = StorageAccess.persistTreeGrant(context, uri)
+            val updated = StorageAccess.persistedSafGrants(context)
+            safGrants = updated
+            if (persisted) {
+                val display = StorageAccess.describeTreeUri(uri)
+                val added = updated.firstOrNull { it.uriString == uri.toString() }
+                onShowSnackbar(
+                    if (added?.isWritePermitted == false) {
+                        context.getString(R.string.saf_snack_added_readonly, display)
+                    } else {
+                        context.getString(R.string.saf_snack_added, display)
+                    }
+                )
+                viewModel.scan()
+            } else {
+                onShowSnackbar(context.getString(R.string.saf_snack_failed))
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            StorageAccess.persistedSafGrants(context)
+        }
+        safGrants = loaded
         if (!uiState.hasScanned) {
-            requestScan()
+            requestScan(loaded)
         }
     }
 
@@ -172,14 +207,24 @@ fun QuickFolderCleanerScreen(
                     haptics.tap()
                     requestScan()
                 }
+            ),
+            TopBarOverflowAction(
+                id = "quick_folders_add_saf",
+                label = stringResource(R.string.saf_add_folder_btn),
+                icon = Icons.Rounded.CreateNewFolder,
+                onClick = {
+                    haptics.tap()
+                    safTreeLauncher.launch(null)
+                }
             )
         ),
         actions = {
-            if (uiState.visibleItems.isNotEmpty()) {
+            val deletableVisibleCount = uiState.visibleItems.count { it.canDelete }
+            if (deletableVisibleCount > 0) {
                 IconButton(
                     onClick = {
                         haptics.tap()
-                        if (uiState.selectedPaths.size == uiState.visibleItems.size) {
+                        if (uiState.selectedPaths.size == deletableVisibleCount) {
                             viewModel.clearSelection()
                         } else {
                             viewModel.selectAllVisible()
@@ -258,25 +303,36 @@ fun QuickFolderCleanerScreen(
             }
         )
     ) { contentModifier ->
-        val sourceOptions = remember(uiState.allItems, uiState.countsBySource) {
-            listOf(
-                QuickFilterOption(QuickFolderSourceFilter.ALL, "All", uiState.allItems.size),
-                QuickFilterOption(
-                    QuickFolderSourceFilter.WHATSAPP,
-                    "WhatsApp",
-                    uiState.countsBySource[QuickFolderSource.WHATSAPP] ?: 0
-                ),
-                QuickFilterOption(
-                    QuickFolderSourceFilter.DOWNLOADS,
-                    "Downloads",
-                    uiState.countsBySource[QuickFolderSource.DOWNLOADS] ?: 0
-                ),
-                QuickFilterOption(
-                    QuickFolderSourceFilter.SCREENSHOTS,
-                    "Screenshots",
-                    uiState.countsBySource[QuickFolderSource.SCREENSHOTS] ?: 0
+        val grantedBucketLabel = stringResource(R.string.saf_quick_bucket_granted)
+        val sourceOptions = remember(uiState.allItems, uiState.countsBySource, safGrants.size, grantedBucketLabel) {
+            buildList {
+                add(QuickFilterOption(QuickFolderSourceFilter.ALL, "All", uiState.allItems.size))
+                add(
+                    QuickFilterOption(
+                        QuickFolderSourceFilter.WHATSAPP,
+                        "WhatsApp",
+                        uiState.countsBySource[QuickFolderSource.WHATSAPP] ?: 0
+                    )
                 )
-            )
+                add(
+                    QuickFilterOption(
+                        QuickFolderSourceFilter.DOWNLOADS,
+                        "Downloads",
+                        uiState.countsBySource[QuickFolderSource.DOWNLOADS] ?: 0
+                    )
+                )
+                add(
+                    QuickFilterOption(
+                        QuickFolderSourceFilter.SCREENSHOTS,
+                        "Screenshots",
+                        uiState.countsBySource[QuickFolderSource.SCREENSHOTS] ?: 0
+                    )
+                )
+                val grantedCount = uiState.countsBySource[QuickFolderSource.GRANTED] ?: 0
+                if (grantedCount > 0 || safGrants.isNotEmpty()) {
+                    add(QuickFilterOption(QuickFolderSourceFilter.GRANTED, grantedBucketLabel, grantedCount))
+                }
+            }
         }
         val ageOptions = remember {
             QuickFolderAgeFilter.entries.map { QuickFilterOption(it, it.label) }
@@ -349,6 +405,7 @@ fun QuickFolderCleanerScreen(
                                 QuickFolderSource.WHATSAPP -> "WhatsApp Media"
                                 QuickFolderSource.DOWNLOADS -> "Downloads"
                                 QuickFolderSource.SCREENSHOTS -> "Screenshots"
+                                QuickFolderSource.GRANTED -> grantedBucketLabel
                             }
                             stickyHeader(key = "header_${src.name}") {
                                 SafaiStickyHeader(
@@ -415,6 +472,12 @@ fun QuickFolderCleanerScreen(
                         showReset = false,
                         onReset = {}
                     )
+                    if (!hasFullAccess || safGrants.isNotEmpty()) {
+                        QuickFolderSafBannerCard(
+                            safGrantCount = safGrants.size,
+                            onAddFolder = { safTreeLauncher.launch(null) }
+                        )
+                    }
                     if (uiState.visibleItems.isNotEmpty()) {
                         QuickFolderSummaryCard(totalVisibleBytes, uiState.visibleItems.size)
                     }
@@ -441,6 +504,12 @@ fun QuickFolderCleanerScreen(
                         showReset = false,
                         onReset = {}
                     )
+                    if (!hasFullAccess || safGrants.isNotEmpty()) {
+                        QuickFolderSafBannerCard(
+                            safGrantCount = safGrants.size,
+                            onAddFolder = { safTreeLauncher.launch(null) }
+                        )
+                    }
                     if (uiState.visibleItems.isNotEmpty() && !uiState.isScanning) {
                         QuickFolderSummaryCard(totalVisibleBytes, uiState.visibleItems.size)
                     }
@@ -508,32 +577,36 @@ fun QuickFolderCleanerScreen(
                 val res = SafeFileActions.shareFile(context, File(activePreview.file.path), activePreview.file.mime, c.diagnosticsLogger, uriString = activePreview.file.uri)
                 if (!res.success && res.message != null) onShowSnackbar(res.message)
             },
-            onRename = { newName ->
-                viewModel.renameItem(activePreview, newName, onShowSnackbar)
-            },
-            onMoveToTrash = {
-                viewModel.trashSingle(activePreview) { summary ->
-                    if (summary.count > 0) {
-                        onShowSnackbarWithAction(
-                            "Moved ${activePreview.file.name} to Recycle Bin",
-                            "Undo"
-                        ) {
-                            viewModel.undoTrash(summary.trashedIds) { restored ->
-                                onShowSnackbar("Restored $restored file(s)")
+            onRename = if (!activePreview.isSaf) {
+                { newName -> viewModel.renameItem(activePreview, newName, onShowSnackbar) }
+            } else null,
+            onMoveToTrash = if (activePreview.canDelete) {
+                {
+                    viewModel.trashSingle(activePreview) { summary ->
+                        if (summary.count > 0) {
+                            onShowSnackbarWithAction(
+                                "Moved ${activePreview.file.name} to Recycle Bin",
+                                "Undo"
+                            ) {
+                                viewModel.undoTrash(summary.trashedIds) { restored ->
+                                    onShowSnackbar("Restored $restored file(s)")
+                                }
                             }
                         }
                     }
                 }
-            },
-            onSecureShred = {
-                viewModel.shredSingle(activePreview) { shredRes ->
-                    if (shredRes.shreddedCount > 0) {
-                        onShowSnackbar("Securely shredded ${activePreview.file.name}")
-                    } else {
-                        onShowSnackbar(shredRes.failures.firstOrNull() ?: "Could not shred ${activePreview.file.name}")
+            } else null,
+            onSecureShred = if (!activePreview.isSaf && activePreview.canDelete) {
+                {
+                    viewModel.shredSingle(activePreview) { shredRes ->
+                        if (shredRes.shreddedCount > 0) {
+                            onShowSnackbar("Securely shredded ${activePreview.file.name}")
+                        } else {
+                            onShowSnackbar(shredRes.failures.firstOrNull() ?: "Could not shred ${activePreview.file.name}")
+                        }
                     }
                 }
-            }
+            } else null
         )
     }
 

@@ -18,11 +18,14 @@ class FileOps(private val ctx: Context) {
                 val stream = ctx.contentResolver.openInputStream(Uri.parse(f.uri))
                 if (stream != null) return stream
             } catch (e: Exception) {
-                // fallback to direct path
+                android.util.Log.w("FileOps", "ContentResolver openInputStream failed for ${f.uri}; falling back to direct path", e)
             }
         }
         return FileInputStream(f.path)
     }
+
+    fun createDeleteRequest(uris: List<Uri>): android.content.IntentSender? =
+        ScopedDeleteCoordinator.buildDeleteIntentSender(ctx, uris)
 
     fun freeBytes(): Long = StorageVolumeStats.availableBytes(ctx, defaultFreeBytes = 0L)
 

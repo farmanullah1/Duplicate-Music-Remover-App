@@ -5,7 +5,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
+import com.example.core.ContextStringResolver
 import com.example.core.DiagnosticsLogger
+import com.example.core.StringResolver
 import com.example.data.db.AppDatabase
 import com.example.data.inspector.ApkAndDownloadInspector
 import com.example.data.junk.JunkScanner
@@ -28,6 +30,7 @@ import com.example.data.settings.SettingsRepository
 import com.example.data.storage.StorageAnalyzer
 import com.example.data.trash.FileOps
 import com.example.data.trash.RecycleBinManager
+import com.example.data.trash.ScopedDeleteCoordinator
 import com.example.data.vault.VaultCryptoManager
 import com.example.data.vault.VaultRepository
 import com.example.domain.usecase.ComputeStorageDiffUseCase
@@ -85,6 +88,8 @@ interface AppContainer {
     val burstShotDetector: BurstShotDetector
     val folderZipArchiver: FolderZipArchiver
     val secureShredder: SecureShredder
+    val scopedDeleteCoordinator: ScopedDeleteCoordinator
+    val stringResolver: StringResolver
     val ioDispatcher: CoroutineDispatcher
     val defaultDispatcher: CoroutineDispatcher
 }
@@ -115,6 +120,14 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
 
     override val diagnosticsLogger: DiagnosticsLogger by lazy {
         DiagnosticsLogger(context.filesDir)
+    }
+
+    override val stringResolver: StringResolver by lazy {
+        ContextStringResolver(context)
+    }
+
+    override val scopedDeleteCoordinator: ScopedDeleteCoordinator by lazy {
+        ScopedDeleteCoordinator()
     }
 
     override val settingsRepository: SettingsRepository by lazy {
@@ -166,7 +179,8 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             ctx = context,
             dao = database.recycleBinDao(),
             fileOps = fileOps,
-            io = ioDispatcher
+            io = ioDispatcher,
+            scopedDeletePrompter = scopedDeleteCoordinator
         )
     }
 
@@ -187,7 +201,7 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
     }
 
     override val quickFolderScanner: com.example.data.cleaner.QuickFolderScanner by lazy {
-        com.example.data.cleaner.QuickFolderScanner(ioDispatcher)
+        com.example.data.cleaner.QuickFolderScanner(ioDispatcher, context)
     }
 
     override val vaultCryptoManager: VaultCryptoManager by lazy {
@@ -251,7 +265,10 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             scanSessionDao = database.scanSessionDao(),
             recycleBinDao = database.recycleBinDao(),
             io = ioDispatcher,
-            onStorageChanged = { com.example.widget.WidgetUpdater.updateAll(context) }
+            onStorageChanged = { com.example.widget.WidgetUpdater.updateAll(context) },
+            context = context,
+            settingsRepository = settingsRepository,
+            scopedDeletePrompter = scopedDeleteCoordinator
         )
     }
 
@@ -268,7 +285,8 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             statsRepository = statsRepository,
             diagnostics = diagnosticsLogger,
             io = ioDispatcher,
-            onStorageChanged = { com.example.widget.WidgetUpdater.updateAll(context) }
+            onStorageChanged = { com.example.widget.WidgetUpdater.updateAll(context) },
+            scopedDeletePrompter = scopedDeleteCoordinator
         )
     }
 
@@ -301,7 +319,8 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             context = context,
             recycleBinManager = recycleBinManager,
             diagnostics = diagnosticsLogger,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            settingsRepository = settingsRepository
         )
     }
 
@@ -376,7 +395,8 @@ class DefaultAppContainer(override val context: Context) : AppContainer {
             duplicateDao = database.duplicateDao(),
             cleanupHistoryRepository = cleanupHistoryRepository,
             diagnostics = diagnosticsLogger,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            settingsRepository = settingsRepository
         )
     }
 }

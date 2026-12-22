@@ -182,7 +182,7 @@ internal fun StorageTreemapTabContent(
     uiState: StorageUiState,
     onRequestAnalyze: () -> Unit,
     onPreviewFile: (MediaFile) -> Unit,
-    onMoveNodeToTrash: (String, (Int, List<Long>) -> Unit) -> Unit,
+    onMoveNodeToTrash: (String, (StorageTrashSummary) -> Unit) -> Unit,
     onArchiveFolder: (String, File, (ZipArchiveResult) -> Unit) -> Unit,
     onUndoTrash: (List<Long>, (Int) -> Unit) -> Unit,
     onShowSnackbar: (String) -> Unit,
@@ -241,15 +241,16 @@ internal fun StorageTreemapTabContent(
                         )
                     },
                     onDeleteFile = { node ->
-                        onMoveNodeToTrash(node.path) { count, ids ->
-                            if (count > 0 && ids.isNotEmpty()) {
-                                onShowSnackbarWithAction("Moved ${node.name} to Recycle Bin", "Undo") {
-                                    onUndoTrash(ids) { restored ->
+                        onMoveNodeToTrash(node.path) { summary ->
+                            val msg = formatStorageTrashFeedback(summary, singleLabel = node.name)
+                            if (summary.movedCount > 0 && summary.trashIds.isNotEmpty()) {
+                                onShowSnackbarWithAction(msg, "Undo") {
+                                    onUndoTrash(summary.trashIds) { restored ->
                                         onShowSnackbar("Restored $restored item(s)")
                                     }
                                 }
                             } else {
-                                onShowSnackbar("Moved ${node.name} to Recycle Bin")
+                                onShowSnackbar(msg)
                             }
                         }
                     },

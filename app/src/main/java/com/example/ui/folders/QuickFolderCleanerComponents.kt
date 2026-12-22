@@ -6,12 +6,16 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.FolderZip
@@ -29,11 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.Formatters
 import com.example.data.cleaner.QuickFolderItem
 import com.example.data.cleaner.ZipArchivePreview
@@ -43,10 +49,12 @@ import com.example.ui.components.OneTapIgnoreFolderButton
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.components.ThumbnailImage
+import com.example.ui.junk.SafInlineBadge
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
+import com.example.ui.theme.Warning
 import java.io.File
 
 @Composable
@@ -88,6 +96,59 @@ internal fun QuickFolderSummaryCard(
                 }
             }
             SafetyBadgeChip(text = "Safe Trash", tint = Success)
+        }
+    }
+}
+
+@Composable
+internal fun QuickFolderSafBannerCard(
+    safGrantCount: Int,
+    onAddFolder: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SafaiCard(
+        tonal = true,
+        modifier = modifier.testTag("quick_folders_saf_banner")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            IconBadge(
+                icon = Icons.Rounded.CreateNewFolder,
+                tint = MaterialTheme.colorScheme.primary,
+                size = 38.dp
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (safGrantCount > 0) {
+                        stringResource(R.string.saf_grants_count_badge, safGrantCount)
+                    } else {
+                        stringResource(R.string.saf_quick_banner_title)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.saf_quick_banner_desc),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Button(
+                onClick = onAddFolder,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("quick_folders_add_saf_btn")
+            ) {
+                Text(stringResource(R.string.saf_add_folder_btn), maxLines = 1)
+            }
         }
     }
 }
@@ -202,7 +263,7 @@ internal fun QuickFolderItemRow(
             .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
             .combinedClickable(
                 onClick = onPreview,
-                onLongClick = onToggleSelect
+                onLongClick = if (item.canDelete) onToggleSelect else null
             )
             .semantics(mergeDescendants = true) {},
         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
@@ -218,8 +279,9 @@ internal fun QuickFolderItemRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() }
+                checked = selected && item.canDelete,
+                onCheckedChange = { if (item.canDelete) onToggleSelect() },
+                enabled = item.canDelete
             )
             ThumbnailImage(file = item.file, size = 48.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -252,6 +314,18 @@ internal fun QuickFolderItemRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (item.isSaf) {
+                        SafInlineBadge(
+                            label = stringResource(R.string.saf_badge_label),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (!item.canDelete) {
+                        SafInlineBadge(
+                            label = stringResource(R.string.saf_readonly_badge),
+                            tint = Warning
+                        )
+                    }
                 }
             }
             OneTapIgnoreFolderButton(
@@ -261,12 +335,17 @@ internal fun QuickFolderItemRow(
             )
             IconButton(
                 onClick = onToggleSelect,
+                enabled = item.canDelete,
                 modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Select for cleanup",
-                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    contentDescription = if (item.canDelete) "Select for cleanup" else stringResource(R.string.saf_readonly_hint),
+                    tint = when {
+                        !item.canDelete -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        selected -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
         }

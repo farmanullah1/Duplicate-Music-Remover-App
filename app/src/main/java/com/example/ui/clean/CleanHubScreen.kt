@@ -32,14 +32,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.core.Formatters
 import com.example.data.repository.HomeStats
-import com.example.data.scan.ScanState
-import com.example.data.scan.ScanStateHolder
 import com.example.di.LocalAppContainer
 import com.example.domain.model.MediaCategory
 import com.example.ui.components.*
@@ -69,12 +70,20 @@ fun CleanHubScreen(
     modifier: Modifier = Modifier
 ) {
     val container = LocalAppContainer.current
-    val stats by container.statsRepository.stats.collectAsStateWithLifecycle(initialValue = null)
-    val scanState by ScanStateHolder.state.collectAsStateWithLifecycle()
+    val vm: CleanHubViewModel = viewModel(
+        factory = remember(container) {
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    CleanHubViewModel(statsRepository = container.statsRepository) as T
+            }
+        }
+    )
+    val uiState by vm.uiState.collectAsStateWithLifecycle()
 
     CleanHubContent(
-        stats = stats,
-        isScanning = scanState is ScanState.Running,
+        stats = uiState.stats,
+        isScanning = uiState.isScanning,
         onSmartClean = onSmartClean,
         onNavigateToDuplicates = onNavigateToDuplicates,
         onNavigateToPhotoAudit = onNavigateToPhotoAudit,
@@ -113,9 +122,13 @@ fun CleanHubContent(
         CleanHubToolItem(
             id = "duplicates",
             testTag = "clean_hub_duplicates_card",
-            title = "Duplicates Finder",
-            subtitle = "Exact, similar photos & acoustic matches",
-            metric = if (duplicateGroups > 0) "$duplicateGroups sets · ${Formatters.formatBytes(reclaimable)}" else "Review sets",
+            title = stringResource(R.string.clean_hub_duplicates_title),
+            subtitle = stringResource(R.string.clean_hub_duplicates_subtitle),
+            metric = if (duplicateGroups > 0) {
+                stringResource(R.string.clean_hub_duplicates_metric, duplicateGroups, Formatters.formatBytes(reclaimable))
+            } else {
+                stringResource(R.string.clean_hub_duplicates_metric_empty)
+            },
             icon = Icons.Rounded.ContentCopy,
             tint = CatAudio,
             onClick = { onNavigateToDuplicates(null) }
@@ -124,8 +137,12 @@ fun CleanHubContent(
             id = "photo_audit",
             testTag = "clean_hub_audit_card",
             title = stringResource(R.string.photo_audit_title),
-            subtitle = "Swipe blurry, dark & burst shots cleanly",
-            metric = if (imageCount > 0) "$imageCount photos" else "Triage photos",
+            subtitle = stringResource(R.string.clean_hub_audit_subtitle),
+            metric = if (imageCount > 0) {
+                stringResource(R.string.clean_hub_audit_metric, imageCount)
+            } else {
+                stringResource(R.string.clean_hub_audit_metric_empty)
+            },
             icon = Icons.Rounded.PhotoFilter,
             tint = CatImage,
             onClick = onNavigateToPhotoAudit
@@ -133,9 +150,9 @@ fun CleanHubContent(
         CleanHubToolItem(
             id = "junk",
             testTag = "clean_hub_junk_card",
-            title = "Junk & Temp Cleaner",
-            subtitle = "Leftover logs, empty folders & large files",
-            metric = "Inspect clutter",
+            title = stringResource(R.string.clean_hub_junk_title),
+            subtitle = stringResource(R.string.clean_hub_junk_subtitle),
+            metric = stringResource(R.string.clean_hub_junk_metric),
             icon = Icons.Rounded.DeleteSweep,
             tint = CatArchive,
             onClick = onNavigateToJunk
@@ -143,9 +160,9 @@ fun CleanHubContent(
         CleanHubToolItem(
             id = "quick_folders",
             testTag = "clean_hub_folders_card",
-            title = "Quick Folder Cleaner",
-            subtitle = "Downloads, Screenshots & media folders",
-            metric = "Browse folders",
+            title = stringResource(R.string.clean_hub_folders_title),
+            subtitle = stringResource(R.string.clean_hub_folders_subtitle),
+            metric = stringResource(R.string.clean_hub_folders_metric),
             icon = Icons.Rounded.FolderSpecial,
             tint = Teal400,
             onClick = onNavigateToQuickFolders
@@ -153,9 +170,9 @@ fun CleanHubContent(
         CleanHubToolItem(
             id = "social",
             testTag = "clean_hub_social_card",
-            title = "WhatsApp & Social",
-            subtitle = "Sent media, statuses, voice notes & GIFs",
-            metric = "Clean chats",
+            title = stringResource(R.string.clean_hub_social_title),
+            subtitle = stringResource(R.string.clean_hub_social_subtitle),
+            metric = stringResource(R.string.clean_hub_social_metric),
             icon = Icons.Rounded.Forum,
             tint = Success,
             onClick = onNavigateToSocialCleaner
@@ -164,8 +181,12 @@ fun CleanHubContent(
             id = "apk",
             testTag = "clean_hub_apk_card",
             title = stringResource(R.string.apk_inspector_title),
-            subtitle = "Stale installers & old downloads",
-            metric = if (apkCount > 0) "$apkCount APKs" else "Inspect APKs",
+            subtitle = stringResource(R.string.clean_hub_apk_subtitle),
+            metric = if (apkCount > 0) {
+                stringResource(R.string.clean_hub_apk_metric, apkCount)
+            } else {
+                stringResource(R.string.clean_hub_apk_metric_empty)
+            },
             icon = Icons.Rounded.Android,
             tint = CatApk,
             onClick = onNavigateToApkInspector
@@ -174,7 +195,11 @@ fun CleanHubContent(
 
     SafaiScreenScaffold(
         title = stringResource(R.string.tab_clean),
-        subtitle = if (hasScanned) "Smart Clean & Specialized Cleaners" else "Run a scan for live duplicate metrics",
+        subtitle = if (hasScanned) {
+            stringResource(R.string.clean_hub_subtitle_scanned)
+        } else {
+            stringResource(R.string.clean_hub_subtitle_unscanned)
+        },
         modifier = modifier
     ) { contentModifier ->
         Box(
@@ -245,7 +270,7 @@ fun CleanHubContent(
                                     ) {
                                         Box(modifier = Modifier.weight(1f)) {
                                             SafetyBadgeChip(
-                                                text = "Recycle Bin Safe",
+                                                text = stringResource(R.string.clean_hub_recycle_safe_badge),
                                                 icon = Icons.Rounded.VerifiedUser,
                                                 tint = Color.White
                                             )
@@ -276,7 +301,11 @@ fun CleanHubContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 GlassButton(
-                                    text = if (isScanning) "Scanning…" else stringResource(R.string.home_smart_clean_button),
+                                    text = if (isScanning) {
+                                        stringResource(R.string.clean_hub_scanning_btn)
+                                    } else {
+                                        stringResource(R.string.home_smart_clean_button)
+                                    },
                                     icon = Icons.Rounded.AutoAwesome,
                                     onClick = onSmartClean,
                                     enabled = !isScanning,
@@ -299,7 +328,7 @@ fun CleanHubContent(
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionHeader(title = "Cleaners & Triage")
+                    SectionHeader(title = stringResource(R.string.clean_hub_section_title))
                 }
 
                 items(tools, key = { it.id }) { tool ->
@@ -341,7 +370,7 @@ fun CleanHubContent(
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Open ${tool.title}",
+                                contentDescription = stringResource(R.string.hub_open_item_cd, tool.title),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )

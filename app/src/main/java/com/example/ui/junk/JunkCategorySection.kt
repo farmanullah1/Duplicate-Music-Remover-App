@@ -1,6 +1,7 @@
 package com.example.ui.junk
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,16 +30,19 @@ import com.example.ui.components.*
 import com.example.ui.theme.*
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun JunkCleanupTabContent(
     context: Context,
     appContainer: AppContainer,
     hasFullAccess: Boolean,
+    safGrantCount: Int = 0,
     isScanning: Boolean,
     scanningDir: String,
     categories: List<JunkCategoryResult>,
     selectedKinds: Set<JunkKind>,
     onRequestJunkScan: () -> Unit,
+    onAddSafFolder: () -> Unit = {},
     onToggleCategory: (JunkKind) -> Unit,
     onCleanSingleCategory: (JunkKind, (Long) -> Unit) -> Unit,
     onNavigateToQuickFolders: () -> Unit,
@@ -47,23 +51,68 @@ internal fun JunkCleanupTabContent(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
-        if (!hasFullAccess) {
-            PermissionCard(
-                title = stringResource(R.string.perm_all_files_title),
-                text = stringResource(R.string.junk_all_files_desc),
-                buttonLabel = stringResource(R.string.perm_all_files_button),
-                onClick = {
-                    val res = com.example.core.SafeFileActions.openSystemIntent(
-                        context = context,
-                        primaryIntent = StorageAccess.allFilesIntent(context),
-                        fallbackIntent = StorageAccess.appDetailsIntent(context),
-                        diagnostics = appContainer.diagnosticsLogger,
-                        errorMessage = "Could not open storage permission settings"
+        if (!hasFullAccess && safGrantCount == 0 && categories.isEmpty() && !isScanning) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
+                item {
+                    SafaiCard(
+                        tonal = true,
+                        modifier = Modifier.testTag("junk_saf_banner_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        ) {
+                            IconBadge(Icons.Rounded.CreateNewFolder, MaterialTheme.colorScheme.primary, size = 40.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.saf_junk_banner_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = stringResource(R.string.saf_junk_banner_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(Spacing.sm))
+                        Button(
+                            onClick = onAddSafFolder,
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("junk_add_saf_folder_btn")
+                        ) {
+                            Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.saf_add_folder_btn), maxLines = 1)
+                        }
+                    }
+                }
+                item {
+                    PermissionCard(
+                        title = stringResource(R.string.perm_all_files_title),
+                        text = stringResource(R.string.junk_all_files_desc),
+                        buttonLabel = stringResource(R.string.perm_all_files_button),
+                        onClick = {
+                            val res = com.example.core.SafeFileActions.openSystemIntent(
+                                context = context,
+                                primaryIntent = StorageAccess.allFilesIntent(context),
+                                fallbackIntent = StorageAccess.appDetailsIntent(context),
+                                diagnostics = appContainer.diagnosticsLogger,
+                                errorMessage = "Could not open storage permission settings"
+                            )
+                            if (!res.success && res.message != null) onShowSnackbar(res.message)
+                        }
                     )
-                    if (!res.success && res.message != null) onShowSnackbar(res.message)
-                },
-                modifier = Modifier.padding(Spacing.md)
-            )
+                }
+            }
         } else if (categories.isEmpty() && !isScanning) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -245,20 +294,50 @@ internal fun JunkCleanupTabContent(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(Modifier.height(6.dp))
-                            SafetyBadgeChip(
-                                text = stringResource(R.string.junk_safe_badge),
-                                tint = Success
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                            ) {
+                                SafetyBadgeChip(
+                                    text = stringResource(R.string.junk_safe_badge),
+                                    tint = Success
+                                )
+                                if (safGrantCount > 0) {
+                                    SafetyBadgeChip(
+                                        text = stringResource(R.string.saf_grants_count_badge, safGrantCount),
+                                        icon = Icons.Rounded.FolderOpen,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                         }
-                        OutlinedButton(
-                            onClick = onRequestJunkScan,
-                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(Sizes.iconSm))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_rescan), maxLines = 1)
+                            OutlinedButton(
+                                onClick = onRequestJunkScan,
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(Sizes.iconSm))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.action_rescan), maxLines = 1)
+                            }
+                            if (!hasFullAccess || safGrantCount > 0) {
+                                TextButton(
+                                    onClick = onAddSafFolder,
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("junk_summary_add_saf_btn")
+                                ) {
+                                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.saf_add_folder_btn), maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
@@ -419,6 +498,10 @@ internal fun JunkCategoryCard(
         else -> Triple(category.kind.name, Icons.Rounded.CleaningServices, CatOther)
     }
 
+    val deletableCount = remember(category.items) { category.items.count { it.canDelete } }
+    val readOnlyCount = category.items.size - deletableCount
+    val allReadOnly = category.items.isNotEmpty() && deletableCount == 0
+
     SafaiCard(tonal = true) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -430,7 +513,11 @@ internal fun JunkCategoryCard(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 modifier = Modifier.weight(1f)
             ) {
-                Checkbox(checked = isSelected, onCheckedChange = { onToggle() })
+                Checkbox(
+                    checked = isSelected && !allReadOnly,
+                    onCheckedChange = { onToggle() },
+                    enabled = !allReadOnly
+                )
                 IconBadge(icon = icon, tint = color, size = 40.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -486,6 +573,7 @@ internal fun JunkCategoryCard(
                     )
                     OutlinedButton(
                         onClick = { onCleanCategory(category.kind) },
+                        enabled = !allReadOnly,
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier.heightIn(min = 48.dp)
@@ -500,6 +588,15 @@ internal fun JunkCategoryCard(
                     }
                 }
                 Spacer(Modifier.height(Spacing.xs))
+            }
+
+            if (readOnlyCount > 0) {
+                Text(
+                    text = stringResource(R.string.saf_readonly_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Warning,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -525,10 +622,23 @@ internal fun JunkCategoryCard(
                             Text(
                                 text = File(item.path).name.ifEmpty { item.path },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (item.canDelete) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
+                            if (item.isSaf) {
+                                SafInlineBadge(
+                                    label = stringResource(R.string.saf_badge_label),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (!item.canDelete) {
+                                SafInlineBadge(
+                                    label = stringResource(R.string.saf_readonly_badge),
+                                    tint = Warning
+                                )
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -551,5 +661,25 @@ internal fun JunkCategoryCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SafInlineBadge(
+    label: String,
+    tint: androidx.compose.ui.graphics.Color
+) {
+    Surface(
+        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+        color = tint.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.35f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+            color = tint,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+        )
     }
 }

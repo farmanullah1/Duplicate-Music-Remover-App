@@ -184,6 +184,7 @@ class PhotoAuditViewModel(
                 val results = stripper.inspect(targets)
                 _exifAuditResults.value = results.filter { it.sensitiveTagCount > 0 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "EXIF inspect failed", e)
             } finally {
                 _isExifBusy.value = false
@@ -207,6 +208,7 @@ class PhotoAuditViewModel(
                 val results = stripper.inspect(targets)
                 _exifAuditResults.value = results.filter { it.sensitiveTagCount > 0 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "Bulk EXIF inspect failed", e)
             } finally {
                 _isExifBusy.value = false
@@ -225,6 +227,7 @@ class PhotoAuditViewModel(
                 statsRepository.refresh()
                 onDone(summary)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "EXIF strip failed", e)
                 onDone(ExifStripSummary(0, 0, paths.size, emptyList(), listOf(e.localizedMessage ?: "Failed")))
             } finally {
@@ -352,6 +355,7 @@ class PhotoAuditViewModel(
                 applyFilter(_filter.value)
                 onDone(res.succeeded.size, res.bytes, ids, null)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val msg = e.localizedMessage ?: "Burst clean failed"
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed cleaning burst shots", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Burst Clean Error", msg)
@@ -490,6 +494,7 @@ class PhotoAuditViewModel(
                 loadCandidates()
                 onComplete(indexed)
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Offline OCR indexing failed", e)
                 onComplete(0)
             } finally {
@@ -564,6 +569,25 @@ class PhotoAuditViewModel(
         onStaged(toStage.size)
     }
 
+    fun stageCandidates(paths: Set<String>, onStaged: (Int) -> Unit) {
+        if (paths.isEmpty()) {
+            onStaged(0)
+            return
+        }
+        val currentDeck = _deck.value
+        val toStage = currentDeck.filter { it.file.path in paths }
+        if (toStage.isEmpty()) {
+            onStaged(0)
+            return
+        }
+        val stagedPaths = toStage.map { it.file.path }.toSet()
+        _deck.value = currentDeck.filterNot { it.file.path in stagedPaths }
+        _stagedTrash.value = _stagedTrash.value + toStage
+        _history.value = _history.value + toStage.map { AuditHistoryStep(it, SwipeDecision.TRASH) }
+        _hasAnyHistory.value = true
+        onStaged(toStage.size)
+    }
+
     fun swipeTop(decision: SwipeDecision, onFeedback: (String) -> Unit) {
         val currentDeck = _deck.value
         val top = currentDeck.firstOrNull() ?: return
@@ -596,6 +620,10 @@ class PhotoAuditViewModel(
                             }
                         }
                     } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) {
+                            _deck.value = listOf(top) + _deck.value
+                            throw e
+                        }
                         _deck.value = listOf(top) + _deck.value
                         _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.VAULT, "Could not lock photo", e)
                             ?: UiError(DiagnosticsSubsystem.VAULT, "Vault Error", e.localizedMessage ?: "Failed")
@@ -698,6 +726,7 @@ class PhotoAuditViewModel(
                 onTrashed(movedCount, movedBytes, movedIds)
                 loadCandidates()
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val err = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Failed moving audited photos", e)
                     ?: UiError(DiagnosticsSubsystem.TRASH, "Recycle Bin Error", e.localizedMessage ?: "Failed")
                 _errorState.value = err

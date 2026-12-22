@@ -22,8 +22,11 @@ import com.example.domain.model.JunkCategoryResult
 import com.example.domain.model.MatchType
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import java.io.File
+import kotlin.coroutines.coroutineContext
 
 data class SmartPlan(
     val exactDuplicateFiles: List<MediaFile>,
@@ -109,12 +112,13 @@ class SmartCleanUseCase(
         // 2. Safe junk categories (protected-path filtered)
         val allJunk = runCatching { junkScanner.scan(settings) { _ -> } }
             .onFailure { err ->
+                if (err is CancellationException) throw err
                 diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "Smart Clean junk scan partial", err.localizedMessage)
             }
             .getOrDefault(emptyList())
 
         val safeJunk = allJunk.filter { it.preselected }.mapNotNull { cat ->
-            val filteredItems = cat.items.filter { allowPath(it.path) }
+            val filteredItems = cat.items.filter { it.canDelete && allowPath(it.path) }
             if (filteredItems.isEmpty()) null
             else cat.copy(items = filteredItems, totalBytes = filteredItems.sumOf { it.sizeBytes })
         }
@@ -124,6 +128,7 @@ class SmartCleanUseCase(
         val oldApks = runCatching {
             apkInspector?.inspect(settings)?.apks.orEmpty()
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "Smart Clean APK scan skipped", err.localizedMessage)
         }.getOrDefault(emptyList()).filter { apk ->
             (apk.isSupersededDuplicate || apk.isCorrupt || apk.ageDays >= apkDays) && allowPath(apk.path)
@@ -134,15 +139,17 @@ class SmartCleanUseCase(
         val staleQuick = runCatching {
             quickFolderScanner?.scan()?.items.orEmpty()
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "Smart Clean Quick Folders skipped", err.localizedMessage)
         }.getOrDefault(emptyList()).filter { item ->
-            item.ageDays >= staleDays && allowPath(item.file.path)
+            item.canDelete && item.ageDays >= staleDays && allowPath(item.file.path)
         }
 
         // 5. Ephemeral Social status/sticker/sent caches
         val socialCaches = runCatching {
             socialMediaScanner?.scan()?.categories?.values?.flatMap { it.items }.orEmpty()
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             diagnostics?.logWarning(DiagnosticsSubsystem.SCAN, "Smart Clean Social cache skipped", err.localizedMessage)
         }.getOrDefault(emptyList()).filter { item ->
             (item.category == SocialCategory.STATUS_CACHE || item.category == SocialCategory.SENT_DUPLICATES) &&
@@ -348,14 +355,14 @@ class SmartCleanUseCase(
         if (safeCleanupUseCase != null) {
             val junkCandidates = plan.junk.flatMap { cat ->
                 cat.items
-                    .filter { it.path in selectedPaths }
+                    .filter { it.canDelete && it.path in selectedPaths }
                     .map { item ->
                         val f = File(item.path)
                         CleanupCandidate(
                             file = MediaFile(
                                 path = item.path,
                                 name = f.name.ifBlank { item.kind.name },
-                                sizeBytes = if (item.isDir && f.isDirectory) {
+                                sizeBytes = if (item.isDir && item.uri == null && !item.path.startsWith("content://") && f.isDirectory) {
                                     f.walkTopDown().filter { it.isFile }.sumOf { it.length() }.coerceAtLeast(item.sizeBytes)
                                 } else {
                                     item.sizeBytes
@@ -363,7 +370,8 @@ class SmartCleanUseCase(
                                 modifiedMs = item.modifiedMs,
                                 category = MediaCategory.OTHER,
                                 mime = null,
-                                extension = f.extension.lowercase()
+                                extension = f.extension.lowercase(),
+                                uri = item.uri
                             ),
                             groupId = 0L,
                             isDirectory = item.isDir,
@@ -388,6 +396,7 @@ class SmartCleanUseCase(
         } else {
             for (junkCat in plan.junk) {
                 for (item in junkCat.items) {
+                    coroutineContext.ensureActive()
                     if (item.path !in selectedPaths) continue
                     if (ProtectedPathMatcher.isProtected(item.path, protectedFolders)) {
                         junkFailed.add("${File(item.path).name}: Protected folder")
@@ -396,17 +405,31 @@ class SmartCleanUseCase(
                     runCatching {
                         val f = File(item.path)
                         if (f.exists()) {
-                            val size = f.length().coerceAtLeast(item.sizeBytes)
-                            val removed = if (item.isDir) f.deleteRecursively() else f.delete()
-                            if (removed) {
-                                junkFreed += size
-                                junkRemovedCount++
-                                if (junkRemovedNames.size < 4) junkRemovedNames.add(f.name)
+                            if (item.isDir && f.isDirectory) {
+                                val res = ProtectedPathMatcher.deleteTreeRespectingProtected(f, protectedFolders)
+                                if (res.fullyDeleted || res.deletedBytes > 0L) {
+                                    junkFreed += res.deletedBytes
+                                    junkRemovedCount++
+                                    if (junkRemovedNames.size < 4) junkRemovedNames.add(f.name)
+                                }
+                                if (res.skippedProtected) {
+                                    junkFailed.add("${f.name}: Contains protected folder")
+                                } else if (!res.fullyDeleted) {
+                                    junkFailed.add("${f.name}: Could not remove junk item")
+                                }
                             } else {
-                                junkFailed.add("${f.name}: Could not remove junk item")
+                                val size = f.length().coerceAtLeast(item.sizeBytes)
+                                if (f.delete()) {
+                                    junkFreed += size
+                                    junkRemovedCount++
+                                    if (junkRemovedNames.size < 4) junkRemovedNames.add(f.name)
+                                } else {
+                                    junkFailed.add("${f.name}: Could not remove junk item")
+                                }
                             }
                         }
                     }.onFailure { err ->
+                        if (err is CancellationException) throw err
                         val name = File(item.path).name
                         junkFailed.add("$name: ${err.localizedMessage ?: "Cleanup failed"}")
                         diagnostics?.logWarning(
@@ -441,6 +464,8 @@ class SmartCleanUseCase(
                     movedToTrashBytes = trashedResult.bytes,
                     actionType = actionType
                 )
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
             }
         }
 

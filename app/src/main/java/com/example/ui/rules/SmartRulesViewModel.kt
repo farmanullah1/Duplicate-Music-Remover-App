@@ -6,14 +6,20 @@ import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
 import com.example.core.UiError
 import com.example.data.db.SmartRuleEntity
+import com.example.data.rules.ApprovedSafeRulesResult
 import com.example.data.rules.RuleExecuteOutcome
+import com.example.data.rules.RulePreviewDigest
 import com.example.data.rules.SmartRuleMatchResult
 import com.example.data.rules.SmartRulesRepository
+import com.example.data.settings.AppSettings
+import com.example.data.settings.SettingsRepository
+import com.example.data.trash.RecycleBinManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -21,8 +27,13 @@ typealias SmartCleanRulesViewModel = SmartRulesViewModel
 
 class SmartRulesViewModel(
     private val repository: SmartRulesRepository,
-    private val diagnostics: DiagnosticsLogger? = null
+    private val diagnostics: DiagnosticsLogger? = null,
+    private val settingsRepository: SettingsRepository? = null,
+    private val recycleBinManager: RecycleBinManager? = null
 ) : ViewModel() {
+
+    val settings: StateFlow<AppSettings> = (settingsRepository?.flow ?: flowOf(AppSettings()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
 
     val rules: StateFlow<List<SmartRuleEntity>> = repository.rulesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -164,6 +175,73 @@ class SmartRulesViewModel(
                 )
             } finally {
                 _isBusy.value = false
+            }
+        }
+    }
+
+    fun setRequirePreviewApproval(required: Boolean) {
+        val repo = settingsRepository ?: return
+        viewModelScope.launch {
+            repo.update { it.copy(autoCleanRequireRuleApproval = required) }
+        }
+    }
+
+    fun runAutoCleanPreviewDigest(onDone: (RulePreviewDigest) -> Unit) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val digest = repository.buildAutoCleanDigest(persist = true)
+                _previews.value = _previews.value + digest.previewsByRuleId
+                onDone(digest)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.SCAN, "Could not preview weekly rules", e)
+                    ?: UiError(DiagnosticsSubsystem.SCAN, "Preview Failed", e.localizedMessage ?: "Failed to preview rules")
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun approveSafeRulesDigest(digestId: Long, onDone: (ApprovedSafeRulesResult) -> Unit) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val result = repository.executeApprovedSafeRules(digestId)
+                val refreshed = HashMap<Long, SmartRuleMatchResult>()
+                for (rule in rules.value) {
+                    refreshed[rule.id] = repository.previewRule(rule)
+                }
+                _previews.value = refreshed
+                onDone(result)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Safe rule approval failed", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Approval Failed", e.localizedMessage ?: "Could not run safe rules")
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun dismissPendingDigest(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.dismissPendingDigest()
+            onDone()
+        }
+    }
+
+    fun undoTrash(ids: List<Long>, onDone: (Int) -> Unit) {
+        val manager = recycleBinManager ?: return
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val res = manager.restore(ids)
+                onDone(res.restored)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _errorState.value = diagnostics?.logError(DiagnosticsSubsystem.TRASH, "Undo restore failed", e)
+                    ?: UiError(DiagnosticsSubsystem.TRASH, "Undo Failed", e.localizedMessage ?: "Restore failed")
             }
         }
     }

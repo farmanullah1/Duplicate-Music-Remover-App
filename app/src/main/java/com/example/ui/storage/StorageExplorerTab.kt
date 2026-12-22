@@ -64,7 +64,7 @@ internal fun StorageExplorerTabContent(
     onToggleNodeSelection: (String) -> Unit,
     onSetNodeSelected: (String, Boolean) -> Unit,
     onRenameNode: (String, String, (String) -> Unit) -> Unit,
-    onMoveNodeToTrash: (String, (Int, List<Long>) -> Unit) -> Unit,
+    onMoveNodeToTrash: (String, (StorageTrashSummary) -> Unit) -> Unit,
     onUndoTrash: (List<Long>, (Int) -> Unit) -> Unit,
     onShowSnackbar: (String) -> Unit,
     onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit,
@@ -168,7 +168,7 @@ internal fun StorageExplorerTabContent(
                             colors = AssistChipDefaults.assistChipColors(
                                 containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                             ),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -377,14 +377,15 @@ internal fun StorageExplorerTabContent(
                                     onSetPreviewingFile(null)
                                 },
                                 onMoveToTrash = {
-                                    onMoveNodeToTrash(previewingFile.path) { count, ids ->
-                                        onSetPreviewingFile(null)
-                                        if (count > 0 && ids.isNotEmpty()) {
-                                            onShowSnackbarWithAction("Moved ${previewingFile.name} to Recycle Bin", "Undo") {
-                                                onUndoTrash(ids) { restored -> onShowSnackbar("Restored $restored item(s)") }
+                                    onMoveNodeToTrash(previewingFile.path) { summary ->
+                                        if (summary.movedCount > 0) onSetPreviewingFile(null)
+                                        val msg = formatStorageTrashFeedback(summary, singleLabel = previewingFile.name)
+                                        if (summary.movedCount > 0 && summary.trashIds.isNotEmpty()) {
+                                            onShowSnackbarWithAction(msg, "Undo") {
+                                                onUndoTrash(summary.trashIds) { restored -> onShowSnackbar("Restored $restored item(s)") }
                                             }
                                         } else {
-                                            onShowSnackbar("Moved ${previewingFile.name} to Recycle Bin")
+                                            onShowSnackbar(msg)
                                         }
                                     }
                                 },

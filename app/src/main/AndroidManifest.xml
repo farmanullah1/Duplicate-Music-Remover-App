@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <!-- Needed to scan/clean documents, junk, and all folders (user grants in system settings) -->
+    <!-- Optional: enables scanning/cleaning non-media documents, junk, and all folders when the user grants All Files Access in system settings -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
@@ -37,13 +37,16 @@
     <application
         android:name=".SafaiApp"
         android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:requestLegacyExternalStorage="true"
-        android:theme="@style/Theme.Safai">
+        android:theme="@style/Theme.Safai"
+        tools:targetApi="33">
 
         <activity
             android:name=".MainActivity"
@@ -106,6 +109,14 @@
                 android:name="android.service.quicksettings.TILE_CATEGORY"
                 android:value="android.service.quicksettings.CATEGORY_UTILITIES" />
         </service>
+
+        <receiver
+            android:name=".service.RuleApprovalReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".service.DigestActionReceiver"
+            android:exported="false" />
 
         <!-- Widgets -->
         <receiver

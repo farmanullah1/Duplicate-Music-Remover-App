@@ -11,12 +11,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,16 +54,19 @@ import com.example.data.settings.DuplicateRulePreset
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.domain.model.DuplicateGroupUi
+import com.example.domain.model.MatchType
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FastScrollThumb
+import com.example.ui.components.KeyboardShortcutsDialog
 import com.example.ui.components.QuickFilterOption
 import com.example.ui.components.SafaiScreenScaffold
 import com.example.ui.components.SelectionBottomBar
 import com.example.ui.components.TopBarOverflowAction
 import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.rangeDragSelectable
+import com.example.ui.components.rememberIsWideLayout
 import com.example.ui.components.safaiKeyboardShortcuts
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.rememberSafaiHaptics
@@ -73,6 +84,8 @@ fun DuplicatesScreen(
     onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit,
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
+    initialMatchType: String? = null,
+    onOpenHistory: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     viewModel: DuplicatesViewModel = run {
         val c = LocalAppContainer.current
@@ -92,13 +105,18 @@ fun DuplicatesScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val pendingPresetPreview by viewModel.pendingPresetPreview.collectAsStateWithLifecycle()
+    val canUndoSelection by viewModel.canUndoSelection.collectAsStateWithLifecycle()
+    val lastCleanedTrashIds by viewModel.lastCleanedTrashIds.collectAsStateWithLifecycle()
     val scanState by ScanStateHolder.state.collectAsStateWithLifecycle()
     val settings by appContainer.settingsRepository.flow.collectAsStateWithLifecycle(
         initialValue = AppSettings()
     )
     val coroutineScope = rememberCoroutineScope()
+    val isWide = rememberIsWideLayout()
 
     var showBatchMenu by remember { mutableStateOf(false) }
+    var showShortcutsDialog by remember { mutableStateOf(false) }
+    var selectedCompareGroupId by rememberSaveable { mutableLongStateOf(-1L) }
     var previewingFile by remember { mutableStateOf<MediaFile?>(null) }
     var fileToEditMetadata by remember { mutableStateOf<MediaFile?>(null) }
     var groupToConfirmClean by remember { mutableStateOf<DuplicateGroupUi?>(null) }
@@ -108,6 +126,24 @@ fun DuplicatesScreen(
     var batchAudioTargetFiles by remember { mutableStateOf<List<MediaFile>>(emptyList()) }
     var isSearchFocused by remember { mutableStateOf(false) }
     var pendingAiGroupForConsent by remember { mutableStateOf<DuplicateGroupUi?>(null) }
+
+    val handleUndo: () -> Unit = {
+        if (canUndoSelection && viewModel.undoLastSelection()) {
+            onShowSnackbar(context.getString(R.string.dup_selection_undone))
+        } else if (lastCleanedTrashIds.isNotEmpty()) {
+            val ids = lastCleanedTrashIds
+            viewModel.undoTrash(ids)
+            onShowSnackbar(context.getString(R.string.dup_restored_snack, ids.size))
+        }
+    }
+
+    val activeCompareGroup = remember(uiState.filteredGroups, selectedCompareGroupId) {
+        uiState.filteredGroups.firstOrNull { it.id == selectedCompareGroupId }
+            ?: uiState.filteredGroups.firstOrNull()
+    }
+    val activeCompareIndex = remember(uiState.filteredGroups, activeCompareGroup) {
+        if (activeCompareGroup == null) -1 else uiState.filteredGroups.indexOfFirst { it.id == activeCompareGroup.id }
+    }
 
     val exoPlayer = remember {
         runCatching {
@@ -151,10 +187,17 @@ fun DuplicatesScreen(
         }
     }
 
+    LaunchedEffect(initialMatchType) {
+        if (!initialMatchType.isNullOrBlank()) {
+            val parsed = runCatching { MatchType.valueOf(initialMatchType) }.getOrNull()
+            viewModel.setMatchType(parsed)
+        }
+    }
+
     SafaiScreenScaffold(
         title = stringResource(R.string.tab_duplicates),
         subtitle = if (uiState.allGroups.isNotEmpty()) {
-            "${uiState.filteredGroups.size} sets · ${Formatters.formatBytes(uiState.totalReclaimable)} reclaimable"
+            stringResource(R.string.dup_subtitle_sets, uiState.filteredGroups.size, Formatters.formatBytes(uiState.totalReclaimable))
         } else null,
         overflowActions = listOf(
             TopBarOverflowAction(
@@ -174,9 +217,29 @@ fun DuplicatesScreen(
                 label = stringResource(R.string.dup_sort_name),
                 icon = Icons.AutoMirrored.Rounded.Sort,
                 onClick = { viewModel.setSort(DupSort.NAME) }
+            ),
+            TopBarOverflowAction(
+                id = "dup_history",
+                label = stringResource(R.string.dup_history_cd),
+                icon = Icons.Rounded.History,
+                onClick = onOpenHistory
+            ),
+            TopBarOverflowAction(
+                id = "dup_shortcuts",
+                label = stringResource(R.string.shortcuts_dialog_title),
+                icon = Icons.Rounded.Keyboard,
+                onClick = { showShortcutsDialog = true }
             )
         ),
         actions = {
+            if (canUndoSelection || lastCleanedTrashIds.isNotEmpty()) {
+                IconButton(
+                    onClick = handleUndo,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.dup_undo_cd))
+                }
+            }
             if (uiState.allGroups.isNotEmpty()) {
                 Box {
                     IconButton(onClick = { showBatchMenu = true }, modifier = Modifier.size(48.dp)) {
@@ -220,15 +283,29 @@ fun DuplicatesScreen(
         },
         modifier = modifier.safaiKeyboardShortcuts(
             onSelectAll = viewModel::selectAllDuplicates,
+            onUndo = handleUndo,
+            onMoveFocus = { delta ->
+                val list = uiState.filteredGroups
+                if (list.isNotEmpty()) {
+                    val cur = activeCompareIndex.coerceAtLeast(0)
+                    val next = (cur + delta).coerceIn(0, list.lastIndex)
+                    selectedCompareGroupId = list[next].id
+                }
+            },
+            onOpenFocused = {
+                activeCompareGroup?.let { g -> onNavigateToCompare(g.id) }
+            },
             onDeleteSelection = {
                 if (uiState.totalSelectedCount > 0 && scanState !is ScanState.Running) {
                     viewModel.setReviewSheetOpen(true)
                 }
             },
             onEscape = {
-                if (uiState.searchQuery.isNotEmpty()) viewModel.setSearchQuery("")
+                if (showShortcutsDialog) showShortcutsDialog = false
+                else if (uiState.searchQuery.isNotEmpty()) viewModel.setSearchQuery("")
                 else if (uiState.totalSelectedCount > 0) viewModel.deselectAllDuplicates()
             },
+            onShowShortcuts = { showShortcutsDialog = true },
             isTextInputActive = {
                 isSearchFocused ||
                     fileToEditMetadata != null ||
@@ -279,6 +356,7 @@ fun DuplicatesScreen(
                 }
             }
             val hasFilters = uiState.selectedCategory != null ||
+                uiState.selectedMatchType != null ||
                 uiState.searchQuery.isNotEmpty() ||
                 !uiState.selectedFormatFilter.isNullOrBlank() ||
                 uiState.confidenceFilter.size < 3
@@ -296,7 +374,7 @@ fun DuplicatesScreen(
 
             val handleCleanGroupClick: (DuplicateGroupUi) -> Unit = { group ->
                 if (scanState is ScanState.Running) {
-                    onShowSnackbar("Wait for the scan to finish")
+                    onShowSnackbar(context.getString(R.string.dup_wait_scan))
                 } else {
                     groupToConfirmClean = group
                 }
@@ -304,7 +382,10 @@ fun DuplicatesScreen(
 
             val handleNotDuplicate: (DuplicateGroupUi) -> Unit = { group ->
                 viewModel.markNotDuplicate(group) { undoFn ->
-                    onShowSnackbarWithAction("Won't show these together again", "Undo") {
+                    onShowSnackbarWithAction(
+                        context.getString(R.string.dup_not_dup_snack),
+                        context.getString(R.string.dup_undo_label)
+                    ) {
                         coroutineScope.launch { undoFn() }
                     }
                 }
@@ -312,13 +393,40 @@ fun DuplicatesScreen(
 
             val handleIgnoreFolder: (String) -> Unit = { folder ->
                 viewModel.ignoreFolder(folder) {
-                    onShowSnackbarWithAction("Protected folder ${File(folder).name}", "Undo") {
+                    onShowSnackbarWithAction(
+                        context.getString(R.string.dup_protected_folder_snack, File(folder).name),
+                        context.getString(R.string.dup_undo_label)
+                    ) {
                         viewModel.undoIgnoreFolder(folder)
                     }
                 }
             }
 
             fun androidx.compose.foundation.lazy.LazyListScope.controlsSection() {
+                if (uiState.selectedMatchType == MatchType.EXACT_CONTENT) {
+                    item(key = "dup_exact_match_chip") {
+                        InputChip(
+                            selected = true,
+                            onClick = { viewModel.setMatchType(null) },
+                            label = { Text(stringResource(R.string.dup_filter_exact_only)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.dup_filter_exact_clear_cd),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                    }
+                }
                 addDuplicatesControlsSection(
                     context = context,
                     diagnostics = appContainer.diagnosticsLogger,
@@ -352,7 +460,25 @@ fun DuplicatesScreen(
                     onSelectAllDuplicates = viewModel::selectAllDuplicates,
                     onDeselectAllDuplicates = viewModel::deselectAllDuplicates,
                     onSelectFormatFilter = viewModel::setFormatFilter,
-                    onShowSnackbar = onShowSnackbar
+                    onShowSnackbar = onShowSnackbar,
+                    onQuickKeepOldest = {
+                        viewModel.selectPurgeCopiesOldest()
+                        onShowSnackbar(context.getString(R.string.dup_preset_applied_oldest, uiState.filteredGroups.size))
+                    },
+                    onQuickKeepNewest = {
+                        viewModel.selectKeepNewest()
+                        onShowSnackbar(context.getString(R.string.dup_preset_applied_newest, uiState.filteredGroups.size))
+                    },
+                    onQuickKeepShortestPath = {
+                        val n = viewModel.selectShortestPath()
+                        onShowSnackbar(context.getString(R.string.dup_preset_applied_shortest, n))
+                    },
+                    onQuickKeepBestQuality = {
+                        viewModel.selectBestBitrate()
+                        viewModel.selectSharpestPhotos()
+                        onShowSnackbar(context.getString(R.string.dup_preset_applied_best, uiState.filteredGroups.size))
+                    },
+                    onQuickInvert = viewModel::invertSelection
                 )
             }
 
@@ -374,10 +500,16 @@ fun DuplicatesScreen(
                     onSetCurrentlyPlayingPath = { currentlyPlayingPath = it },
                     onToggleKeep = { group, path ->
                         if (!viewModel.toggleFileKeep(group, path)) {
-                            onShowSnackbar("At least one file must be kept")
+                            onShowSnackbar(context.getString(R.string.dup_keep_one_guard))
                         }
                     },
-                    onCompare = onNavigateToCompare,
+                    onCompare = { gId ->
+                        if (isWide) {
+                            selectedCompareGroupId = gId
+                        } else {
+                            onNavigateToCompare(gId)
+                        }
+                    },
                     onNotDuplicate = handleNotDuplicate,
                     onCleanGroup = handleCleanGroupClick,
                     onSelectStrategy = viewModel::applyGroupStrategy,
@@ -398,70 +530,78 @@ fun DuplicatesScreen(
 
             TwoPaneSplitLayout(
                 modifier = contentModifier,
-                primaryWeight = 0.42f,
-                secondaryWeight = 0.58f,
+                primaryWeight = 0.44f,
+                secondaryWeight = 0.56f,
                 primaryPane = {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
-                    ) {
-                        controlsSection()
+                    val dupListState = rememberLazyListState()
+                    val wideIndexKeys = remember(groupByFolder, groupedVisible, groupedByFolder) {
+                        buildList<String?> {
+                            val sections = if (groupByFolder) groupedByFolder.values else groupedVisible.values
+                            sections.forEach { sectionGroups ->
+                                add(null)
+                                sectionGroups.forEach { add(it.id.toString()) }
+                            }
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = dupListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = Spacing.sm)
+                                .rangeDragSelectable(
+                                    listState = dupListState,
+                                    enabled = visibleGroups.isNotEmpty(),
+                                    keyAtListIndex = { idx -> wideIndexKeys.getOrNull(idx) },
+                                    isSelected = { key ->
+                                        val g = groupsById[key]
+                                        g?.files?.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) } == true
+                                    },
+                                    onSetSelected = { key, sel ->
+                                        groupsById[key]?.let { g -> viewModel.setGroupSelection(g, sel) }
+                                    },
+                                    onTick = { haptics.tap() }
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+                        ) {
+                            controlsSection()
+                            groupsList(prefix = "dup_wide", showEmpty = true)
+                        }
+                        FastScrollThumb(
+                            listState = dupListState,
+                            totalItemsCount = visibleGroups.size + groupedVisible.size,
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
                     }
                 },
                 secondaryPane = {
-                    if (uiState.filteredGroups.isEmpty()) {
-                        EmptyState(
-                            icon = Icons.Rounded.SearchOff,
-                            illustrationRes = R.drawable.img_empty_clean,
-                            title = stringResource(R.string.dup_empty_title),
-                            message = stringResource(R.string.dup_no_filter_matches),
-                            actionLabel = stringResource(R.string.dup_reset_filters),
-                            onAction = viewModel::resetFilters,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        val dupListState = rememberLazyListState()
-                        val wideIndexKeys = remember(groupByFolder, groupedVisible, groupedByFolder) {
-                            buildList<String?> {
-                                val sections = if (groupByFolder) groupedByFolder.values else groupedVisible.values
-                                sections.forEach { sectionGroups ->
-                                    add(null)
-                                    sectionGroups.forEach { add(it.id.toString()) }
-                                }
+                    DuplicatesInlineComparePane(
+                        group = activeCompareGroup,
+                        groupIndex = activeCompareIndex,
+                        totalGroups = uiState.filteredGroups.size,
+                        fileKeepOverrides = uiState.fileKeepOverrides,
+                        protectedFolders = uiState.protectedFolders,
+                        diagnostics = appContainer.diagnosticsLogger,
+                        onStepGroup = { delta ->
+                            val list = uiState.filteredGroups
+                            if (list.isNotEmpty()) {
+                                val next = (activeCompareIndex.coerceAtLeast(0) + delta).coerceIn(0, list.lastIndex)
+                                selectedCompareGroupId = list[next].id
                             }
-                        }
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            LazyColumn(
-                                state = dupListState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = Spacing.sm)
-                                    .rangeDragSelectable(
-                                        listState = dupListState,
-                                        enabled = visibleGroups.isNotEmpty(),
-                                        keyAtListIndex = { idx -> wideIndexKeys.getOrNull(idx) },
-                                        isSelected = { key ->
-                                            val g = groupsById[key]
-                                            g?.files?.any { !(uiState.fileKeepOverrides[it.file.path] ?: it.recommendedKeep) } == true
-                                        },
-                                        onSetSelected = { key, sel ->
-                                            groupsById[key]?.let { g -> viewModel.setGroupSelection(g, sel) }
-                                        },
-                                        onTick = { haptics.tap() }
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                                contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
-                            ) {
-                                groupsList(prefix = "dup_wide", showEmpty = false)
+                        },
+                        onOpenFullCompare = onNavigateToCompare,
+                        onToggleKeep = { group, path ->
+                            if (!viewModel.toggleFileKeep(group, path)) {
+                                onShowSnackbar(context.getString(R.string.dup_keep_one_guard))
                             }
-                            FastScrollThumb(
-                                listState = dupListState,
-                                totalItemsCount = visibleGroups.size + groupedVisible.size,
-                                modifier = Modifier.align(Alignment.CenterEnd)
-                            )
-                        }
-                    }
+                        },
+                        onSelectStrategy = viewModel::applyGroupStrategy,
+                        onEditTags = { fileToEditMetadata = it },
+                        onNotDuplicate = handleNotDuplicate,
+                        onCleanGroup = handleCleanGroupClick,
+                        onShowSnackbar = onShowSnackbar
+                    )
                 },
                 compactContent = {
                     LazyColumn(
@@ -507,4 +647,8 @@ fun DuplicatesScreen(
         onShowSnackbar = onShowSnackbar,
         onShowSnackbarWithAction = onShowSnackbarWithAction
     )
+
+    if (showShortcutsDialog) {
+        KeyboardShortcutsDialog(onDismiss = { showShortcutsDialog = false })
+    }
 }

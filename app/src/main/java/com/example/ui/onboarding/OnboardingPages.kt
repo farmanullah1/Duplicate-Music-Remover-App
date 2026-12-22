@@ -349,8 +349,10 @@ private fun BenefitRow(icon: ImageVector, title: String, desc: String) {
 @Composable
 internal fun OnboardingPermissionsPage(
     storageMode: StorageAccess.Mode,
+    safGrantCount: Int = 0,
     onGrantAllFiles: () -> Unit,
     onGrantMedia: () -> Unit,
+    onPickSafFolder: () -> Unit = {},
     onNext: () -> Unit
 ) {
     Column(
@@ -406,8 +408,88 @@ internal fun OnboardingPermissionsPage(
             Spacer(Modifier.height(Spacing.md))
 
             SafaiCard(
+                tonal = storageMode == StorageAccess.Mode.MEDIA_ONLY || storageMode == StorageAccess.Mode.FULL,
+                onClick = onGrantMedia,
+                modifier = Modifier.testTag("onboarding_media_access_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_media_only_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (storageMode == StorageAccess.Mode.MEDIA_ONLY || storageMode == StorageAccess.Mode.FULL) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.onboarding_granted_cd), tint = Success)
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_media_only_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Spacing.md))
+
+            SafaiCard(
+                tonal = safGrantCount > 0,
+                onClick = onPickSafFolder,
+                modifier = Modifier.testTag("onboarding_saf_folder_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_saf_folder_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (safGrantCount > 0) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_saf_grants_badge, safGrantCount),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Success,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_saf_folder_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Spacing.md))
+
+            SafaiCard(
                 tonal = storageMode == StorageAccess.Mode.FULL,
-                onClick = onGrantAllFiles
+                onClick = onGrantAllFiles,
+                modifier = Modifier.testTag("onboarding_all_files_card")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -432,42 +514,6 @@ internal fun OnboardingPermissionsPage(
                         }
                         Text(
                             text = stringResource(R.string.onboarding_full_access_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.md))
-
-            SafaiCard(
-                tonal = storageMode == StorageAccess.Mode.MEDIA_ONLY,
-                onClick = onGrantMedia
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.onboarding_media_only_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (storageMode == StorageAccess.Mode.MEDIA_ONLY) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.onboarding_granted_cd), tint = Success)
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.onboarding_media_only_desc),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

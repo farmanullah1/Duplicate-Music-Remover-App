@@ -5,14 +5,20 @@ import android.media.MediaScannerConnection
 import androidx.exifinterface.media.ExifInterface
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
+import com.example.core.ProtectedPathMatcher
+import com.example.data.settings.SettingsRepository
 import com.example.data.trash.RecycleBinManager
 import com.example.data.trash.TrashOutcome
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.coroutines.coroutineContext
 
 data class ExifAuditInfo(
     val path: String,
@@ -40,7 +46,8 @@ class ExifPrivacyStripper(
     private val context: Context,
     private val recycleBinManager: RecycleBinManager? = null,
     private val diagnostics: DiagnosticsLogger? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val settingsRepository: SettingsRepository? = null
 ) {
 
     suspend fun inspect(paths: List<String>): List<ExifAuditInfo> = withContext(ioDispatcher) {
@@ -86,8 +93,14 @@ class ExifPrivacyStripper(
         val backupIds = mutableListOf<Long>()
         val failures = mutableListOf<String>()
         val rescanPaths = mutableListOf<String>()
+        val protectedFolders = settingsRepository?.flow?.first()?.protectedFolders.orEmpty()
 
         for (path in paths.distinct()) {
+            coroutineContext.ensureActive()
+            if (ProtectedPathMatcher.isProtected(path, protectedFolders)) {
+                skipped++
+                continue
+            }
             val file = File(path)
             if (!file.exists() || !file.isFile || !isExifCapable(file.extension)) {
                 skipped++
@@ -105,24 +118,40 @@ class ExifPrivacyStripper(
                 // Stage a safe backup copy in Recycle Bin before mutating file in-place
                 if (keepBackupInRecycleBin && recycleBinManager != null) {
                     val tempBackup = File(context.cacheDir, "exif_bak_${System.currentTimeMillis()}_${file.name}")
-                    file.copyTo(tempBackup, overwrite = true)
-                    val backupMedia = MediaFile(
-                        path = tempBackup.absolutePath,
-                        name = "${file.nameWithoutExtension}_exif_backup.${file.extension}",
-                        sizeBytes = tempBackup.length(),
-                        modifiedMs = file.lastModified(),
-                        category = MediaCategory.IMAGE,
-                        mime = null,
-                        extension = file.extension.lowercase()
-                    )
-                    when (val outcome = recycleBinManager.moveToTrash(backupMedia)) {
-                        is TrashOutcome.Ok -> backupIds.add(outcome.entity.id)
-                        is TrashOutcome.Fail -> {
-                            tempBackup.delete()
-                            failures.add("${file.name}: Backup failed (${outcome.reason})")
-                            continue
+                    var backupCommitted = false
+                    var backupFailed = false
+                    try {
+                        file.copyTo(tempBackup, overwrite = true)
+                        val backupMedia = MediaFile(
+                            path = tempBackup.absolutePath,
+                            name = "${file.nameWithoutExtension}_exif_backup.${file.extension}",
+                            sizeBytes = tempBackup.length(),
+                            modifiedMs = file.lastModified(),
+                            category = MediaCategory.IMAGE,
+                            mime = null,
+                            extension = file.extension.lowercase()
+                        )
+                        when (val outcome = recycleBinManager.moveToTrash(backupMedia)) {
+                            is TrashOutcome.Ok -> {
+                                backupCommitted = true
+                                backupIds.add(outcome.entity.id)
+                            }
+                            is TrashOutcome.RequiresUserConsent -> {
+                                recycleBinManager.discardStaged(outcome)
+                                failures.add("${file.name}: Backup failed (system confirmation required)")
+                                backupFailed = true
+                            }
+                            is TrashOutcome.Fail -> {
+                                failures.add("${file.name}: Backup failed (${outcome.reason})")
+                                backupFailed = true
+                            }
+                        }
+                    } finally {
+                        if (!backupCommitted) {
+                            runCatching { tempBackup.delete() }
                         }
                     }
+                    if (backupFailed) continue
                 }
 
                 val orientation = exif.getAttribute(ExifInterface.TAG_ORIENTATION)
@@ -137,6 +166,8 @@ class ExifPrivacyStripper(
                 processed++
                 tagsStripped += presentTags.size
                 rescanPaths.add(file.absolutePath)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 failures.add("${file.name}: ${e.localizedMessage ?: "Unsupported format"}")
                 diagnostics?.logWarning(

@@ -3,8 +3,11 @@ package com.example
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +18,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.core.content.IntentCompat
 import androidx.fragment.app.FragmentActivity
@@ -33,6 +37,7 @@ import com.example.ui.components.QuickActionsModalSheet
 import com.example.ui.nav.*
 import com.example.ui.theme.SafaiTheme
 import com.example.ui.theme.Spacing
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -40,6 +45,11 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_ROUTE = "route"
         const val LEGACY_EXTRA_ROUTE = "launch_route"
+        private const val STATE_PENDING_ROUTE = "state_pending_route"
+        private const val STATE_PENDING_SHARE_URIS = "state_pending_share_uris"
+        private const val STATE_AUTO_SMART_CLEAN = "state_auto_smart_clean"
+        private const val STATE_AUTO_START_SCAN = "state_auto_start_scan"
+        private const val STATE_AUTO_FOCUS_SEARCH = "state_auto_focus_search"
 
         fun extractRouteFromIntent(intent: Intent?): String? {
             if (intent == null) return null
@@ -47,6 +57,23 @@ class MainActivity : FragmentActivity() {
                 intent.getStringExtra(EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
                     ?: intent.getStringExtra(LEGACY_EXTRA_ROUTE)?.takeIf { it.isNotBlank() }
             }.getOrNull()
+        }
+
+        internal fun extractSharedContentUris(intent: Intent?): Pair<List<Uri>, Int> {
+            if (intent == null) return emptyList<Uri>() to 0
+            val rawUris = when (intent.action) {
+                Intent.ACTION_SEND -> listOfNotNull(
+                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                )
+                Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(
+                    intent,
+                    Intent.EXTRA_STREAM,
+                    Uri::class.java
+                )?.filterNotNull().orEmpty()
+                else -> emptyList()
+            }
+            val accepted = rawUris.filter { it.scheme.equals("content", ignoreCase = true) }
+            return accepted to (rawUris.size - accepted.size)
         }
     }
 
@@ -84,7 +111,18 @@ class MainActivity : FragmentActivity() {
             )
         }
 
-        consumeIncomingIntent(intent)
+        if (savedInstanceState != null) {
+            pendingRouteState = savedInstanceState.getString(STATE_PENDING_ROUTE)
+            pendingShareUrisState = savedInstanceState.getStringArrayList(STATE_PENDING_SHARE_URIS)
+                ?.mapNotNull { raw -> runCatching { Uri.parse(raw) }.getOrNull() }
+                ?.filter { it.scheme.equals("content", ignoreCase = true) }
+                .orEmpty()
+            autoOpenSmartCleanState = savedInstanceState.getBoolean(STATE_AUTO_SMART_CLEAN, false)
+            autoStartScanState = savedInstanceState.getBoolean(STATE_AUTO_START_SCAN, false)
+            autoFocusSearchState = savedInstanceState.getBoolean(STATE_AUTO_FOCUS_SEARCH, false)
+        } else {
+            consumeIncomingIntent(intent)
+        }
 
         setContent {
             val loadedSettings by settingsRepository.flow.collectAsStateWithLifecycle(initialValue = null)
@@ -94,7 +132,45 @@ class MainActivity : FragmentActivity() {
             val snackbarHostState = remember { SnackbarHostState() }
             val coroutineScope = rememberCoroutineScope()
 
-            var showQuickActionsSheet by remember { mutableStateOf(false) }
+            val scopedDeleteCoordinator = container.scopedDeleteCoordinator
+            val pendingScopedDelete by scopedDeleteCoordinator.pendingRequest.collectAsStateWithLifecycle()
+            var activeScopedDeleteId by rememberSaveable { mutableLongStateOf(-1L) }
+            val scopedDeleteLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                val reqId = activeScopedDeleteId
+                if (reqId > 0L) {
+                    activeScopedDeleteId = -1L
+                    scopedDeleteCoordinator.complete(reqId, result.resultCode == RESULT_OK)
+                }
+            }
+            DisposableEffect(scopedDeleteCoordinator) {
+                scopedDeleteCoordinator.setHostAttached(true)
+                onDispose {
+                    scopedDeleteCoordinator.setHostAttached(false)
+                }
+            }
+            LaunchedEffect(pendingScopedDelete?.id) {
+                val request = pendingScopedDelete ?: return@LaunchedEffect
+                if (activeScopedDeleteId == request.id) return@LaunchedEffect
+                activeScopedDeleteId = request.id
+                try {
+                    scopedDeleteLauncher.launch(
+                        IntentSenderRequest.Builder(request.intentSender).build()
+                    )
+                } catch (e: Exception) {
+                    activeScopedDeleteId = -1L
+                    scopedDeleteCoordinator.complete(request.id, false)
+                    if (e is CancellationException) throw e
+                    container.diagnosticsLogger.logWarning(
+                        DiagnosticsSubsystem.TRASH,
+                        "Failed to launch system delete confirmation",
+                        e.localizedMessage
+                    )
+                }
+            }
+
+            var showQuickActionsSheet by rememberSaveable { mutableStateOf(false) }
             var crashRecoveryBanner by remember {
                 mutableStateOf(
                     if (recoveredCrash) {
@@ -117,7 +193,16 @@ class MainActivity : FragmentActivity() {
             }
 
             val startDest = remember {
-                if (!settings.onboardingDone) Route.Onboarding.path else Route.Home.path
+                when {
+                    !settings.onboardingDone -> Route.Onboarding.path
+                    !pendingRouteState.isNullOrBlank() || pendingShareUrisState.isNotEmpty() -> Route.Home.path
+                    else -> when (com.example.data.settings.CustomizationDefaults.normalizeStartTabRoute(settings.startTabRoute)) {
+                        "clean_hub" -> Route.Clean.path
+                        "storage" -> Route.Storage.path
+                        "duplicates" -> Route.Duplicates.path
+                        else -> Route.Home.path
+                    }
+                }
             }
 
             LaunchedEffect(pendingRouteState, pendingShareUrisState, settings.onboardingDone) {
@@ -252,6 +337,25 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_ROUTE, pendingRouteState)
+        outState.putStringArrayList(
+            STATE_PENDING_SHARE_URIS,
+            ArrayList(pendingShareUrisState.map { it.toString() })
+        )
+        outState.putBoolean(STATE_AUTO_SMART_CLEAN, autoOpenSmartCleanState)
+        outState.putBoolean(STATE_AUTO_START_SCAN, autoStartScanState)
+        outState.putBoolean(STATE_AUTO_FOCUS_SEARCH, autoFocusSearchState)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            runCatching { (application as? SafaiApp)?.container?.scopedDeleteCoordinator?.cancelPending() }
+        }
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -260,20 +364,8 @@ class MainActivity : FragmentActivity() {
 
     private fun consumeIncomingIntent(intent: Intent?) {
         if (intent == null) return
-        val extractedUris: List<Uri> = runCatching {
-            when (intent.action) {
-                Intent.ACTION_SEND -> {
-                    listOfNotNull(
-                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    )
-                }
-                Intent.ACTION_SEND_MULTIPLE -> {
-                    IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                        ?.filterNotNull()
-                        .orEmpty()
-                }
-                else -> emptyList()
-            }
+        val (extractedUris, ignoredCount) = runCatching {
+            extractSharedContentUris(intent)
         }.onFailure { err ->
             runCatching {
                 (application as? SafaiApp)?.container?.diagnosticsLogger?.logWarning(
@@ -282,10 +374,19 @@ class MainActivity : FragmentActivity() {
                     err.localizedMessage
                 )
             }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList<Uri>() to 0)
+        if (ignoredCount > 0) {
+            runCatching {
+                (application as? SafaiApp)?.container?.diagnosticsLogger?.logWarning(
+                    DiagnosticsSubsystem.INTENT,
+                    "Ignored $ignoredCount shared URI(s) with unsupported scheme",
+                    intent.action
+                )
+            }
+        }
         if (extractedUris.isNotEmpty()) {
             pendingShareUrisState = extractedUris
-        } else {
+        } else if (ignoredCount == 0) {
             extractRouteFromIntent(intent)?.let {
                 pendingRouteState = it
             }

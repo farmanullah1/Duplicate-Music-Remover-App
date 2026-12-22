@@ -113,14 +113,19 @@ internal fun LazyListScope.addDuplicatesControlsSection(
     onSelectAllDuplicates: () -> Unit,
     onDeselectAllDuplicates: () -> Unit,
     onSelectFormatFilter: (String?) -> Unit,
-    onShowSnackbar: (String) -> Unit
+    onShowSnackbar: (String) -> Unit,
+    onQuickKeepOldest: () -> Unit = {},
+    onQuickKeepNewest: () -> Unit = {},
+    onQuickKeepShortestPath: () -> Unit = {},
+    onQuickKeepBestQuality: () -> Unit = {},
+    onQuickInvert: () -> Unit = {}
 ) {
     if (StorageAccess.isPartialMediaAccess(context)) {
         item {
             PermissionCard(
-                title = "Partial Photo Access (Selected Only)",
-                text = "Safai can only see the photos you selected. Allow all photos to find every duplicate.",
-                buttonLabel = "App Settings",
+                title = stringResource(R.string.dup_partial_access_title),
+                text = stringResource(R.string.dup_partial_access_body),
+                buttonLabel = stringResource(R.string.dup_partial_access_btn),
                 onClick = {
                     val res = SafeFileActions.openSystemIntent(
                         context = context,
@@ -148,7 +153,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "Storage scan in progress… Please wait before cleaning.",
+                        text = stringResource(R.string.dup_scan_in_progress_banner),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -169,7 +174,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
             trailingIcon = {
                 if (uiState.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.dup_search_clear_cd))
                     }
                 }
             },
@@ -185,8 +190,8 @@ internal fun LazyListScope.addDuplicatesControlsSection(
     item {
         SmartTipBanner(
             visible = "tip_duplicates_longpress" !in dismissedTips,
-            title = "Quick Tip · Inspect & Protect",
-            message = "Long-press any file row to open it externally, edit ID3 tags, or view full path details. Tap KEEP/REMOVE to toggle.",
+            title = stringResource(R.string.dup_tip_title),
+            message = stringResource(R.string.dup_tip_body),
             onDismiss = onDismissTip
         )
     }
@@ -212,7 +217,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                     val selected = conf in uiState.confidenceFilter
                     Surface(
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .clickable { onToggleConfidence(conf) },
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
@@ -233,7 +238,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                 }
                 if (uiState.protectedFolders.isNotEmpty()) {
                     SafetyBadgeChip(
-                        text = "${uiState.protectedFolders.size} protected",
+                        text = stringResource(R.string.dup_protected_badge, uiState.protectedFolders.size),
                         icon = Icons.Rounded.VerifiedUser,
                         tint = Success
                     )
@@ -246,6 +251,31 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                 showReset = uiState.activeRulePreset != DuplicateRulePreset.BALANCED,
                 onReset = { onApplyRulePreset(DuplicateRulePreset.BALANCED) }
             )
+            if (uiState.filteredGroups.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().testTag("dup_quick_presets_row"),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    listOf(
+                        stringResource(R.string.dup_preset_best_quality) to onQuickKeepBestQuality,
+                        stringResource(R.string.dup_preset_newest) to onQuickKeepNewest,
+                        stringResource(R.string.dup_preset_oldest) to onQuickKeepOldest,
+                        stringResource(R.string.dup_preset_shortest_path) to onQuickKeepShortestPath,
+                        stringResource(R.string.dup_preset_invert) to onQuickInvert
+                    ).forEach { (label, action) ->
+                        FilterChip(
+                            selected = false,
+                            onClick = action,
+                            label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(false),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -281,7 +311,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Auto Pick", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text(stringResource(R.string.dup_auto_pick_btn), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                         Button(
                             onClick = onOpenReviewSheet,
@@ -290,7 +320,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Review", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text(stringResource(R.string.dup_review_btn), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }
@@ -302,7 +332,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                     FilterChip(
                         selected = !groupByFolder,
                         onClick = { onSetGroupByFolder(false) },
-                        label = { Text("By Category", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.dup_group_by_category), fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(!groupByFolder),
@@ -314,7 +344,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                     FilterChip(
                         selected = groupByFolder,
                         onClick = { onSetGroupByFolder(true) },
-                        label = { Text("By Folder", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.dup_group_by_folder), fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(groupByFolder),

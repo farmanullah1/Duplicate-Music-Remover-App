@@ -1,5 +1,14 @@
 package com.example.ui.rules
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,44 +32,58 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
 import com.example.core.Formatters
 import com.example.data.db.SmartRuleEntity
 import com.example.data.rules.RuleActionType
 import com.example.data.rules.RuleSourceType
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
+import com.example.service.RulePreviewAlerts
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassBottomSheet
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.IconBadge
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafaiScreenScaffold
@@ -70,6 +93,8 @@ import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatDocument
 import com.example.ui.theme.Danger
 import com.example.ui.theme.GlassTokens
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.rememberSafaiHaptics
@@ -81,22 +106,34 @@ fun SmartCleanRulesScreen(
     onShowSnackbar: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenDiagnostics: () -> Unit = {},
+    onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit = { msg, _, _ -> onShowSnackbar(msg) },
     viewModel: SmartRulesViewModel = run {
         val c = LocalAppContainer.current
         viewModel(factory = viewModelFactory {
-            SmartRulesViewModel(c.smartRulesRepository, c.diagnosticsLogger)
+            SmartRulesViewModel(
+                repository = c.smartRulesRepository,
+                diagnostics = c.diagnosticsLogger,
+                settingsRepository = c.settingsRepository,
+                recycleBinManager = c.recycleBinManager
+            )
         })
     }
 ) {
+    val context = LocalContext.current
+    val reduceMotion = LocalReduceMotion.current
     val haptics = rememberSafaiHaptics()
     val rules by viewModel.rules.collectAsStateWithLifecycle()
     val previews by viewModel.previews.collectAsStateWithLifecycle()
     val draftPreview by viewModel.draftPreview.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
 
     var editingRule by remember { mutableStateOf<SmartRuleEntity?>(null) }
     var showBuilderSheet by remember { mutableStateOf(false) }
+    var inspectingRuleId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingPermDeleteRuleId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingPermQueue by remember { mutableStateOf<List<Long>>(emptyList()) }
 
     LaunchedEffect(rules.size) {
         if (rules.isNotEmpty() && previews.isEmpty()) {
@@ -148,29 +185,140 @@ fun SmartCleanRulesScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     contentPadding = PaddingValues(top = Spacing.xs, bottom = 96.dp)
                 ) {
-                    item {
+                    item(key = "rules_header_card") {
                         SafaiCard(tonal = true) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                IconBadge(Icons.Rounded.AutoFixHigh, CatDocument, size = 40.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Custom Rule Automation",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Every rule respects your Protected Folders allowlist and shows a live match preview before cleaning.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    IconBadge(Icons.Rounded.AutoFixHigh, CatDocument, size = 40.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Custom Rule Automation",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Every rule respects your Protected Folders allowlist and shows a live match preview before cleaning.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (isBusy) {
+                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = Spacing.xs)) {
+                                        Text(
+                                            text = stringResource(R.string.rules_preview_before_run_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.rules_preview_before_run_sub),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = settings.autoCleanRequireRuleApproval,
+                                        onCheckedChange = { checked ->
+                                            haptics.tap()
+                                            viewModel.setRequirePreviewApproval(checked)
+                                        },
+                                        modifier = Modifier.testTag("rules_preview_approval_switch")
                                     )
                                 }
-                                if (isBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                OutlinedButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        viewModel.runAutoCleanPreviewDigest { digest ->
+                                            if (digest.hasMatches) {
+                                                RulePreviewAlerts.postPreviewNotification(context, digest)
+                                            } else {
+                                                RulePreviewAlerts.cancelPreviewNotification(context)
+                                                onShowSnackbar(context.getString(R.string.rules_digest_no_matches))
+                                            }
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("rules_preview_now_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.rules_preview_now_btn), maxLines = 1)
                                 }
                             }
+                        }
+                    }
+
+                    item(key = "rules_pending_digest") {
+                        AnimatedVisibility(
+                            visible = settings.hasPendingRuleDigest,
+                            enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(Motion.Medium)) + expandVertically(tween(Motion.Medium, easing = Motion.Emphasized)),
+                            exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(Motion.Short)) + shrinkVertically(tween(Motion.Short))
+                        ) {
+                            PendingRuleDigestCard(
+                                settings = settings,
+                                isBusy = isBusy,
+                                onApproveSafe = {
+                                    haptics.confirm()
+                                    RulePreviewAlerts.cancelPreviewNotification(context)
+                                    viewModel.approveSafeRulesDigest(settings.pendingRuleDigestId) { res ->
+                                        if (res.movedCount > 0) {
+                                            val msg = context.getString(
+                                                R.string.rules_digest_safe_done,
+                                                res.movedCount,
+                                                Formatters.formatBytes(res.bytesMoved)
+                                            )
+                                            if (res.trashIds.isNotEmpty()) {
+                                                onShowSnackbarWithAction(msg, context.getString(R.string.action_undo)) {
+                                                    viewModel.undoTrash(res.trashIds) { restored ->
+                                                        onShowSnackbar("Restored $restored file(s)")
+                                                    }
+                                                }
+                                            } else {
+                                                onShowSnackbar(msg)
+                                            }
+                                        } else {
+                                            onShowSnackbar(context.getString(R.string.rules_digest_no_safe_pending))
+                                        }
+                                    }
+                                },
+                                onReviewPermanent = {
+                                    haptics.warning()
+                                    val permIds = rules.filter { r ->
+                                        r.enabled && r.includeInAutoClean &&
+                                            r.actionType == RuleActionType.DELETE_PERMANENT.name &&
+                                            ((previews[r.id]?.matchedFiles?.size ?: r.lastMatchCount) > 0)
+                                    }.map { it.id }
+                                    if (permIds.isNotEmpty()) {
+                                        pendingPermDeleteRuleId = permIds.first()
+                                        pendingPermQueue = permIds.drop(1)
+                                    } else {
+                                        onShowSnackbar(context.getString(R.string.rules_digest_perm_remaining))
+                                    }
+                                },
+                                onDismiss = {
+                                    haptics.tap()
+                                    RulePreviewAlerts.cancelPreviewNotification(context)
+                                    viewModel.dismissPendingDigest {
+                                        onShowSnackbar(context.getString(R.string.rules_digest_dismissed))
+                                    }
+                                }
+                            )
                         }
                     }
 
@@ -225,15 +373,42 @@ fun SmartCleanRulesScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                SafetyBadgeChip(
-                                    text = "Matches $matchCount file(s) · ${Formatters.formatBytes(matchBytes)}",
-                                    icon = Icons.Rounded.Visibility,
-                                    tint = if (matchCount > 0) MaterialTheme.colorScheme.primary else Success
-                                )
-                                SafetyBadgeChip(
-                                    text = action.label,
-                                    tint = if (action == RuleActionType.DELETE_PERMANENT) Danger else MaterialTheme.colorScheme.secondary
-                                )
+                                val inspectCd = stringResource(R.string.rules_matches_inspect_cd, rule.name)
+                                val canInspectMatches = matchCount > 0 && match != null && match.matchedFiles.isNotEmpty()
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = if (canInspectMatches) 48.dp else 0.dp)
+                                        .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
+                                        .then(
+                                            if (canInspectMatches) {
+                                                Modifier
+                                                    .semantics { contentDescription = inspectCd }
+                                                    .clickable {
+                                                        haptics.tap()
+                                                        inspectingRuleId = rule.id
+                                                    }
+                                                    .testTag("rule_matches_chip_${rule.id}")
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SafetyBadgeChip(
+                                        text = "Matches $matchCount file(s) · ${Formatters.formatBytes(matchBytes)}",
+                                        icon = Icons.Rounded.Visibility,
+                                        tint = if (matchCount > 0) MaterialTheme.colorScheme.primary else Success
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier.heightIn(min = if (canInspectMatches) 48.dp else 0.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SafetyBadgeChip(
+                                        text = action.label,
+                                        tint = if (action == RuleActionType.DELETE_PERMANENT) Danger else MaterialTheme.colorScheme.secondary
+                                    )
+                                }
                             }
 
                             Spacer(Modifier.height(8.dp))
@@ -256,7 +431,7 @@ fun SmartCleanRulesScreen(
                                     colors = safaiFilterChipColors(),
                                     border = safaiFilterChipBorder(rule.includeInAutoClean),
                                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                                    modifier = Modifier.heightIn(min = 40.dp)
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 )
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,9 +448,14 @@ fun SmartCleanRulesScreen(
 
                                     Button(
                                         onClick = {
-                                            haptics.snap()
-                                            viewModel.executeRule(rule) { outcome ->
-                                                onShowSnackbar("${outcome.message} (${Formatters.formatBytes(outcome.bytesProcessed)})")
+                                            if (action == RuleActionType.DELETE_PERMANENT) {
+                                                haptics.warning()
+                                                pendingPermDeleteRuleId = rule.id
+                                            } else {
+                                                haptics.snap()
+                                                viewModel.executeRule(rule) { outcome ->
+                                                    onShowSnackbar("${outcome.message} (${Formatters.formatBytes(outcome.bytesProcessed)})")
+                                                }
                                             }
                                         },
                                         enabled = !isBusy && matchCount > 0,
@@ -327,5 +507,101 @@ fun SmartCleanRulesScreen(
                 onCancel = { showBuilderSheet = false }
             )
         }
+    }
+
+    val inspectingRule = inspectingRuleId?.let { id -> rules.firstOrNull { it.id == id } }
+    val inspectingMatch = inspectingRule?.let { previews[it.id] }
+    if (inspectingRule != null && inspectingMatch != null) {
+        RuleMatchedFilesSheet(
+            rule = inspectingRule,
+            matchResult = inspectingMatch,
+            isBusy = isBusy,
+            onRunRule = {
+                inspectingRuleId = null
+                val act = runCatching { RuleActionType.valueOf(inspectingRule.actionType) }.getOrDefault(RuleActionType.RECYCLE_BIN)
+                if (act == RuleActionType.DELETE_PERMANENT) {
+                    haptics.warning()
+                    pendingPermDeleteRuleId = inspectingRule.id
+                } else {
+                    haptics.snap()
+                    viewModel.executeRule(inspectingRule) { outcome ->
+                        val msg = "${outcome.message} (${Formatters.formatBytes(outcome.bytesProcessed)})"
+                        if (outcome.trashIds.isNotEmpty()) {
+                            onShowSnackbarWithAction(msg, context.getString(R.string.action_undo)) {
+                                viewModel.undoTrash(outcome.trashIds) { restored ->
+                                    onShowSnackbar("Restored $restored file(s)")
+                                }
+                            }
+                        } else {
+                            onShowSnackbar(msg)
+                        }
+                    }
+                }
+            },
+            onDismiss = { inspectingRuleId = null }
+        )
+    }
+
+    val pendingRule = pendingPermDeleteRuleId?.let { id -> rules.firstOrNull { it.id == id } }
+    if (pendingRule != null) {
+        val pendingPreview = previews[pendingRule.id]
+        val pendingCount = pendingPreview?.matchedFiles?.size ?: pendingRule.lastMatchCount
+        val pendingBytes = pendingPreview?.totalBytes ?: pendingRule.lastMatchedBytes
+        val advanceQueue = {
+            if (pendingPermQueue.isNotEmpty()) {
+                pendingPermDeleteRuleId = pendingPermQueue.first()
+                pendingPermQueue = pendingPermQueue.drop(1)
+            } else {
+                pendingPermDeleteRuleId = null
+            }
+        }
+        GlassDialog(
+            onDismissRequest = {
+                pendingPermQueue = emptyList()
+                pendingPermDeleteRuleId = null
+            },
+            icon = Icons.Rounded.DeleteForever,
+            title = stringResource(R.string.rules_confirm_perm_title),
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.rules_confirm_perm_msg,
+                        pendingRule.name,
+                        pendingCount,
+                        Formatters.formatBytes(pendingBytes)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        advanceQueue()
+                        haptics.warning()
+                        viewModel.executeRule(pendingRule) { outcome ->
+                            onShowSnackbar("${outcome.message} (${Formatters.formatBytes(outcome.bytesProcessed)})")
+                            if (pendingPermDeleteRuleId == null && settings.hasPendingRuleDigest) {
+                                viewModel.runAutoCleanPreviewDigest { }
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("rules_confirm_perm_btn")
+                ) {
+                    Text(stringResource(R.string.rules_confirm_perm_btn))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = advanceQueue,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(if (pendingPermQueue.isNotEmpty()) R.string.action_skip else R.string.action_cancel))
+                }
+            }
+        )
     }
 }
