@@ -87,6 +87,14 @@ data class BurstKeeperRecommendation(
     val rationale: String
 )
 
+data class AiSynthPreset(
+    val title: String,
+    val genre: String,
+    val bpm: Int,
+    val chordMood: String,
+    val promptDescription: String
+)
+
 class CloudAiConsentRequiredException(
     message: String = "Cloud AI requires explicit opt-in. Review and allow Cloud AI in the consent dialog or Settings → Privacy Center."
 ) : IllegalStateException(message)
@@ -211,6 +219,21 @@ class GeminiAdvisorService(
         )
     }
 
+    private val synthPresetSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "title" to Schema.string("Short evocative track title (2 to 4 words)"),
+                "genre" to Schema.enumeration(
+                    listOf("Lo-Fi Chill", "Cyberpunk Synthwave", "Acoustic Sunrise", "Deep Ambient", "8-Bit Chiptune", "Jazz Cafe"),
+                    "Closest supported Sound Studio genre"
+                ),
+                "bpm" to Schema.integer("Recommended tempo in BPM between 60 and 160"),
+                "chordMood" to Schema.string("Short chord progression or mood label, e.g. 'Warm minor 7th drift'"),
+                "promptDescription" to Schema.string("One vivid sentence describing instruments, drums, scale, and atmosphere for synthesis")
+            )
+        )
+    }
+
     private fun createStructuredModel(
         modelName: String,
         level: ThinkingLevel,
@@ -249,6 +272,14 @@ class GeminiAdvisorService(
 
     private val fallbackBurstModel by lazy {
         createStructuredModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, burstSchema)
+    }
+
+    private val primarySynthPresetModel by lazy {
+        createStructuredModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, synthPresetSchema)
+    }
+
+    private val fallbackSynthPresetModel by lazy {
+        createStructuredModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, synthPresetSchema)
     }
 
     private suspend fun <T> runWithFallback(
@@ -494,6 +525,57 @@ class GeminiAdvisorService(
             Result.failure(normalizeFailure(e, "AI photo evaluation failed right now."))
         } finally {
             decoded.forEach { if (!it.second.isRecycled) it.second.recycle() }
+        }
+    }
+
+    suspend fun suggestSynthPreset(moodPrompt: String): Result<AiSynthPreset> {
+        if (!isCloudAiConsented()) {
+            return Result.failure(CloudAiConsentRequiredException())
+        }
+        val cleanMood = moodPrompt.trim().ifBlank { "Calm atmospheric ringtone" }
+        val supportedGenres = listOf(
+            "Lo-Fi Chill",
+            "Cyberpunk Synthwave",
+            "Acoustic Sunrise",
+            "Deep Ambient",
+            "8-Bit Chiptune",
+            "Jazz Cafe"
+        )
+        val prompt = buildString {
+            appendLine("Design a compact synthesizer chord & mood preset for a mobile ringtone/sound studio.")
+            appendLine("User mood request: \"$cleanMood\"")
+            appendLine("Pick one genre strictly from: ${supportedGenres.joinToString(", ")}.")
+            appendLine("Include a realistic BPM (60..160), a concise chord/mood label, and a vivid 1-sentence synthesis prompt mentioning mood, instruments, and whether drums are on or off.")
+        }
+        return try {
+            val raw = streamText(primarySynthPresetModel, fallbackSynthPresetModel, prompt)
+                .takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("AI mood suggester returned an empty response."))
+            val json = JSONObject(raw)
+            val chosenGenre = json.optString("genre").takeIf { it in supportedGenres } ?: supportedGenres.first()
+            val bpm = json.optInt("bpm", 96).coerceIn(60, 160)
+            val title = json.optString("title").trim().ifBlank { "Midnight Mood" }.take(48)
+            val chordMood = json.optString("chordMood").trim().ifBlank { "Warm atmospheric chords" }.take(64)
+            val promptDesc = json.optString("promptDescription").trim().ifBlank { cleanMood }.take(220)
+            Result.success(
+                AiSynthPreset(
+                    title = title,
+                    genre = chosenGenre,
+                    bpm = bpm,
+                    chordMood = chordMood,
+                    promptDescription = promptDesc
+                )
+            )
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "AI mood suggestion timed out", e)
+            diagnostics?.logWarning(DiagnosticsSubsystem.STORAGE, "AI mood suggestion timed out", e.localizedMessage)
+            Result.failure(IllegalStateException("AI mood suggestion timed out. Offline presets remain ready."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "AI mood suggestion failed", e)
+            diagnostics?.logError(DiagnosticsSubsystem.STORAGE, "AI mood suggestion failed", e)
+            Result.failure(normalizeFailure(e, "AI mood suggestion failed right now. Offline presets remain ready."))
         }
     }
 

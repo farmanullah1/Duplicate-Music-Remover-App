@@ -82,7 +82,7 @@ class StorageWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(theme.surface)
+                .background(ImageProvider(if (theme.isDark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light))
                 .cornerRadius(GlassTokens.CardCornerRadius)
                 .padding(14.dp)
                 .clickable(openApp(ctx, "home")),
@@ -117,8 +117,15 @@ class StorageWidget : GlanceAppWidget() {
                 style = TextStyle(color = theme.onSurface, fontSize = 12.sp)
             )
             Text(
-                text = if (s.lastScanAt == null) ctx.getString(R.string.widget_tap_to_scan)
-                else ctx.getString(R.string.widget_duplicates_line, s.openGroups, Formatters.formatBytes(s.reclaimableBytes)),
+                text = when {
+                    s.lastScanAt == null -> ctx.getString(R.string.widget_tap_to_scan)
+                    s.trashCount > 0 -> ctx.getString(
+                        R.string.widget_trash_line,
+                        s.trashCount,
+                        Formatters.formatBytes(s.trashBytes)
+                    )
+                    else -> ctx.getString(R.string.widget_duplicates_line, s.openGroups, Formatters.formatBytes(s.reclaimableBytes))
+                },
                 style = TextStyle(color = theme.highlight, fontSize = 11.sp),
                 maxLines = 1
             )
@@ -143,7 +150,7 @@ class QuickActionsWidget : GlanceAppWidget() {
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(theme.surface)
+                .background(ImageProvider(if (theme.isDark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light))
                 .cornerRadius(GlassTokens.CardCornerRadius)
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -171,7 +178,7 @@ class QuickActionsWidget : GlanceAppWidget() {
         ) {
             Box(
                 modifier = GlanceModifier
-                    .size(40.dp)
+                    .size(44.dp)
                     .background(theme.surfaceAlt)
                     .cornerRadius(GlassTokens.RecessedCornerRadius),
                 contentAlignment = Alignment.Center
@@ -212,7 +219,7 @@ class CleanedWidget : GlanceAppWidget() {
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(theme.surface)
+                .background(ImageProvider(if (theme.isDark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light))
                 .cornerRadius(GlassTokens.CardCornerRadius)
                 .padding(10.dp)
                 .clickable(openApp(ctx, "home")),

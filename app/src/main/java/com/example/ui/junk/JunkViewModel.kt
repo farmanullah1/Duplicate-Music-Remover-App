@@ -60,6 +60,81 @@ data class CleanResult(
     val permanentlyDeletedBytes: Long = 0L
 )
 
+enum class JunkSelectionPreset {
+    ULTRA_SAFE,
+    STANDARD,
+    ALL,
+    NONE
+}
+
+val JUNK_RECYCLE_BIN_KINDS: Set<JunkKind> = setOf(
+    JunkKind.APK_INSTALLER,
+    JunkKind.MESSAGING_MEDIA,
+    JunkKind.SCREENSHOTS,
+    JunkKind.OLD_DOWNLOADS,
+    JunkKind.ORPHANED_FOLDERS
+)
+
+val JUNK_ULTRA_SAFE_KINDS: Set<JunkKind> = setOf(
+    JunkKind.TEMP_LOG,
+    JunkKind.THUMBNAILS,
+    JunkKind.EMPTY_FILE,
+    JunkKind.EMPTY_FOLDER,
+    JunkKind.APP_CACHE,
+    JunkKind.INCOMPLETE_DOWNLOAD
+)
+
+data class JunkSelectionBreakdown(
+    val recycleBinBytes: Long,
+    val permanentBytes: Long,
+    val recycleBinCount: Int,
+    val permanentCount: Int
+) {
+    val totalBytes: Long get() = recycleBinBytes + permanentBytes
+    val totalCount: Int get() = recycleBinCount + permanentCount
+}
+
+fun selectKindsForPreset(
+    categories: List<JunkCategoryResult>,
+    preset: JunkSelectionPreset
+): Set<JunkKind> {
+    val deletable = categories.filter { it.items.isEmpty() || it.items.any { item -> item.canDelete } }
+    return when (preset) {
+        JunkSelectionPreset.ULTRA_SAFE -> deletable.filter { it.kind in JUNK_ULTRA_SAFE_KINDS }.map { it.kind }.toSet()
+        JunkSelectionPreset.STANDARD -> deletable.filter { it.preselected }.map { it.kind }.toSet()
+        JunkSelectionPreset.ALL -> deletable.map { it.kind }.toSet()
+        JunkSelectionPreset.NONE -> emptySet()
+    }
+}
+
+fun computeJunkSelectionBreakdown(
+    categories: List<JunkCategoryResult>,
+    selectedKinds: Set<JunkKind>
+): JunkSelectionBreakdown {
+    var recycleBytes = 0L
+    var permanentBytes = 0L
+    var recycleCount = 0
+    var permanentCount = 0
+    for (cat in categories) {
+        if (cat.kind !in selectedKinds) continue
+        val deletable = cat.items.filter { it.canDelete }
+        val bytes = deletable.sumOf { it.sizeBytes }
+        if (cat.kind in JUNK_RECYCLE_BIN_KINDS) {
+            recycleBytes += bytes
+            recycleCount += deletable.size
+        } else {
+            permanentBytes += bytes
+            permanentCount += deletable.size
+        }
+    }
+    return JunkSelectionBreakdown(
+        recycleBinBytes = recycleBytes,
+        permanentBytes = permanentBytes,
+        recycleBinCount = recycleCount,
+        permanentCount = permanentCount
+    )
+}
+
 class JunkViewModel(
     private val junkScanner: JunkScanner,
     private val fileOps: FileOps,
@@ -182,6 +257,10 @@ class JunkViewModel(
         _selectedKinds.value = emptySet()
     }
 
+    fun applySelectionPreset(preset: JunkSelectionPreset) {
+        _selectedKinds.value = selectKindsForPreset(_junkCategories.value, preset)
+    }
+
     fun toggleLargeFileSelection(path: String) {
         val current = _selectedLargeFiles.value.toMutableSet()
         if (path in current) current.remove(path) else current.add(path)
@@ -226,13 +305,7 @@ class JunkViewModel(
         }
     }
 
-    private val recycleBinKinds = setOf(
-        JunkKind.APK_INSTALLER,
-        JunkKind.MESSAGING_MEDIA,
-        JunkKind.SCREENSHOTS,
-        JunkKind.OLD_DOWNLOADS,
-        JunkKind.ORPHANED_FOLDERS
-    )
+    private val recycleBinKinds = JUNK_RECYCLE_BIN_KINDS
 
     private fun junkKindToMediaCategory(kind: JunkKind): MediaCategory = when (kind) {
         JunkKind.APK_INSTALLER -> MediaCategory.APK

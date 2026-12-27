@@ -57,6 +57,10 @@ android {
   packaging {
     resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
   }
+  lint {
+    // Progressive core locale packs (values-hi, values-es) intentionally fall back to English for secondary strings.
+    disable += "MissingTranslation"
+  }
   testOptions {
     unitTests {
       isIncludeAndroidResources = true

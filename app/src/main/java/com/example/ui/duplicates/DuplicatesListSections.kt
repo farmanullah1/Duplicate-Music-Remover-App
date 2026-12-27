@@ -429,7 +429,7 @@ internal fun LazyListScope.addDuplicateGroupListItems(
         item {
             EmptyState(
                 icon = Icons.Rounded.SearchOff,
-                illustrationRes = R.drawable.img_empty_clean,
+                illustrationRes = R.drawable.img_empty_duplicates,
                 title = stringResource(R.string.dup_empty_title),
                 message = "No duplicate files match your filter or search criteria.",
                 actionLabel = "Reset Filters",

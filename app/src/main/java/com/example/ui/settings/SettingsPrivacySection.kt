@@ -22,15 +22,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -488,3 +492,177 @@ internal fun CollapsibleSectionHeader(
         }
     }
 }
+
+enum class PrivacyCheckId {
+    OFFLINE_MODE,
+    RECYCLE_RETENTION,
+    VAULT_AUTO_LOCK,
+    PROTECTED_FOLDERS,
+    CONFIRM_BATCH_DELETE
+}
+
+data class PrivacyCheckItem(
+    val id: PrivacyCheckId,
+    val passed: Boolean
+)
+
+data class PrivacyHealthChecklist(
+    val items: List<PrivacyCheckItem>,
+    val scorePercent: Int,
+    val passedCount: Int,
+    val totalCount: Int
+)
+
+fun evaluatePrivacyHealth(settings: AppSettings): PrivacyHealthChecklist {
+    val items = listOf(
+        PrivacyCheckItem(PrivacyCheckId.OFFLINE_MODE, !settings.cloudAiEnabled),
+        PrivacyCheckItem(PrivacyCheckId.RECYCLE_RETENTION, settings.trashRetentionDays >= 14),
+        PrivacyCheckItem(PrivacyCheckId.VAULT_AUTO_LOCK, settings.vaultAutoLockSeconds in 1..300),
+        PrivacyCheckItem(PrivacyCheckId.PROTECTED_FOLDERS, settings.protectedFolders.isNotEmpty()),
+        PrivacyCheckItem(PrivacyCheckId.CONFIRM_BATCH_DELETE, settings.confirmBatchDeletes)
+    )
+    val passed = items.count { it.passed }
+    val total = items.size
+    return PrivacyHealthChecklist(
+        items = items,
+        scorePercent = if (total == 0) 0 else (passed * 100) / total,
+        passedCount = passed,
+        totalCount = total
+    )
+}
+
+fun applyPrivacyHealthFix(settings: AppSettings, checkId: PrivacyCheckId): AppSettings =
+    when (checkId) {
+        PrivacyCheckId.OFFLINE_MODE -> settings.copy(cloudAiEnabled = false, cloudAiConsentGrantedAtMs = 0L)
+        PrivacyCheckId.RECYCLE_RETENTION -> settings.copy(trashRetentionDays = settings.trashRetentionDays.coerceAtLeast(30))
+        PrivacyCheckId.VAULT_AUTO_LOCK -> settings.copy(vaultAutoLockSeconds = 120)
+        PrivacyCheckId.PROTECTED_FOLDERS -> settings // opens folder picker dialog in UI
+        PrivacyCheckId.CONFIRM_BATCH_DELETE -> settings.copy(confirmBatchDeletes = true)
+    }
+
+@Composable
+internal fun PrivacyHealthChecklistCard(
+    settings: AppSettings,
+    modifier: Modifier = Modifier,
+    onFixCheck: ((PrivacyCheckId) -> Unit)? = null
+) {
+    val checklist = evaluatePrivacyHealth(settings)
+    val accentTint = when {
+        checklist.scorePercent >= 80 -> Success
+        checklist.scorePercent >= 40 -> Warning
+        else -> Danger
+    }
+
+    SafaiCard(
+        tonal = true,
+        modifier = modifier.testTag("privacy_health_checklist_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VerifiedUser,
+                    contentDescription = null,
+                    tint = accentTint,
+                    modifier = Modifier.size(28.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.privacy_health_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(R.string.privacy_health_score, checklist.passedCount, checklist.totalCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                SafetyBadgeChip(
+                    text = "${checklist.scorePercent}%",
+                    tint = accentTint
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { (checklist.scorePercent / 100f).coerceIn(0f, 1f) },
+                color = accentTint,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
+                    .testTag("privacy_health_progress")
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            checklist.items.forEach { item ->
+                val (labelRes, descRes) = when (item.id) {
+                    PrivacyCheckId.OFFLINE_MODE ->
+                        R.string.privacy_check_offline_title to if (item.passed) R.string.privacy_check_offline_ok else R.string.privacy_check_offline_tip
+                    PrivacyCheckId.RECYCLE_RETENTION ->
+                        R.string.privacy_check_retention_title to if (item.passed) R.string.privacy_check_retention_ok else R.string.privacy_check_retention_tip
+                    PrivacyCheckId.VAULT_AUTO_LOCK ->
+                        R.string.privacy_check_autolock_title to if (item.passed) R.string.privacy_check_autolock_ok else R.string.privacy_check_autolock_tip
+                    PrivacyCheckId.PROTECTED_FOLDERS ->
+                        R.string.privacy_check_protected_title to if (item.passed) R.string.privacy_check_protected_ok else R.string.privacy_check_protected_tip
+                    PrivacyCheckId.CONFIRM_BATCH_DELETE ->
+                        R.string.privacy_check_confirm_title to if (item.passed) R.string.privacy_check_confirm_ok else R.string.privacy_check_confirm_tip
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Icon(
+                        imageVector = if (item.passed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (item.passed) Success else Warning,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(descRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!item.passed && onFixCheck != null) {
+                        TextButton(
+                            onClick = { onFixCheck(item.id) },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("privacy_fix_${item.id.name.lowercase()}")
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (item.id == PrivacyCheckId.PROTECTED_FOLDERS) {
+                                        R.string.privacy_check_add_btn
+                                    } else {
+                                        R.string.privacy_check_fix_btn
+                                    }
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -148,9 +148,9 @@ fun CleanupHistoryContent(
     onShareReport: (() -> Unit)? = null,
     netDiskReclaimedBytes: Long = netFreedBytes
 ) {
-    val filtered = remember(entries, selectedFilter) {
-        val key = selectedFilter.sourceKey
-        if (key == null) entries else entries.filter { it.toolSource == key }
+    var searchQuery by remember { mutableStateOf("") }
+    val filtered = remember(entries, selectedFilter, searchQuery) {
+        CleanupHistoryAnalytics.filterEntries(entries, selectedFilter, searchQuery)
     }
 
     val filterOptions = remember(entries) {
@@ -167,7 +167,7 @@ fun CleanupHistoryContent(
     if (entries.isEmpty()) {
         EmptyState(
             icon = Icons.Rounded.History,
-            illustrationRes = R.drawable.img_empty_clean,
+            illustrationRes = R.drawable.img_empty_history,
             title = "No Cleanup Runs Yet",
             message = "Smart Clean, Photo Audit, and Downloads Organizer runs will appear here with one-tap batch rollback.",
             actionLabel = "Back to Dashboard",
@@ -177,7 +177,7 @@ fun CleanupHistoryContent(
         return
     }
 
-    val summaryPane: @Composable () -> Unit = {
+    val summaryPane: @Composable (showAnalyticsInline: Boolean) -> Unit = { showAnalyticsInline ->
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             SafaiCard(
                 tonal = true,
@@ -272,14 +272,51 @@ fun CleanupHistoryContent(
                 }
             }
 
-            MonthlyCleanupHeatmapCard(entries = entries)
+            if (showAnalyticsInline) {
+                CleanupImpactTimelineCard(entries = entries)
+                MonthlyCleanupHeatmapCard(entries = entries)
+            }
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(R.string.history_search_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = androidx.compose.ui.res.stringResource(R.string.history_search_clear_cd)
+                            )
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("history_search_input")
+            )
 
             UnifiedFilterBar(
                 options = filterOptions,
                 selectedId = selectedFilter,
                 onSelect = onSelectFilter,
-                showReset = selectedFilter != HistoryToolFilter.ALL,
-                onReset = { onSelectFilter(HistoryToolFilter.ALL) }
+                showReset = selectedFilter != HistoryToolFilter.ALL || searchQuery.isNotBlank(),
+                onReset = {
+                    searchQuery = ""
+                    onSelectFilter(HistoryToolFilter.ALL)
+                }
             )
         }
     }
@@ -291,7 +328,10 @@ fun CleanupHistoryContent(
                 title = "No Matching Activity",
                 message = "No cleanup runs recorded under ${selectedFilter.label}.",
                 actionLabel = "Show All Runs",
-                onAction = { onSelectFilter(HistoryToolFilter.ALL) },
+                onAction = {
+                    searchQuery = ""
+                    onSelectFilter(HistoryToolFilter.ALL)
+                },
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -327,7 +367,7 @@ fun CleanupHistoryContent(
                     .padding(end = Spacing.sm, top = Spacing.xs, bottom = Spacing.xl),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                summaryPane()
+                summaryPane(true)
             }
         },
         secondaryPane = {
@@ -345,7 +385,7 @@ fun CleanupHistoryContent(
                 contentPadding = PaddingValues(bottom = Spacing.xxl)
             ) {
                 item(key = "history_summary_header") {
-                    summaryPane()
+                    summaryPane(false)
                     Spacer(Modifier.height(Spacing.xs))
                 }
                 if (filtered.isEmpty()) {
@@ -355,7 +395,10 @@ fun CleanupHistoryContent(
                             title = "No Matching Activity",
                             message = "No cleanup runs recorded under ${selectedFilter.label}.",
                             actionLabel = "Show All Runs",
-                            onAction = { onSelectFilter(HistoryToolFilter.ALL) },
+                            onAction = {
+                                searchQuery = ""
+                                onSelectFilter(HistoryToolFilter.ALL)
+                            },
                             modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.lg)
                         )
                     }
@@ -367,6 +410,13 @@ fun CleanupHistoryContent(
                             onRollback = { onRollbackRun(entry) }
                         )
                     }
+                }
+                item(key = "history_impact_timeline") {
+                    Spacer(Modifier.height(Spacing.xs))
+                    CleanupImpactTimelineCard(entries = entries)
+                }
+                item(key = "history_monthly_heatmap") {
+                    MonthlyCleanupHeatmapCard(entries = entries)
                 }
             }
         }

@@ -64,7 +64,8 @@ fun StorageScreen(
                 computeStorageDiffUseCase = c.computeStorageDiffUseCase,
                 folderZipArchiver = c.folderZipArchiver,
                 ioDispatcher = c.ioDispatcher,
-                stringResolver = c.stringResolver
+                stringResolver = c.stringResolver,
+                settingsRepository = c.settingsRepository
             )
         })
     }
@@ -72,6 +73,7 @@ fun StorageScreen(
     val context = LocalContext.current
     val appContainer = LocalAppContainer.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pinnedFolders by viewModel.pinnedFolders.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val scanHistory by viewModel.scanHistory.collectAsStateWithLifecycle()
@@ -410,6 +412,9 @@ fun StorageScreen(
                                 viewModel.moveNodesToTrashDetailed(listOf(path), onFinished = onDone)
                             },
                             onUndoTrash = viewModel::undoTrash,
+                            pinnedFolders = pinnedFolders,
+                            onTogglePinFolder = viewModel::togglePinnedFolder,
+                            onUpdatePinnedFolderColor = viewModel::updatePinnedFolderColor,
                             onShowSnackbar = onShowSnackbar,
                             onShowSnackbarWithAction = onShowSnackbarWithAction
                         )
@@ -561,30 +566,17 @@ fun StorageScreen(
 }
 
 internal fun formatStorageTrashFeedback(summary: StorageTrashSummary, singleLabel: String? = null): String {
-    if (summary.isDuplicateOperation) return "Cleanup request already processed"
-    if (summary.movedCount > 0) {
-        val base = if (singleLabel != null && summary.movedCount == 1) {
-            "Moved $singleLabel to Recycle Bin"
-        } else {
-            "Moved ${summary.movedCount} item(s) to Recycle Bin"
-        }
-        val notes = buildList {
-            if (summary.blockedProtectedCount > 0) add("${summary.blockedProtectedCount} protected skipped")
-            if (summary.skippedGroupGuardCount > 0) add("${summary.skippedGroupGuardCount} duplicate keeper(s) kept")
-            if (summary.failedCount > 0) add("${summary.failedCount} failed")
-        }
-        return if (notes.isEmpty()) base else "$base · ${notes.joinToString(", ")}"
-    }
-    return when {
-        summary.blockedProtectedCount > 0 ->
-            "Blocked: ${summary.blockedProtectedCount} item(s) in protected folders"
-        summary.skippedGroupGuardCount > 0 ->
-            "Kept at least one copy in a duplicate group"
-        summary.firstFailure != null ->
-            summary.firstFailure
-        else ->
-            "No items were moved to Recycle Bin"
-    }
+    return com.example.core.CleanupSummaryFormatter.format(
+        counts = com.example.core.CleanupSummaryFormatter.Counts(
+            stagedToTrash = summary.movedCount,
+            skippedProtected = summary.blockedProtectedCount,
+            skippedKeepers = summary.skippedGroupGuardCount,
+            failed = summary.failedCount,
+            isDuplicateOperation = summary.isDuplicateOperation
+        ),
+        singleLabel = singleLabel,
+        firstFailure = summary.firstFailure
+    )
 }
 
 @Composable

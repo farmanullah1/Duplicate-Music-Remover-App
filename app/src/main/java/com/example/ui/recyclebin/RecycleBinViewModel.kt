@@ -1,8 +1,9 @@
 package com.example.ui.recyclebin
 
+import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.annotation.StringRes
 import com.example.R
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
@@ -23,14 +24,75 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 
-import android.net.Uri
+const val RECYCLE_EXPIRING_SOON_DAYS = 3
+
+enum class RecycleBinSort {
+    EXPIRING_SOON,
+    NEWEST,
+    LARGEST,
+    NAME
+}
+
+fun computeRecycleDaysLeft(
+    deletedAtMs: Long,
+    retentionDays: Int,
+    nowMs: Long = System.currentTimeMillis()
+): Int {
+    val elapsedMs = (nowMs - deletedAtMs).coerceAtLeast(0L)
+    val daysAgo = TimeUnit.MILLISECONDS.toDays(elapsedMs).toInt()
+    return (retentionDays - daysAgo).coerceAtLeast(0)
+}
+
+fun filterAndSortRecycleItems(
+    items: List<RecycleBinEntity>,
+    retentionDays: Int,
+    selectedCategory: MediaCategory?,
+    searchQuery: String,
+    sort: RecycleBinSort,
+    expiringOnly: Boolean,
+    nowMs: Long = System.currentTimeMillis()
+): List<RecycleBinEntity> {
+    val normalizedQuery = searchQuery.trim().lowercase()
+    val filtered = items.filter { item ->
+        val matchesCat = selectedCategory == null || item.category == selectedCategory.name
+        val matchesQuery = normalizedQuery.isEmpty() ||
+            item.name.lowercase().contains(normalizedQuery) ||
+            item.originalPath.lowercase().contains(normalizedQuery)
+        val matchesExpiry = !expiringOnly ||
+            computeRecycleDaysLeft(item.deletedAt, retentionDays, nowMs) <= RECYCLE_EXPIRING_SOON_DAYS
+        matchesCat && matchesQuery && matchesExpiry
+    }
+    return when (sort) {
+        RecycleBinSort.EXPIRING_SOON -> filtered.sortedWith(
+            compareBy<RecycleBinEntity> { computeRecycleDaysLeft(it.deletedAt, retentionDays, nowMs) }
+                .thenBy { it.deletedAt }
+        )
+        RecycleBinSort.NEWEST -> filtered.sortedByDescending { it.deletedAt }
+        RecycleBinSort.LARGEST -> filtered.sortedByDescending { it.sizeBytes }
+        RecycleBinSort.NAME -> filtered.sortedBy { it.name.lowercase() }
+    }
+}
+
+private data class RecycleBinFilterState(
+    val selectedCategory: MediaCategory? = null,
+    val searchQuery: String = "",
+    val sort: RecycleBinSort = RecycleBinSort.EXPIRING_SOON,
+    val expiringOnly: Boolean = false
+)
 
 data class RecycleBinUiState(
     val items: List<RecycleBinEntity> = emptyList(),
     val filteredItems: List<RecycleBinEntity> = emptyList(),
     val selectedCategory: MediaCategory? = null,
+    val searchQuery: String = "",
+    val sort: RecycleBinSort = RecycleBinSort.EXPIRING_SOON,
+    val expiringOnly: Boolean = false,
+    val expiringCount: Int = 0,
+    val expiringBytes: Long = 0L,
     val totalCount: Int = 0,
     val totalBytes: Long = 0L,
     val retentionDays: Int = 30,
@@ -53,7 +115,7 @@ class RecycleBinViewModel(
 
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
     private val _isExporting = MutableStateFlow(false)
-    private val _selectedCategory = MutableStateFlow<MediaCategory?>(null)
+    private val _filterState = MutableStateFlow(RecycleBinFilterState())
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
@@ -68,7 +130,7 @@ class RecycleBinViewModel(
         settingsRepository.flow,
         _selectedIds,
         _isExporting,
-        _selectedCategory
+        _filterState
     ) { args ->
         @Suppress("UNCHECKED_CAST")
         val items = args[0] as List<RecycleBinEntity>
@@ -78,12 +140,30 @@ class RecycleBinViewModel(
         @Suppress("UNCHECKED_CAST")
         val selected = args[4] as Set<Long>
         val exporting = args[5] as Boolean
-        val filterCat = args[6] as MediaCategory?
-        val filtered = if (filterCat == null) items else items.filter { it.category == filterCat.name }
+        val filter = args[6] as RecycleBinFilterState
+        val nowMs = System.currentTimeMillis()
+
+        val expiringItems = items.filter {
+            computeRecycleDaysLeft(it.deletedAt, settings.trashRetentionDays, nowMs) <= RECYCLE_EXPIRING_SOON_DAYS
+        }
+        val filtered = filterAndSortRecycleItems(
+            items = items,
+            retentionDays = settings.trashRetentionDays,
+            selectedCategory = filter.selectedCategory,
+            searchQuery = filter.searchQuery,
+            sort = filter.sort,
+            expiringOnly = filter.expiringOnly,
+            nowMs = nowMs
+        )
         RecycleBinUiState(
             items = items,
             filteredItems = filtered,
-            selectedCategory = filterCat,
+            selectedCategory = filter.selectedCategory,
+            searchQuery = filter.searchQuery,
+            sort = filter.sort,
+            expiringOnly = filter.expiringOnly,
+            expiringCount = expiringItems.size,
+            expiringBytes = expiringItems.sumOf { it.sizeBytes },
             totalCount = count,
             totalBytes = bytes,
             retentionDays = settings.trashRetentionDays,
@@ -98,17 +178,33 @@ class RecycleBinViewModel(
     )
 
     fun setCategoryFilter(category: MediaCategory?) {
-        _selectedCategory.value = category
+        _filterState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun setSearchQuery(query: String) {
+        _filterState.update { it.copy(searchQuery = query) }
+    }
+
+    fun setSort(sort: RecycleBinSort) {
+        _filterState.update { it.copy(sort = sort) }
+    }
+
+    fun setExpiringOnly(enabled: Boolean) {
+        _filterState.update { it.copy(expiringOnly = enabled) }
     }
 
     fun resetFilters() {
-        _selectedCategory.value = null
+        _filterState.value = RecycleBinFilterState()
     }
 
     fun toggleSelection(id: Long) {
         val current = _selectedIds.value.toMutableSet()
         if (id in current) current.remove(id) else current.add(id)
         _selectedIds.value = current
+    }
+
+    fun selectAllVisible(ids: List<Long>) {
+        _selectedIds.value = ids.toSet()
     }
 
     fun clearSelection() {

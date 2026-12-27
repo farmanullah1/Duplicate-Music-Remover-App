@@ -431,7 +431,19 @@ fun HomeScreen(
                 onNavigateToQuickFolders = onNavigateToQuickFolders,
                 onNavigateToDuplicates = onNavigateToDuplicates,
                 onNavigateToRoute = onNavigateToRoute,
-                sectionFilter = filterId
+                sectionFilter = filterId,
+                onRunScanPreset = { preset -> runWithGuard { viewModel.runScanPreset(preset) } },
+                onSaveScanPreset = { preset ->
+                    viewModel.saveScanPreset(preset) {
+                        onShowSnackbar(context.getString(R.string.home_scan_preset_saved, preset.name))
+                    }
+                },
+                onDeleteScanPreset = { id ->
+                    val name = settings.scanPresets.firstOrNull { it.id == id }?.name ?: "Preset"
+                    viewModel.deleteScanPreset(id) {
+                        onShowSnackbar(context.getString(R.string.home_scan_preset_deleted, name))
+                    }
+                }
             )
         }
 

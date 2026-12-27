@@ -208,24 +208,70 @@ object AudioSynthesizer {
         }
     }
 
+    enum class SoundExportTarget(
+        val relativeDir: String,
+        val displayFolder: String,
+        val isRingtone: Boolean,
+        val isNotification: Boolean,
+        val isMusic: Boolean
+    ) {
+        MUSIC(
+            relativeDir = Environment.DIRECTORY_MUSIC + "/Safai Sound Studio",
+            displayFolder = "Music/Safai Sound Studio",
+            isRingtone = false,
+            isNotification = false,
+            isMusic = true
+        ),
+        RINGTONES(
+            relativeDir = Environment.DIRECTORY_RINGTONES + "/Safai Sound Studio",
+            displayFolder = "Ringtones/Safai Sound Studio",
+            isRingtone = true,
+            isNotification = false,
+            isMusic = false
+        ),
+        NOTIFICATIONS(
+            relativeDir = Environment.DIRECTORY_NOTIFICATIONS + "/Safai Sound Studio",
+            displayFolder = "Notifications/Safai Sound Studio",
+            isRingtone = false,
+            isNotification = true,
+            isMusic = false
+        )
+    }
+
+    fun sanitizeTitleForFileName(rawTitle: String, fallback: String = "Safai_Sound"): String {
+        val cleaned = rawTitle
+            .trim()
+            .replace(Regex("[\\\\/:*?\"<>|]+"), "_")
+            .replace(Regex("\\s+"), " ")
+            .trim('.', ' ', '_')
+            .take(64)
+        return cleaned.ifBlank { fallback }
+    }
+
     /**
-     * Exports the synthesized file into the device's public Music/Safai Sound Studio folder using MediaStore.
+     * Exports the synthesized file into the requested MediaStore audio collection
+     * (Music, Ringtones, or Notifications) with zero extra permissions.
      */
-    suspend fun exportToDeviceMusicFolder(
+    suspend fun exportToCollection(
         context: Context,
         wavFile: File,
         title: String,
-        artist: String
+        artist: String,
+        target: SoundExportTarget = SoundExportTarget.MUSIC
     ): Uri? = withContext(Dispatchers.IO) {
+        val safeTitle = sanitizeTitleForFileName(title)
         val resolver = context.contentResolver
         val contentValues = ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "$title.wav")
-            put(MediaStore.Audio.Media.TITLE, title)
+            put(MediaStore.Audio.Media.DISPLAY_NAME, "$safeTitle.wav")
+            put(MediaStore.Audio.Media.TITLE, safeTitle)
             put(MediaStore.Audio.Media.ARTIST, artist)
             put(MediaStore.Audio.Media.ALBUM, "Safai Sound Studio")
             put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
+            put(MediaStore.Audio.Media.IS_RINGTONE, if (target.isRingtone) 1 else 0)
+            put(MediaStore.Audio.Media.IS_NOTIFICATION, if (target.isNotification) 1 else 0)
+            put(MediaStore.Audio.Media.IS_MUSIC, if (target.isMusic) 1 else 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Safai Sound Studio")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, target.relativeDir)
                 put(MediaStore.Audio.Media.IS_PENDING, 1)
             }
         }
@@ -246,11 +292,27 @@ object AudioSynthesizer {
             }
             uri
         } catch (e: Exception) {
-            android.util.Log.e("AudioSynthesizer", "Failed exporting audio to Music folder", e)
+            android.util.Log.e("AudioSynthesizer", "Failed exporting audio to ${target.displayFolder}", e)
             runCatching { resolver.delete(uri, null, null) }
             null
         }
     }
+
+    /**
+     * Exports the synthesized file into the device's public Music/Safai Sound Studio folder using MediaStore.
+     */
+    suspend fun exportToDeviceMusicFolder(
+        context: Context,
+        wavFile: File,
+        title: String,
+        artist: String
+    ): Uri? = exportToCollection(
+        context = context,
+        wavFile = wavFile,
+        title = title,
+        artist = artist,
+        target = SoundExportTarget.MUSIC
+    )
 
     private fun writeWavHeader(out: OutputStream, totalAudioSamples: Int, channels: Int, sampleRate: Int) {
         val bitsPerSample = 16

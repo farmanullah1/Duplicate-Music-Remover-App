@@ -19,7 +19,9 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -126,6 +128,9 @@ fun DuplicatesScreen(
     var batchAudioTargetFiles by remember { mutableStateOf<List<MediaFile>>(emptyList()) }
     var isSearchFocused by remember { mutableStateOf(false) }
     var pendingAiGroupForConsent by remember { mutableStateOf<DuplicateGroupUi?>(null) }
+    var deckMode by rememberSaveable { mutableStateOf(false) }
+    var reviewedDeckIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var deckUndoStack by remember { mutableStateOf<List<Pair<Long, DuplicateDeckDecision>>>(emptyList()) }
 
     val handleUndo: () -> Unit = {
         if (canUndoSelection && viewModel.undoLastSelection()) {
@@ -241,6 +246,17 @@ fun DuplicatesScreen(
                 }
             }
             if (uiState.allGroups.isNotEmpty()) {
+                IconButton(
+                    onClick = { deckMode = !deckMode },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (deckMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.Style,
+                        contentDescription = stringResource(
+                            if (deckMode) R.string.dup_mode_list else R.string.dup_mode_deck
+                        )
+                    )
+                }
                 Box {
                     IconButton(onClick = { showBatchMenu = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.AutoFixHigh, contentDescription = stringResource(R.string.dup_batch_tools_cd))
@@ -318,7 +334,7 @@ fun DuplicatesScreen(
         if (uiState.allGroups.isEmpty()) {
             EmptyState(
                 icon = Icons.Rounded.ContentCopy,
-                illustrationRes = R.drawable.img_empty_clean,
+                illustrationRes = R.drawable.img_empty_duplicates,
                 title = stringResource(R.string.dup_empty_noscan_title),
                 message = stringResource(R.string.dup_empty_noscan_message),
                 actionLabel = stringResource(R.string.action_scan_now),
@@ -328,7 +344,12 @@ fun DuplicatesScreen(
         } else {
             val haptics = rememberSafaiHaptics()
             var renderLimit by rememberSaveable { mutableIntStateOf(500) }
-            var groupByFolder by rememberSaveable { mutableStateOf(false) }
+            val rememberedSettings by appContainer.settingsRepository.flow.collectAsStateWithLifecycle(
+                initialValue = com.example.data.settings.AppSettings()
+            )
+            var groupByFolder by remember(rememberedSettings.screenSortMemory.duplicatesGroupByFolder) {
+                mutableStateOf(rememberedSettings.screenSortMemory.duplicatesGroupByFolder)
+            }
             val visibleGroups = remember(uiState.filteredGroups, renderLimit) { uiState.filteredGroups.take(renderLimit) }
             val groupedVisible = remember(visibleGroups) { visibleGroups.groupBy { it.category } }
             val groupedByFolder = remember(visibleGroups) {
@@ -440,7 +461,10 @@ fun DuplicatesScreen(
                     presetOptions = presetOptions,
                     hasFilters = hasFilters,
                     groupByFolder = groupByFolder,
-                    onSetGroupByFolder = { groupByFolder = it },
+                    onSetGroupByFolder = { enabled ->
+                        groupByFolder = enabled
+                        viewModel.setGroupByFolderRemembered(enabled)
+                    },
                     onSearchFocusChange = { isSearchFocused = it },
                     onSearchQueryChange = viewModel::setSearchQuery,
                     onDismissTip = {
@@ -528,7 +552,53 @@ fun DuplicatesScreen(
                 )
             }
 
-            TwoPaneSplitLayout(
+            val deckGroups = remember(uiState.filteredGroups, reviewedDeckIds) {
+                uiState.filteredGroups.filter { it.id !in reviewedDeckIds }
+            }
+            val handleDeckDecision: (DuplicateGroupUi, DuplicateDeckDecision) -> Unit = { group, decision ->
+                reviewedDeckIds = reviewedDeckIds + group.id
+                deckUndoStack = (deckUndoStack + (group.id to decision)).takeLast(30)
+                when (decision) {
+                    DuplicateDeckDecision.STAGE_EXTRAS -> {
+                        viewModel.setGroupSelection(group, true)
+                    }
+                    DuplicateDeckDecision.SKIP_KEEP_ALL -> {
+                        viewModel.setGroupSelection(group, false)
+                    }
+                    DuplicateDeckDecision.NOT_DUPLICATE -> {
+                        handleNotDuplicate(group)
+                    }
+                }
+            }
+            val handleUndoDeck: () -> Unit = {
+                val last = deckUndoStack.lastOrNull()
+                if (last != null) {
+                    deckUndoStack = deckUndoStack.dropLast(1)
+                    reviewedDeckIds = reviewedDeckIds - last.first
+                    if (last.second == DuplicateDeckDecision.STAGE_EXTRAS || last.second == DuplicateDeckDecision.SKIP_KEEP_ALL) {
+                        viewModel.undoLastSelection()
+                    }
+                }
+            }
+
+            if (deckMode) {
+                DuplicatesTriageDeck(
+                    groups = deckGroups,
+                    fileKeepOverrides = uiState.fileKeepOverrides,
+                    totalCount = uiState.filteredGroups.size,
+                    reviewedCount = uiState.filteredGroups.size - deckGroups.size,
+                    canUndoDeck = deckUndoStack.isNotEmpty(),
+                    onDecision = handleDeckDecision,
+                    onUndoDeck = handleUndoDeck,
+                    onCompareGroup = { gId -> onNavigateToCompare(gId) },
+                    onResetDeck = {
+                        reviewedDeckIds = emptySet()
+                        deckUndoStack = emptyList()
+                    },
+                    onSwitchToList = { deckMode = false },
+                    modifier = contentModifier
+                )
+            } else TwoPaneSplitLayout(
                 modifier = contentModifier,
                 primaryWeight = 0.44f,
                 secondaryWeight = 0.56f,

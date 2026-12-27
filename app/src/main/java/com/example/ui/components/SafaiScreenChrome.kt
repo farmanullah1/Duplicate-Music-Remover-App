@@ -122,6 +122,7 @@ fun SafaiScreenScaffold(
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                AmbientGlowBackdrop()
                 content(
                     Modifier
                         .fillMaxSize()

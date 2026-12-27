@@ -61,6 +61,8 @@ import com.example.core.SafeFileActions
 import com.example.data.db.VaultItemEntity
 import com.example.data.settings.AppSettings
 import com.example.data.settings.CustomizationDefaults
+import com.example.data.vault.VaultFolder
+import com.example.data.vault.VaultNote
 import com.example.di.LocalAppContainer
 import com.example.di.viewModelFactory
 import com.example.ui.components.EmptyState
@@ -109,6 +111,10 @@ fun PrivateVaultScreen(
     val isDecoyMode by viewModel.isDecoyMode.collectAsStateWithLifecycle()
     val rawItems by viewModel.items.collectAsStateWithLifecycle()
     val rawFilteredItems by viewModel.filteredItems.collectAsStateWithLifecycle()
+    val rawFilteredNotes by viewModel.filteredNotes.collectAsStateWithLifecycle()
+    val workspace by viewModel.workspace.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedFolderId by viewModel.selectedFolderId.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val rawTotalBytes by viewModel.totalBytes.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
@@ -118,6 +124,7 @@ fun PrivateVaultScreen(
 
     val items = if (isDecoyMode) emptyList() else rawItems
     val filteredItems = if (isDecoyMode) emptyList() else rawFilteredItems
+    val filteredNotes = if (isDecoyMode) emptyList() else rawFilteredNotes
     val totalBytes = if (isDecoyMode) 0L else rawTotalBytes
 
     var inspectingItem by remember { mutableStateOf<VaultItemEntity?>(null) }
@@ -125,6 +132,11 @@ fun PrivateVaultScreen(
     var confirmBatchShred by remember { mutableStateOf(false) }
     var pendingExportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var folderToDelete by remember { mutableStateOf<VaultFolder?>(null) }
+    var editingNote by remember { mutableStateOf<VaultNote?>(null) }
+    var showNoteEditor by remember { mutableStateOf(false) }
+    var itemToMoveFolder by remember { mutableStateOf<VaultItemEntity?>(null) }
 
     val disguiseActive = settings.vaultDisguiseEnabled && !settings.vaultPinHash.isNullOrBlank()
     val nowForBackup = remember(isUnlocked, settings.lastVaultBackupAtMs, settings.vaultBackupBannerDismissedAtMs, settings.vaultBackupReminderDays) {
@@ -239,6 +251,20 @@ fun PrivateVaultScreen(
         onNavigateBack = onNavigateBack,
         overflowActions = buildList {
             if (isUnlocked && !isDecoyMode) {
+                if (selectedIds.size == 1 && workspace.folders.isNotEmpty()) {
+                    val onlyId = selectedIds.first()
+                    items.firstOrNull { it.id == onlyId }?.let { onlyItem ->
+                        add(
+                            TopBarOverflowAction(
+                                id = "vault_move_folder",
+                                label = stringResource(R.string.vault_move_folder_title),
+                                icon = Icons.Rounded.Lock,
+                                enabled = !isBusy,
+                                onClick = { itemToMoveFolder = onlyItem }
+                            )
+                        )
+                    }
+                }
                 add(
                     TopBarOverflowAction(
                         id = "vault_import_archive",
@@ -314,6 +340,17 @@ fun PrivateVaultScreen(
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) { Text("Clear", maxLines = 1) }
+                            if (selectedIds.size == 1 && workspace.folders.isNotEmpty()) {
+                                val onlyId = selectedIds.first()
+                                items.firstOrNull { it.id == onlyId }?.let { onlyItem ->
+                                    OutlinedButton(
+                                        onClick = { itemToMoveFolder = onlyItem },
+                                        enabled = !isBusy,
+                                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("vault_batch_move_btn")
+                                    ) { Text(stringResource(R.string.vault_move_btn), maxLines = 1) }
+                                }
+                            }
                             OutlinedButton(
                                 onClick = { viewModel.restoreSelected { onShowSnackbar(it) } },
                                 enabled = !isBusy,
@@ -425,6 +462,28 @@ fun PrivateVaultScreen(
                     onRestoreItem = { item -> viewModel.restoreItem(item) { onShowSnackbar(it) } },
                     onShredItem = { itemToShred = it },
                     loadThumb = { item -> viewModel.loadDecryptedBytes(item) },
+                    searchQuery = searchQuery,
+                    folders = if (isDecoyMode) emptyList() else workspace.folders,
+                    selectedFolderId = selectedFolderId,
+                    notes = filteredNotes,
+                    totalNoteCount = if (isDecoyMode) 0 else workspace.notes.size,
+                    onSearchQueryChange = viewModel::setSearchQuery,
+                    onSelectFolder = viewModel::setSelectedFolder,
+                    onNewFolderClick = { showCreateFolderDialog = true },
+                    onNewNoteClick = {
+                        editingNote = null
+                        showNoteEditor = true
+                    },
+                    onOpenNote = { note ->
+                        editingNote = note
+                        showNoteEditor = true
+                    },
+                    onDeleteNote = { noteId ->
+                        viewModel.deleteNote(noteId)
+                        onShowSnackbar(context.getString(R.string.vault_note_deleted_snack))
+                    },
+                    onLongPressFolder = { folder -> folderToDelete = folder },
+                    onMoveItemToFolder = { item -> itemToMoveFolder = item },
                     modifier = paneMod
                 )
             }
@@ -547,6 +606,90 @@ fun PrivateVaultScreen(
                 viewModel.importVaultArchive(uri, pass) { onShowSnackbar(it) }
             },
             onDismiss = { pendingImportUri = null }
+        )
+    }
+
+    if (showCreateFolderDialog) {
+        CreateVaultFolderDialog(
+            onConfirm = { name, colorHex ->
+                showCreateFolderDialog = false
+                viewModel.createFolder(name, colorHex)
+                onShowSnackbar(context.getString(R.string.vault_folder_created_snack, name))
+            },
+            onDismiss = { showCreateFolderDialog = false }
+        )
+    }
+
+    folderToDelete?.let { folder ->
+        com.example.ui.components.GlassDialog(
+            onDismissRequest = { folderToDelete = null },
+            title = stringResource(R.string.vault_delete_folder_title, folder.name),
+            text = { Text(stringResource(R.string.vault_delete_folder_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteFolder(folder.id)
+                        folderToDelete = null
+                        onShowSnackbar(context.getString(R.string.vault_folder_deleted_snack, folder.name))
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.action_delete), maxLines = 1)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { folderToDelete = null },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.action_cancel), maxLines = 1)
+                }
+            }
+        )
+    }
+
+    if (showNoteEditor) {
+        VaultNoteEditorDialog(
+            initialNote = editingNote,
+            folders = workspace.folders,
+            defaultFolderId = selectedFolderId?.takeIf { it != PrivateVaultViewModel.NOTES_ONLY_FILTER_ID },
+            onSave = { noteId, title, body, folderId ->
+                showNoteEditor = false
+                editingNote = null
+                viewModel.saveNote(noteId, title, body, folderId)
+                onShowSnackbar(context.getString(R.string.vault_note_saved_snack))
+            },
+            onDelete = { noteId ->
+                showNoteEditor = false
+                editingNote = null
+                viewModel.deleteNote(noteId)
+                onShowSnackbar(context.getString(R.string.vault_note_deleted_snack))
+            },
+            onDismiss = {
+                showNoteEditor = false
+                editingNote = null
+            }
+        )
+    }
+
+    itemToMoveFolder?.let { item ->
+        AssignVaultFolderDialog(
+            itemName = item.displayName,
+            folders = workspace.folders,
+            currentFolderId = workspace.itemFolderMap[item.id],
+            onAssign = { targetFolderId ->
+                itemToMoveFolder = null
+                viewModel.assignItemToFolder(item.id, targetFolderId)
+                viewModel.clearSelection()
+                onShowSnackbar(context.getString(R.string.vault_item_moved_snack))
+            },
+            onDismiss = { itemToMoveFolder = null }
         )
     }
 }

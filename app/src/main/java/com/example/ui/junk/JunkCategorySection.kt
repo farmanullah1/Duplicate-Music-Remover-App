@@ -2,9 +2,12 @@ package com.example.ui.junk
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -14,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +48,7 @@ internal fun JunkCleanupTabContent(
     onRequestJunkScan: () -> Unit,
     onAddSafFolder: () -> Unit = {},
     onToggleCategory: (JunkKind) -> Unit,
+    onApplyPreset: (JunkSelectionPreset) -> Unit = {},
     onCleanSingleCategory: (JunkKind, (Long) -> Unit) -> Unit,
     onNavigateToQuickFolders: () -> Unit,
     onNavigateToApkInspector: () -> Unit,
@@ -122,7 +127,7 @@ internal fun JunkCleanupTabContent(
                 item {
                     EmptyState(
                         icon = Icons.Rounded.CleaningServices,
-                        illustrationRes = R.drawable.img_empty_clean,
+                        illustrationRes = R.drawable.img_empty_junk,
                         title = stringResource(R.string.junk_scan_title),
                         message = stringResource(R.string.junk_scan_desc),
                         actionLabel = stringResource(R.string.junk_scan_button),
@@ -270,8 +275,64 @@ internal fun JunkCleanupTabContent(
         } else {
             val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
             val totalFoundBytes = categories.sumOf { it.totalBytes }
+            val breakdown = remember(categories, selectedKinds) {
+                computeJunkSelectionBreakdown(categories, selectedKinds)
+            }
+            val ultraSafeSet = remember(categories) { selectKindsForPreset(categories, JunkSelectionPreset.ULTRA_SAFE) }
+            val standardSet = remember(categories) { selectKindsForPreset(categories, JunkSelectionPreset.STANDARD) }
+            val allSet = remember(categories) { selectKindsForPreset(categories, JunkSelectionPreset.ALL) }
             val autoCategories = categories.filter { it.preselected }
             val reviewCategories = categories.filter { !it.preselected }
+
+            val presetChipsRow: @Composable () -> Unit = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = selectedKinds.isNotEmpty() && selectedKinds == ultraSafeSet,
+                        onClick = { onApplyPreset(JunkSelectionPreset.ULTRA_SAFE) },
+                        label = { Text(stringResource(R.string.junk_preset_ultra_safe), maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("junk_preset_ultra_safe")
+                    )
+                    FilterChip(
+                        selected = selectedKinds.isNotEmpty() && selectedKinds == standardSet,
+                        onClick = { onApplyPreset(JunkSelectionPreset.STANDARD) },
+                        label = { Text(stringResource(R.string.junk_preset_standard), maxLines = 1) },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("junk_preset_standard")
+                    )
+                    FilterChip(
+                        selected = selectedKinds.isNotEmpty() && selectedKinds == allSet,
+                        onClick = { onApplyPreset(JunkSelectionPreset.ALL) },
+                        label = { Text(stringResource(R.string.junk_preset_all), maxLines = 1) },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("junk_preset_all")
+                    )
+                    if (selectedKinds.isNotEmpty()) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { onApplyPreset(JunkSelectionPreset.NONE) },
+                            label = { Text(stringResource(R.string.junk_preset_none), maxLines = 1) },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("junk_preset_none")
+                        )
+                    }
+                }
+            }
 
             val junkSummaryCard: @Composable () -> Unit = {
                 SafaiCard(tonal = true) {
@@ -340,6 +401,62 @@ internal fun JunkCleanupTabContent(
                             }
                         }
                     }
+
+                    if (breakdown.totalBytes > 0L) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(Modifier.height(Spacing.xs))
+                        val recycleFrac = (breakdown.recycleBinBytes.toFloat() / breakdown.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        val permFrac = (1f - recycleFrac).coerceIn(0f, 1f)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .testTag("junk_breakdown_bar")
+                        ) {
+                            if (recycleFrac > 0.01f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(recycleFrac)
+                                        .fillMaxHeight()
+                                        .background(Success)
+                                )
+                            }
+                            if (permFrac > 0.01f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(permFrac)
+                                        .fillMaxHeight()
+                                        .background(Warning)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.junk_breakdown_recycle,
+                                    Formatters.formatBytes(breakdown.recycleBinBytes)
+                                ),
+                                style = MonoMetricStyle.copy(fontSize = 11.sp),
+                                color = Success
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.junk_breakdown_permanent,
+                                    Formatters.formatBytes(breakdown.permanentBytes)
+                                ),
+                                style = MonoMetricStyle.copy(fontSize = 11.sp),
+                                color = Warning
+                            )
+                        }
+                    }
                 }
             }
 
@@ -351,6 +468,7 @@ internal fun JunkCleanupTabContent(
                 ) {
                     if (includeHeroHeader) {
                         item { junkSummaryCard() }
+                        item { presetChipsRow() }
                     }
 
                     if (autoCategories.isNotEmpty()) {
@@ -425,6 +543,7 @@ internal fun JunkCleanupTabContent(
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         junkSummaryCard()
+                        presetChipsRow()
                         SafaiCard(tonal = true, onClick = onNavigateToQuickFolders) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

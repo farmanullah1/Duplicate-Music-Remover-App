@@ -70,7 +70,7 @@ internal fun JunkLargeFilesTabContent(
         if (!hasAny) {
             EmptyState(
                 icon = Icons.Rounded.Storage,
-                illustrationRes = R.drawable.img_empty_clean,
+                illustrationRes = R.drawable.img_empty_junk,
                 title = "No large files found",
                 message = "No files larger than $largeThresholdMb MB found on storage.",
                 modifier = Modifier.fillMaxSize()

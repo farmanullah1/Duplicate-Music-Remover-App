@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,37 +113,53 @@ fun StorageHealthRingCard(
     onReviewDuplicates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val health = computeStorageHealth(stats)
+    val health = remember(stats) { computeStorageHealth(stats) }
     val total = health.totalBytes
     val free = health.freeBytes
     val used = (total - free).coerceAtLeast(0L)
     val usedFraction = (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)
 
+    val reduceMotion = com.example.ui.theme.LocalReduceMotion.current
+    val isPowerSave = com.example.ui.theme.LocalIsPowerSaveMode.current
+    val skipAnim = reduceMotion || isPowerSave
+    val entered = remember { androidx.compose.runtime.mutableStateOf(skipAnim) }
+    androidx.compose.runtime.LaunchedEffect(skipAnim) {
+        entered.value = true
+    }
     val animHealth by animateFloatAsState(
-        targetValue = health.score / 100f,
-        animationSpec = tween(900, easing = Motion.Emphasized),
+        targetValue = if (entered.value) health.score / 100f else 0f,
+        animationSpec = tween(if (skipAnim) 0 else 900, easing = Motion.Emphasized),
         label = "health_ring"
     )
+    val animReveal by animateFloatAsState(
+        targetValue = if (entered.value) 1f else 0f,
+        animationSpec = tween(if (skipAnim) 0 else 750, easing = Motion.Emphasized),
+        label = "storage_ring_reveal"
+    )
 
-    val segments = mutableListOf<Pair<Float, Color>>()
-    stats?.categoryTotals?.forEach { (cat, catTotal) ->
-        val frac = (catTotal.bytes.toFloat() / total.toFloat()).coerceAtLeast(0f)
-        val color = when (cat) {
-            MediaCategory.AUDIO -> CatAudio
-            MediaCategory.IMAGE -> CatImage
-            MediaCategory.VIDEO -> CatVideo
-            MediaCategory.DOCUMENT -> CatDocument
-            MediaCategory.ARCHIVE -> CatArchive
-            MediaCategory.APK -> CatApk
-            else -> CatOther
+    val outlineColor = MaterialTheme.colorScheme.outline
+    val segments = remember(stats, total, used, outlineColor) {
+        buildList {
+            stats?.categoryTotals?.forEach { (cat, catTotal) ->
+                val frac = (catTotal.bytes.toFloat() / total.toFloat()).coerceAtLeast(0f)
+                val color = when (cat) {
+                    MediaCategory.AUDIO -> CatAudio
+                    MediaCategory.IMAGE -> CatImage
+                    MediaCategory.VIDEO -> CatVideo
+                    MediaCategory.DOCUMENT -> CatDocument
+                    MediaCategory.ARCHIVE -> CatArchive
+                    MediaCategory.APK -> CatApk
+                    else -> CatOther
+                }
+                if (frac > 0.005f) add(frac to color)
+            }
+            val scannedSum = stats?.categoryTotals?.values?.sumOf { it.bytes } ?: 0L
+            val systemBytes = (used - scannedSum).coerceAtLeast(0L)
+            val systemFrac = (systemBytes.toFloat() / total.toFloat()).coerceAtLeast(0f)
+            if (systemFrac > 0.01f) {
+                add(systemFrac to outlineColor)
+            }
         }
-        if (frac > 0.005f) segments.add(frac to color)
-    }
-    val scannedSum = stats?.categoryTotals?.values?.sumOf { it.bytes } ?: 0L
-    val systemBytes = (used - scannedSum).coerceAtLeast(0L)
-    val systemFrac = (systemBytes.toFloat() / total.toFloat()).coerceAtLeast(0f)
-    if (systemFrac > 0.01f) {
-        segments.add(systemFrac to MaterialTheme.colorScheme.outline)
     }
 
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -226,10 +243,27 @@ fun StorageHealthRingCard(
                         style = outerStroke
                     )
 
+                    // Subtle outer radial tick marks
+                    val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                    val tickOuter = (minOf(size.width, size.height) / 2f) + 6.dp.toPx()
+                    val tickInner = tickOuter - 3.dp.toPx()
+                    for (t in 0 until 24) {
+                        val rad = Math.toRadians((t * 15.0) - 90.0)
+                        val cos = kotlin.math.cos(rad).toFloat()
+                        val sin = kotlin.math.sin(rad).toFloat()
+                        drawLine(
+                            color = trackColor.copy(alpha = if (t % 6 == 0) 0.9f else 0.45f),
+                            start = androidx.compose.ui.geometry.Offset(center.x + cos * tickInner, center.y + sin * tickInner),
+                            end = androidx.compose.ui.geometry.Offset(center.x + cos * tickOuter, center.y + sin * tickOuter),
+                            strokeWidth = if (t % 6 == 0) 1.8.dp.toPx() else 1.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
                     var currentStart = -90f
                     if (segments.isNotEmpty()) {
                         for ((segFrac, segColor) in segments) {
-                            val sweep = 360f * segFrac
+                            val sweep = 360f * segFrac * animReveal
                             if (sweep > 0f) {
                                 drawArc(
                                     color = segColor,
@@ -245,26 +279,43 @@ fun StorageHealthRingCard(
                         drawArc(
                             color = health.gradeColor,
                             startAngle = -90f,
-                            sweepAngle = 360f * usedFraction,
+                            sweepAngle = 360f * usedFraction * animReveal,
                             useCenter = false,
                             style = outerStroke
                         )
                     }
 
-                    // Inner health arc
+                    // Inner health arc + glowing terminal dot
                     val inset = 15.dp.toPx()
                     val innerWidth = size.width - inset * 2f
                     val innerHeight = size.height - inset * 2f
                     if (innerWidth > 0f && innerHeight > 0f) {
+                        val healthSweep = 360f * animHealth
                         drawArc(
-                            color = health.gradeColor.copy(alpha = 0.85f),
+                            color = health.gradeColor.copy(alpha = 0.88f),
                             startAngle = -90f,
-                            sweepAngle = 360f * animHealth,
+                            sweepAngle = healthSweep,
                             useCenter = false,
                             topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                             size = androidx.compose.ui.geometry.Size(innerWidth, innerHeight),
                             style = innerStroke
                         )
+                        if (healthSweep > 8f) {
+                            val innerRadius = innerWidth / 2f
+                            val tipRad = Math.toRadians((healthSweep - 90f).toDouble())
+                            val tipX = center.x + (kotlin.math.cos(tipRad).toFloat() * innerRadius)
+                            val tipY = center.y + (kotlin.math.sin(tipRad).toFloat() * innerRadius)
+                            drawCircle(
+                                color = health.gradeColor.copy(alpha = 0.30f),
+                                radius = 7.dp.toPx(),
+                                center = androidx.compose.ui.geometry.Offset(tipX, tipY)
+                            )
+                            drawCircle(
+                                color = health.gradeColor,
+                                radius = 3.2.dp.toPx(),
+                                center = androidx.compose.ui.geometry.Offset(tipX, tipY)
+                            )
+                        }
                     }
                 }
 

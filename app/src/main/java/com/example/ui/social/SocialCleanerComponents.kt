@@ -266,28 +266,59 @@ internal fun SocialCategoryCard(
                             modifier = Modifier.padding(12.dp)
                         )
                     } else {
-                        summary.items.take(20).forEachIndexed { idx, item ->
-                            val isPlaying = playingAudioPath == item.file.absolutePath
-                            SocialFileItemRow(
-                                item = item,
-                                isAudioMemo = summary.category == SocialCategory.VOICE_NOTES,
-                                isPlaying = isPlaying,
-                                onTogglePlay = { onTogglePlayAudio(item.file) },
-                                onOpen = { onOpenFile(item.file) },
-                                onMoveToVault = { onMoveToVault(item) },
-                                onDelete = { onDeleteFile(item) }
+                        val displayed = remember(summary.items) {
+                            summary.items.sortedByDescending { it.modifiedMs }.take(24)
+                        }
+                        val grouped = remember(displayed) {
+                            val now = System.currentTimeMillis()
+                            displayed.groupBy { classifySocialAgeGroup(it.modifiedMs, now) }
+                        }
+                        if (summary.category == SocialCategory.VOICE_NOTES) {
+                            Text(
+                                text = "Tap play to review voice notes before cleaning or moving to Vault.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
-                            if (idx < summary.items.take(20).lastIndex) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
-                                    thickness = 0.5.dp,
-                                    modifier = Modifier.padding(horizontal = 8.dp)
+                        }
+                        SocialAgeGroup.entries.forEach { group ->
+                            val groupItems = grouped[group].orEmpty()
+                            if (groupItems.isNotEmpty()) {
+                                val groupBytes = groupItems.sumOf { it.sizeBytes }
+                                Text(
+                                    text = "${group.label} · ${groupItems.size} (${Formatters.formatBytes(groupBytes)})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
+                                groupItems.forEachIndexed { idx, item ->
+                                    val isPlaying = playingAudioPath == item.file.absolutePath
+                                    SocialFileItemRow(
+                                        item = item,
+                                        isAudioMemo = summary.category == SocialCategory.VOICE_NOTES,
+                                        isPlaying = isPlaying,
+                                        onTogglePlay = { onTogglePlayAudio(item.file) },
+                                        onOpen = { onOpenFile(item.file) },
+                                        onMoveToVault = { onMoveToVault(item) },
+                                        onDelete = { onDeleteFile(item) }
+                                    )
+                                    if (idx < groupItems.lastIndex) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                                            thickness = 0.5.dp,
+                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
-                        if (summary.items.size > 20) {
+                        if (summary.items.size > 24) {
                             Text(
-                                text = "+ ${summary.items.size - 20} more files",
+                                text = "+ ${summary.items.size - 24} more files",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(10.dp)

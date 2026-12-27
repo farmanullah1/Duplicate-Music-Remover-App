@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -51,11 +52,11 @@ data class GlassStyleSpec(
 object GlassTokens {
     val ChromeBlurRadius: Dp = 22.dp
     val OverlayBlurRadius: Dp = 26.dp
-    val ChromeCornerRadius: Dp = 26.dp
-    val CardCornerRadius: Dp = 22.dp
+    val ChromeCornerRadius: Dp = 32.dp
+    val CardCornerRadius: Dp = 26.dp
     val PillCornerRadius: Dp = 999.dp
-    val SheetCornerRadius: Dp = 28.dp
-    val RecessedCornerRadius: Dp = 16.dp
+    val SheetCornerRadius: Dp = 32.dp
+    val RecessedCornerRadius: Dp = 20.dp
 
     @Composable
     @ReadOnlyComposable
@@ -93,32 +94,32 @@ object GlassTokens {
 
         val baseAlpha = when {
             opaqueFallback -> 0.98f
-            level == GlassSurfaceLevel.Chrome -> if (isDark) 0.84f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.86f
-            level == GlassSurfaceLevel.Sheet -> if (isDark) 0.92f else 0.94f
-            level == GlassSurfaceLevel.Card -> if (isDark) 0.78f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.86f
-            level == GlassSurfaceLevel.TonalCard -> if (isDark) 0.82f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.93f else 0.89f
-            level == GlassSurfaceLevel.Pill -> if (isDark) 0.82f else 0.88f
-            else -> if (isDark) 0.70f else 0.80f
+            level == GlassSurfaceLevel.Chrome -> if (isDark) 0.74f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.84f else 0.78f
+            level == GlassSurfaceLevel.Sheet -> if (isDark) 0.90f else 0.92f
+            level == GlassSurfaceLevel.Card -> if (isDark) 0.72f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.86f else 0.80f
+            level == GlassSurfaceLevel.TonalCard -> if (isDark) 0.78f else if (lightStyle == LightSurfaceStyle.WARM_PAPER) 0.90f else 0.84f
+            level == GlassSurfaceLevel.Pill -> if (isDark) 0.78f else 0.84f
+            else -> if (isDark) 0.66f else 0.76f
         }
-        val alpha = if (opaqueFallback) baseAlpha else (baseAlpha + glassPreset.alphaDelta).coerceIn(0.60f, 0.99f)
+        val alpha = if (opaqueFallback) baseAlpha else (baseAlpha + glassPreset.alphaDelta).coerceIn(0.56f, 0.99f)
 
         val borderWidth = if (highContrast) 1.5.dp else 1.dp
         val borderColor = if (highContrast) {
             scheme.outline
         } else {
-            scheme.outlineVariant.copy(alpha = if (isDark) 0.75f else 0.72f)
+            scheme.outlineVariant.copy(alpha = if (isDark) 0.70f else 0.76f)
         }
 
         val specularTop = when {
             highContrast -> scheme.outline
-            isDark -> Color.White.copy(alpha = if (level == GlassSurfaceLevel.Chrome || level == GlassSurfaceLevel.Sheet) 0.22f else 0.14f)
-            else -> Color.White.copy(alpha = 0.85f)
+            isDark -> Color.White.copy(alpha = if (level == GlassSurfaceLevel.Chrome || level == GlassSurfaceLevel.Sheet) 0.24f else 0.14f)
+            else -> Color.White.copy(alpha = 0.88f)
         }
 
         val specularBottom = when {
             highContrast -> scheme.outline.copy(alpha = 0.7f)
-            isDark -> Color.White.copy(alpha = 0.04f)
-            else -> scheme.outlineVariant.copy(alpha = 0.35f)
+            isDark -> scheme.primary.copy(alpha = 0.08f)
+            else -> scheme.outlineVariant.copy(alpha = 0.36f)
         }
 
         val radiusScale = cornerPreset.radiusScale
@@ -138,9 +139,8 @@ object GlassTokens {
 
         val elevation = when {
             highContrast -> 0.dp
-            level == GlassSurfaceLevel.Chrome -> 8.dp
-            level == GlassSurfaceLevel.Sheet -> 12.dp
-            level == GlassSurfaceLevel.Card || level == GlassSurfaceLevel.TonalCard -> 2.dp
+            level == GlassSurfaceLevel.Chrome -> 2.dp
+            level == GlassSurfaceLevel.Sheet -> 8.dp
             else -> 0.dp
         }
 
@@ -184,12 +184,29 @@ fun Modifier.glassSpecularRim(
     cornerRadius: Dp,
     topColor: Color,
     bottomColor: Color,
-    strokeWidth: Dp = 1.dp
+    strokeWidth: Dp = 1.dp,
+    topSheenAlpha: Float = 0.11f
 ): Modifier = drawWithContent {
     drawContent()
     val strokePx = strokeWidth.toPx()
     val halfStroke = strokePx / 2f
     val radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+    if (topSheenAlpha > 0f && size.height > 8f) {
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    topColor.copy(alpha = (topColor.alpha * topSheenAlpha).coerceIn(0f, 0.28f)),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = (size.height * 0.34f).coerceAtLeast(1f)
+            ),
+            topLeft = Offset.Zero,
+            size = size,
+            cornerRadius = CornerRadius(radiusPx, radiusPx)
+        )
+    }
+    // Outer optical rim stroke catching upper light and warm lower bounce
     drawRoundRect(
         brush = Brush.verticalGradient(
             colors = listOf(topColor, Color.Transparent, bottomColor),
@@ -204,4 +221,85 @@ fun Modifier.glassSpecularRim(
         cornerRadius = CornerRadius(radiusPx, radiusPx),
         style = Stroke(width = strokePx)
     )
+    // Delicate inner caustic glint line along upper edge on larger glass cards
+    if (size.width > 64f && size.height > 44f) {
+        val insetX = (radiusPx * 0.65f).coerceAtLeast(strokePx * 2f)
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    topColor.copy(alpha = (topColor.alpha * 0.55f).coerceIn(0f, 0.5f)),
+                    Color.Transparent
+                ),
+                startX = insetX,
+                endX = (size.width - insetX).coerceAtLeast(insetX + 1f)
+            ),
+            start = Offset(insetX, strokePx * 1.4f),
+            end = Offset((size.width - insetX).coerceAtLeast(insetX + 1f), strokePx * 1.4f),
+            strokeWidth = (strokePx * 0.75f).coerceAtLeast(0.75f)
+        )
+    }
+}
+
+/**
+ * Draws an ultra-soft static ambient glow behind translucent Liquid Glass surfaces.
+ * Automatically flattens to the solid base background in High Contrast or Power Save modes.
+ */
+@Composable
+fun Modifier.liquidAmbientBackdrop(): Modifier {
+    val isDark = LocalIsDarkTheme.current
+    val highContrast = LocalHighContrast.current
+    val isPowerSave = LocalIsPowerSaveMode.current
+    val palette = LocalAccentPalette.current
+    val scheme = MaterialTheme.colorScheme
+    val baseBg = scheme.background
+
+    if (highContrast || isPowerSave) {
+        return this.drawBehind { drawRect(baseBg) }
+    }
+
+    val topGlow = when {
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.12f)
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF6D97A).copy(alpha = 0.22f)
+        isDark -> scheme.primary.copy(alpha = 0.11f)
+        else -> scheme.primaryContainer.copy(alpha = 0.42f)
+    }
+    val midGlow = when {
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> Color(0xFF8C7341).copy(alpha = 0.09f)
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFEDE2C7).copy(alpha = 0.24f)
+        isDark -> scheme.secondary.copy(alpha = 0.08f)
+        else -> scheme.surfaceContainerHigh.copy(alpha = 0.45f)
+    }
+    val bottomGlow = when {
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.08f)
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF8E4A2).copy(alpha = 0.17f)
+        isDark -> scheme.primary.copy(alpha = 0.07f)
+        else -> scheme.primaryContainer.copy(alpha = 0.28f)
+    }
+
+    return this.drawBehind {
+        drawRect(baseBg)
+        val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(topGlow, Color.Transparent),
+                center = Offset(size.width * 0.88f, size.height * 0.06f),
+                radius = maxDim * 0.68f
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(midGlow, Color.Transparent),
+                center = Offset(size.width * 0.08f, size.height * 0.44f),
+                radius = maxDim * 0.62f
+            )
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(bottomGlow, Color.Transparent),
+                center = Offset(size.width * 0.50f, size.height * 0.96f),
+                radius = maxDim * 0.52f
+            )
+        )
+    }
 }

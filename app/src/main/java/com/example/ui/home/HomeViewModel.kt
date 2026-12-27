@@ -513,6 +513,27 @@ class HomeViewModel(
         ScanService.start(context, null, forceFull = false, profile = profile)
     }
 
+    fun runScanPreset(preset: com.example.data.settings.ScanPreset) {
+        _errorState.value = null
+        _scannedFolder.value = null
+        _hasExternalChanges.value = false
+        ScanService.start(context, null, forceFull = false, profile = _selectedScanProfile.value, presetId = preset.id)
+    }
+
+    fun saveScanPreset(preset: com.example.data.settings.ScanPreset, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            settingsRepository.saveScanPreset(preset)
+            onSaved()
+        }
+    }
+
+    fun deleteScanPreset(presetId: String, onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            settingsRepository.deleteScanPreset(presetId)
+            onDeleted()
+        }
+    }
+
     fun forceFullScan(profile: ScanProfile = ScanProfile.FULL) {
         _errorState.value = null
         _scannedFolder.value = null

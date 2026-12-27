@@ -7,9 +7,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -36,8 +38,8 @@ import com.example.core.Formatters
 import com.example.core.StorageVolumeStats
 import com.example.data.settings.AppSettings
 import com.example.ui.theme.GlassTokens
-import com.example.ui.theme.Gold400
-import com.example.ui.theme.Gold700
+import com.example.ui.theme.HoneyOchre
+import com.example.ui.theme.HoneySoft
 import com.example.ui.theme.buildDarkScheme
 import com.example.ui.theme.buildLightScheme
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +97,7 @@ suspend fun resolveWidgetColors(context: Context): WidgetPaletteColors {
         surfaceAlt = DayNightColorProvider(day = lightScheme.surfaceContainerHigh, night = darkScheme.surfaceContainerHigh),
         onSurface = DayNightColorProvider(day = lightScheme.onSurface, night = darkScheme.onSurface),
         onSurfaceVariant = DayNightColorProvider(day = lightScheme.onSurfaceVariant, night = darkScheme.onSurfaceVariant),
-        highlight = DayNightColorProvider(day = Gold700, night = Gold400),
+        highlight = DayNightColorProvider(day = HoneyOchre, night = HoneySoft),
         track = DayNightColorProvider(day = lightScheme.surfaceContainerHighest, night = darkScheme.surfaceContainerHighest),
         goalPercent = goalPct,
         goalProgressLabel = goalLabel,
@@ -107,6 +109,7 @@ class SafaiGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val theme = resolveWidgetColors(context)
+        val stats = runCatching { WidgetData.stats(context) }.getOrNull()
         val volume = withContext(Dispatchers.IO) {
             StorageVolumeStats.readExternalOrFallback(
                 fallbackDir = context.filesDir,
@@ -118,7 +121,8 @@ class SafaiGlanceWidget : GlanceAppWidget() {
             val totalBytes = volume.totalBytes
             val freeBytes = volume.freeBytes
             val usedBytes = volume.usedBytes
-            val usedPercent = if (totalBytes > 0) ((usedBytes.toFloat() / totalBytes) * 100f).toInt() else 0
+            val usedFraction = if (totalBytes > 0) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+            val usedPercent = (usedFraction * 100f).toInt()
 
             val scanIntent = Intent(context, MainActivity::class.java).apply {
                 putExtra("route", "scan")
@@ -128,11 +132,15 @@ class SafaiGlanceWidget : GlanceAppWidget() {
                 putExtra("route", "junk")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
+            val dupIntent = Intent(context, MainActivity::class.java).apply {
+                putExtra("route", "duplicates")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
 
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(theme.surface)
+                    .background(ImageProvider(if (theme.isDark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light))
                     .cornerRadius(GlassTokens.CardCornerRadius)
                     .padding(14.dp)
             ) {
@@ -165,33 +173,45 @@ class SafaiGlanceWidget : GlanceAppWidget() {
 
                     Spacer(modifier = GlanceModifier.height(6.dp))
 
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Vertical.CenterVertically
-                    ) {
-                        Column(modifier = GlanceModifier.defaultWeight()) {
-                            Text(
-                                text = context.getString(R.string.widget_free_upper, Formatters.formatBytes(freeBytes)),
-                                style = TextStyle(
-                                    color = theme.onSurface,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
+                    LinearProgressIndicator(
+                        progress = usedFraction,
+                        modifier = GlanceModifier.fillMaxWidth().height(6.dp),
+                        color = theme.primary,
+                        backgroundColor = theme.track
+                    )
+
+                    Spacer(modifier = GlanceModifier.height(6.dp))
+
+                    Column(modifier = GlanceModifier.fillMaxWidth()) {
+                        Text(
+                            text = context.getString(R.string.widget_free_upper, Formatters.formatBytes(freeBytes)),
+                            style = TextStyle(
+                                color = theme.onSurface,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        val detailLine = when {
+                            stats != null && stats.reclaimableBytes > 0L ->
+                                context.getString(
+                                    R.string.widget_reclaimable_summary,
+                                    Formatters.formatBytes(stats.reclaimableBytes),
+                                    stats.openGroups
                                 )
-                            )
-                            Text(
-                                text = if (theme.streakWeeks > 0) {
-                                    context.getString(R.string.widget_goal_streak, theme.goalPercent, theme.goalProgressLabel, theme.streakWeeks)
-                                } else {
-                                    context.getString(R.string.widget_goal_progress, theme.goalPercent, theme.goalProgressLabel)
-                                },
-                                style = TextStyle(
-                                    color = theme.highlight,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                maxLines = 1
-                            )
+                            theme.streakWeeks > 0 ->
+                                context.getString(R.string.widget_goal_streak, theme.goalPercent, theme.goalProgressLabel, theme.streakWeeks)
+                            else ->
+                                context.getString(R.string.widget_goal_progress, theme.goalPercent, theme.goalProgressLabel)
                         }
+                        Text(
+                            text = detailLine,
+                            style = TextStyle(
+                                color = theme.highlight,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1
+                        )
                     }
 
                     Spacer(modifier = GlanceModifier.height(10.dp))
@@ -213,30 +233,54 @@ class SafaiGlanceWidget : GlanceAppWidget() {
                                 text = context.getString(R.string.widget_action_scan),
                                 style = TextStyle(
                                     color = theme.onPrimary,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
-                                )
+                                ),
+                                maxLines = 1
                             )
                         }
 
-                        Spacer(modifier = GlanceModifier.width(8.dp))
+                        Spacer(modifier = GlanceModifier.width(6.dp))
 
                         Box(
                             modifier = GlanceModifier
                                 .defaultWeight()
                                 .background(theme.secondaryContainer)
                                 .cornerRadius(24.dp)
+                                .clickable(actionStartActivity(dupIntent))
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = context.getString(R.string.widget_action_duplicates),
+                                style = TextStyle(
+                                    color = theme.onSecondaryContainer,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                        }
+
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+
+                        Box(
+                            modifier = GlanceModifier
+                                .defaultWeight()
+                                .background(theme.surfaceAlt)
+                                .cornerRadius(24.dp)
                                 .clickable(actionStartActivity(junkIntent))
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = context.getString(R.string.widget_action_clean_junk),
+                                text = context.getString(R.string.widget_action_junk),
                                 style = TextStyle(
-                                    color = theme.onSecondaryContainer,
-                                    fontSize = 12.sp,
+                                    color = theme.onSurface,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
-                                )
+                                ),
+                                maxLines = 1
                             )
                         }
                     }

@@ -4,7 +4,7 @@ import com.example.data.db.ScanSessionEntity
 import com.example.ui.components.AppStorageScanner
 import com.example.ui.components.InstalledAppItem
 import com.example.ui.components.StorageForecastCalculator
-import com.example.ui.components.StorageHealthStatus
+import com.example.data.storage.StorageHealthStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

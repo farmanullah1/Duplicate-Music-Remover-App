@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -39,7 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +76,7 @@ import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SafaiHaptics
 import com.example.ui.theme.Spacing
-import com.example.ui.theme.heroBrushFor
+import com.example.ui.theme.glassSpecularRim
 
 internal fun LazyListScope.addHomeToolsAndHistorySecondary(
     stats: HomeStats?,
@@ -178,16 +181,38 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                                 "compressor" -> MaterialTheme.colorScheme.secondary
                                 else -> MaterialTheme.colorScheme.primary
                             }
+                            val photoCount = stats?.categoryTotals?.get(MediaCategory.IMAGE)?.count ?: 0
+                            val apkCount = stats?.categoryTotals?.get(MediaCategory.APK)?.count ?: 0
+                            val indexedCount = stats?.categoryTotals?.values?.sumOf { it.count } ?: 0
                             val subtitleText = when (toolId) {
-                                "duplicates" -> "${stats?.openGroups ?: 0} sets to review"
-                                "recycle_bin" -> "${stats?.trashCount ?: 0} files staged safely"
+                                "duplicates" -> if ((stats?.reclaimableBytes ?: 0L) > 0L) {
+                                    stringResource(
+                                        R.string.home_tool_dups_detail,
+                                        stats?.openGroups ?: 0,
+                                        Formatters.formatBytes(stats?.reclaimableBytes ?: 0L)
+                                    )
+                                } else {
+                                    "${stats?.openGroups ?: 0} sets to review"
+                                }
+                                "recycle_bin" -> if ((stats?.trashBytes ?: 0L) > 0L) {
+                                    stringResource(
+                                        R.string.home_tool_bin_detail,
+                                        stats?.trashCount ?: 0,
+                                        Formatters.formatBytes(stats?.trashBytes ?: 0L)
+                                    )
+                                } else {
+                                    "${stats?.trashCount ?: 0} files staged safely"
+                                }
+                                "photo_audit" -> if (photoCount > 0) stringResource(R.string.home_tool_photos_count, photoCount) else meta.defaultSubtitle
+                                "apk_inspector" -> if (apkCount > 0) stringResource(R.string.home_tool_apks_count, apkCount) else meta.defaultSubtitle
+                                "storage" -> if (indexedCount > 0) stringResource(R.string.home_tool_storage_indexed, indexedCount) else meta.defaultSubtitle
                                 else -> meta.defaultSubtitle
                             }
-                            val isMonoSubtitle = toolId == "duplicates" || toolId == "recycle_bin"
+                            val isMonoSubtitle = toolId in setOf("duplicates", "recycle_bin", "photo_audit", "apk_inspector", "storage")
                             SafaiCard(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 120.dp)
+                                    .heightIn(min = 122.dp)
                                     .testTag("tool_$toolId"),
                                 onClick = {
                                     haptics.tap()
@@ -207,7 +232,19 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                                 },
                                 tonal = true
                             ) {
-                                IconBadge(meta.icon, tint)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    IconBadge(meta.icon, tint)
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                                 Spacer(Modifier.height(Spacing.xs))
                                 Text(
                                     text = meta.title,
@@ -219,7 +256,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                                 Text(
                                     text = subtitleText,
                                     style = if (isMonoSubtitle) MonoMetricStyle.copy(fontSize = 11.sp) else MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (toolId == "duplicates" && (stats?.openGroups ?: 0) > 0) tint else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
@@ -316,7 +353,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
 
     item {
         SafaiCard(
-            brush = heroBrushFor(palette, isDark),
+            tonal = true,
             onClick = {
                 haptics.tap()
                 onNavigateToStudio()
@@ -332,38 +369,62 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
+                    val studioContext = LocalContext.current
+                    val studioDensity = LocalDensity.current
+                    val previewPainter = if (LocalInspectionMode.current) {
+                        painterResource(R.drawable.img_sound_studio)
+                    } else null
+                    val studioRequest = remember(studioContext, studioDensity.density) {
+                        val px = with(studioDensity) { 48.dp.roundToPx().coerceAtLeast(64) }
+                        ImageRequest.Builder(studioContext)
+                            .data(R.drawable.img_sound_studio)
+                            .size(px)
+                            .crossfade(true)
+                            .build()
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
+                            .size(48.dp)
+                            .glassSpecularRim(
+                                cornerRadius = GlassTokens.RecessedCornerRadius,
+                                topColor = Color.White.copy(alpha = 0.25f),
+                                bottomColor = Color.Transparent,
+                                topSheenAlpha = 0.10f
+                            )
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
+                        AsyncImage(
+                            model = studioRequest,
+                            contentDescription = stringResource(R.string.tab_studio),
+                            placeholder = previewPainter,
+                            error = previewPainter,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.tab_studio),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = stringResource(R.string.home_sound_studio_desc),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = stringResource(R.string.tab_studio),
-                    tint = Color.White
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -426,10 +487,12 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                         ) {
                             row.forEach { (cat, info) ->
                                 val catData = stats?.categoryTotals?.get(cat)
+                                val totalIndexedBytes = stats?.categoryTotals?.values?.sumOf { it.bytes }?.coerceAtLeast(1L) ?: 1L
+                                val catFrac = ((catData?.bytes ?: 0L).toFloat() / totalIndexedBytes.toFloat()).coerceIn(0f, 1f)
                                 com.example.ui.components.GlassCard(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .heightIn(min = 92.dp),
+                                        .heightIn(min = 98.dp),
                                     onClick = { onNavigateToDuplicates(cat.name) },
                                     level = com.example.ui.theme.GlassSurfaceLevel.Recessed,
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(Spacing.sm)
@@ -457,6 +520,24 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
                                         maxLines = 1,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
+                                    Spacer(Modifier.height(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(CircleShape)
+                                            .background(info.second.copy(alpha = 0.16f))
+                                    ) {
+                                        if (catFrac > 0.01f) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(catFrac.coerceAtLeast(0.06f))
+                                                    .height(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(info.second)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             repeat((3 - row.size).coerceAtLeast(0)) {

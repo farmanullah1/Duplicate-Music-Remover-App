@@ -20,18 +20,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,7 +179,8 @@ fun QuickFolderCleanerScreen(
     val selectedItems = uiState.allItems.filter { it.file.path in uiState.selectedPaths }
     val selectedBytes = selectedItems.sumOf { it.file.sizeBytes }
     val hasActiveFilter = uiState.sourceFilter != QuickFolderSourceFilter.ALL ||
-        uiState.ageFilter != QuickFolderAgeFilter.ALL
+        uiState.ageFilter != QuickFolderAgeFilter.ALL ||
+        uiState.searchQuery.isNotBlank()
 
     fun triggerTrashSelected() {
         viewModel.trashSelected { summary ->
@@ -356,7 +364,7 @@ fun QuickFolderCleanerScreen(
             } else if (uiState.visibleItems.isEmpty() && !uiState.isScanning) {
                 EmptyState(
                     icon = Icons.Rounded.CheckCircle,
-                    illustrationRes = R.drawable.img_empty_clean,
+                    illustrationRes = R.drawable.img_empty_junk,
                     title = if (hasActiveFilter) "No Matching Files" else "Quick Folders Are Tidy",
                     message = if (hasActiveFilter) {
                         "No items match the current folder or age filters."
@@ -448,16 +456,70 @@ fun QuickFolderCleanerScreen(
             }
         }
 
+        val searchAndSortControls: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = viewModel::setSearchQuery,
+                    placeholder = { Text(stringResource(R.string.quick_folders_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { viewModel.setSearchQuery("") },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_folders_search_input")
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    val sortOptions = listOf(
+                        QuickFolderSort.LARGEST to R.string.quick_folders_sort_largest,
+                        QuickFolderSort.OLDEST to R.string.quick_folders_sort_oldest,
+                        QuickFolderSort.NEWEST to R.string.quick_folders_sort_newest,
+                        QuickFolderSort.NAME to R.string.quick_folders_sort_name
+                    )
+                    sortOptions.forEach { (sort, labelRes) ->
+                        FilterChip(
+                            selected = uiState.sort == sort,
+                            onClick = { viewModel.setSort(sort) },
+                            label = { Text(stringResource(labelRes), maxLines = 1) },
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quick_folders_sort_${sort.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
+
         TwoPaneSplitLayout(
             modifier = contentModifier.padding(horizontal = Spacing.md),
             primaryWeight = 0.38f,
             secondaryWeight = 0.62f,
             primaryPane = {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(end = Spacing.sm, bottom = Spacing.xxl),
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Spacer(Modifier.height(Spacing.xxs))
+                    searchAndSortControls()
                     UnifiedFilterBar(
                         options = sourceOptions,
                         selectedId = uiState.sourceFilter,
@@ -490,6 +552,7 @@ fun QuickFolderCleanerScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     Spacer(Modifier.height(Spacing.xxs))
+                    searchAndSortControls()
                     UnifiedFilterBar(
                         options = sourceOptions,
                         selectedId = uiState.sourceFilter,

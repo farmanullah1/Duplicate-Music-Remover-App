@@ -1224,4 +1224,456 @@
     <string name="custom_backup_import_confirm">Apply Backup</string>
     <string name="custom_backup_import_ok">Imported preferences and %1$d Smart Clean rules</string>
     <string name="custom_backup_import_invalid">Invalid backup: %1$s</string>
+
+    <!-- Wave 9: Secondary Screen Localization & Accessibility Polish -->
+    <string name="rules_screen_title">Smart Clean Rules</string>
+    <string name="rules_screen_subtitle">%1$d active · dry-run preview before clean</string>
+    <string name="rules_refresh_cd">Refresh rule matches</string>
+    <string name="rules_empty_title">No Smart Rules Yet</string>
+    <string name="rules_empty_body">Create automated age, size, and folder cleanup rules with live match previews.</string>
+    <string name="rules_empty_action">Create Rule</string>
+    <string name="rules_automation_title">Custom Rule Automation</string>
+    <string name="rules_automation_body">Every rule respects your Protected Folders allowlist and shows a live match preview before cleaning.</string>
+    <string name="rules_restored_files">Restored %1$d file(s)</string>
+    <string name="rules_meta_summary">%1$s · Age &gt;= %2$dd · Min %3$d MB</string>
+    <string name="rules_matches_badge">Matches %1$d file(s) · %2$s</string>
+    <string name="rules_weekly_autoclean_chip">Weekly Auto-Clean</string>
+    <string name="rules_deleted_snack">Deleted rule \"%1$s\"</string>
+    <string name="rules_delete_cd">Delete rule</string>
+    <string name="rules_run_now_btn">Run Now</string>
+    <string name="rules_create_fab_cd">Create Smart Rule</string>
+    <string name="rules_saved_snack">Saved Smart Rule \"%1$s\"</string>
+    <string name="rules_builder_title_new">New Smart Clean Rule</string>
+    <string name="rules_builder_title_edit">Edit Smart Rule</string>
+    <string name="rules_builder_name_label">Rule Name</string>
+    <string name="rules_builder_source_label">Target Source</string>
+    <string name="rules_builder_age_label">Minimum Age</string>
+    <string name="rules_builder_size_label">Minimum File Size</string>
+    <string name="rules_builder_keyword_label">Filename or path contains (optional)</string>
+    <string name="rules_builder_keyword_hint">e.g. backup, invoice, temp</string>
+    <string name="rules_builder_action_label">Cleanup Action</string>
+    <string name="rules_builder_any">Any</string>
+    <string name="rules_builder_days_plus">%1$dd+</string>
+    <string name="rules_builder_mb_plus">%1$d MB+</string>
+    <string name="rules_builder_preview_badge">Dry-run preview: Matches %1$d file(s) · %2$s</string>
+    <string name="rules_builder_save_btn">Save Rule</string>
+
+    <string name="studio_screen_title">Sound Studio</string>
+    <string name="studio_screen_subtitle">Ringtone &amp; lossless WAV synthesizer</string>
+    <string name="studio_hero_title">Ringtone &amp; Sound Studio</string>
+    <string name="studio_hero_body">100% offline DSP synthesizer. Prompt words shape scale, waveform, arpeggio speed, drums, and stereo depth—then export lossless WAVs.</string>
+    <string name="studio_prompt_card_title">Sound Prompt &amp; Live Engine Mapping</string>
+    <string name="studio_prompt_hint">Describe mood, waveform, dark/bright scale, no drums, 128 bpm...</string>
+    <string name="studio_active_params_label">Active Synth Parameters</string>
+    <string name="studio_use_bpm_chip">Use %1$d BPM</string>
+    <string name="studio_quick_presets_label">Quick Sound Presets</string>
+    <string name="studio_controls_title">Style &amp; Synthesizer Controls</string>
+    <string name="studio_tempo_label">Tempo: %1$d BPM</string>
+    <string name="studio_tempo_slow">Slow / Laid-back</string>
+    <string name="studio_tempo_moderate">Moderate Groove</string>
+    <string name="studio_tempo_fast">High Energy</string>
+    <string name="studio_duration_label">Duration</string>
+    <string name="studio_duration_chip">%1$ds</string>
+    <string name="studio_synthesize_running">Synthesizing Audio...</string>
+    <string name="studio_synthesize_btn">Synthesize Audio Loop</string>
+    <string name="studio_track_saved">Saved</string>
+    <string name="studio_track_save_wav">Save WAV</string>
+    <string name="studio_waveform_cd">Audio playback waveform scrubber</string>
+    <string name="studio_waveform_state">%1$d percent played</string>
+
+    <string name="compare_remove_failed">Could not remove files</string>
+    <string name="compare_updated_tags_snack">Updated tags for %1$s</string>
+    <string name="compare_updated_batch_id3_snack">Updated ID3 metadata (Title, Artist, Album, Year) for %1$d entries</string>
+    <string name="compare_ai_burst_title">AI Pick Best Shot</string>
+    <string name="compare_ai_burst_shared_data">Sends up to 5 downscaled candidate photo thumbnails (max 768px) and filenames from this group to Gemini to recommend the sharpest frame.</string>
+
+    <!-- Wave 10: Storage Insights, Treemap Split-Pane, Sound Studio Export & Accessibility -->
+    <string name="storage_explorer_card_title">Folder-by-Folder Explorer</string>
+    <string name="storage_explorer_card_body">Examine disk usage folder-by-folder to locate large hidden files and app caches.</string>
+    <string name="storage_explorer_btn">Explore</string>
+    <string name="storage_drawer_btn">Drawer</string>
+    <string name="storage_treemap_analyzing">Analyzing storage for treemap heatmap…</string>
+    <string name="storage_treemap_empty_title">Analyze Your Storage</string>
+    <string name="storage_treemap_empty_body">Generate an interactive treemap heatmap of large folders and media files.</string>
+    <string name="storage_treemap_empty_action">Analyze Storage</string>
+    <string name="storage_treemap_archived_snack">Archived %1$d file(s) -> %2$s</string>
+    <string name="storage_treemap_archived_none">No files archived</string>
+    <string name="storage_treemap_restored_snack">Restored %1$d item(s)</string>
+    <string name="storage_treemap_restored_orig_snack">Restored %1$d original file(s)</string>
+    <string name="storage_treemap_title">Interactive Treemap Heatmap</string>
+    <string name="storage_treemap_back_cd">Back up one folder</string>
+    <string name="storage_treemap_root_chip">Root</string>
+    <string name="storage_treemap_scan_hint">Scan storage to generate treemap heatmap visualization.</string>
+    <string name="storage_treemap_filter_empty">No %1$s files found in this folder.</string>
+    <string name="storage_treemap_tap_hint">Tap a folder block to drill down. Long-press any folder to Archive/Recycle or long-press a file to preview.</string>
+    <string name="storage_treemap_inspector_title">Node Inspector</string>
+    <string name="storage_treemap_inspector_empty">Select a folder or file block on the heatmap to inspect size, path, and safe cleanup actions.</string>
+    <string name="storage_treemap_inspector_size">Size: %1$s</string>
+    <string name="storage_treemap_inspector_type_dir">Type: Directory (%1$d files)</string>
+    <string name="storage_treemap_inspector_type_file">Type: File</string>
+    <string name="storage_treemap_inspector_path">Path: %1$s</string>
+    <string name="storage_treemap_archive_btn">Archive to ZIP &amp; Stage Originals</string>
+    <string name="storage_treemap_recycle_btn">Move to Trash</string>
+    <string name="storage_treemap_preview_btn">Preview</string>
+    <string name="storage_treemap_drill_in_btn">Open Folder</string>
+    <string name="storage_treemap_legend_photos">Photos</string>
+    <string name="storage_treemap_legend_videos">Videos</string>
+    <string name="storage_treemap_legend_audio">Audio</string>
+    <string name="storage_treemap_legend_docs">Docs</string>
+    <string name="storage_treemap_legend_apps">Apps/Archives</string>
+    <string name="storage_treemap_legend_other">Other</string>
+
+    <string name="storage_diff_empty_title">Storage Growth Diff</string>
+    <string name="storage_diff_empty_body">Run a second deep scan later to compare which folders grew or shrank.</string>
+    <string name="storage_diff_title">Since Last Scan</string>
+    <string name="storage_diff_compared">Compared with %1$s</string>
+    <string name="storage_diff_file_delta">%1$s%2$d files</string>
+    <string name="storage_diff_fastest_folder">Fastest growing: %1$s (%2$s)</string>
+    <string name="storage_diff_category_deltas">Category Changes</string>
+
+    <string name="storage_viz_title">Storage Breakdown</string>
+    <string name="storage_viz_used_of">%1$s used of %2$s</string>
+    <string name="storage_viz_percent_used">%1$d%% Used</string>
+    <string name="storage_viz_percent_disk">%1$.1f%% of disk</string>
+    <string name="storage_viz_files_count">%1$d files</string>
+    <string name="storage_viz_system_partition">System Partition</string>
+    <string name="storage_viz_duplicates_btn">Duplicates</string>
+
+    <string name="rules_detail_empty_title">Rule Match Preview</string>
+    <string name="rules_detail_empty_body">Select a rule from the list to inspect matched files inline before cleaning.</string>
+    <string name="rules_preview_cd">Inspect matches for %1$s</string>
+
+    <string name="studio_title_input_label">Track / Export Name</string>
+    <string name="studio_title_input_hint">e.g. Morning Chime</string>
+    <string name="studio_export_target_label">Save Destination</string>
+    <string name="studio_target_ringtones">Ringtones</string>
+    <string name="studio_target_notifications">Notifications</string>
+    <string name="studio_target_music">Music</string>
+    <string name="studio_share_wav_btn">Share WAV</string>
+    <string name="studio_share_chooser_title">Share Sound Studio Clip</string>
+    <string name="studio_share_failed">Could not share audio clip</string>
+    <string name="studio_ringtone_tip">After saving to Ringtones or Notifications, select it in Android Settings &gt; Sound &amp; vibration — no extra permissions required.</string>
+    <string name="studio_saved_to_collection">Saved \'%1$s.wav\' to %2$s!</string>
+    <string name="studio_export_failed">Could not export audio clip</string>
+
+    <!-- Wave 11: Pinned Folders, Scan Presets & Natural Query Search -->
+    <string name="explorer_search_hint">Search or filter: videos &gt; 50mb, pdf older than 30d</string>
+    <string name="explorer_search_clear">Clear search</string>
+    <string name="explorer_pinned_folders">Pinned Folders</string>
+    <string name="explorer_pin_folder">Pin folder</string>
+    <string name="explorer_unpin_folder">Unpin folder</string>
+    <string name="explorer_pin_color_title">Tag Color</string>
+    <string name="explorer_no_matches">No files or folders match this filter.</string>
+    <string name="explorer_pinned_added">Pinned %1$s</string>
+    <string name="explorer_pinned_removed">Unpinned %1$s</string>
+
+    <string name="home_scan_presets_label">Saved Presets</string>
+    <string name="home_scan_preset_add">+ Preset</string>
+    <string name="home_scan_preset_dialog_title">Save Scan Preset</string>
+    <string name="home_scan_preset_name_label">Preset name</string>
+    <string name="home_scan_preset_name_hint">e.g. Large Videos</string>
+    <string name="home_scan_preset_min_size">Min size (KB)</string>
+    <string name="home_scan_preset_eco">Battery-saver Eco mode</string>
+    <string name="home_scan_preset_save">Save Preset</string>
+    <string name="home_scan_preset_saved">Saved preset \'%1$s\'</string>
+    <string name="home_scan_preset_deleted">Deleted preset \'%1$s\'</string>
+    <string name="home_scan_preset_delete_cd">Delete preset %1$s</string>
+
+    <!-- Wave 11: Sound Studio AI Mood Presets & Direct Ringtone Setter -->
+    <string name="studio_ai_suggest_btn">AI Suggest Mood</string>
+    <string name="studio_ai_suggest_running">Thinking…</string>
+    <string name="studio_ai_suggest_applied">Applied AI mood: %1$s (%2$d BPM)</string>
+    <string name="studio_ai_suggest_fallback">Offline presets ready — AI unavailable right now.</string>
+    <string name="studio_set_ringtone_btn">Set as Ringtone</string>
+    <string name="studio_set_notification_btn">Set as Notification</string>
+    <string name="studio_ringtone_perm_title">Allow Modify System Settings?</string>
+    <string name="studio_ringtone_perm_body">To set your custom Sound Studio clip directly as your default ringtone or notification sound, Android requires the optional \"Modify system settings\" permission. You can also save the WAV and select it manually without extra permissions.</string>
+    <string name="studio_ringtone_perm_open">Open Settings</string>
+    <string name="studio_ringtone_set_ok">Set \'%1$s\' as your default %2$s!</string>
+    <string name="studio_ringtone_set_fail">Could not update default sound. Saved WAV remains available in Settings.</string>
+    <string name="studio_sound_type_ringtone">ringtone</string>
+    <string name="studio_sound_type_notification">notification</string>
+
+    <!-- Wave 11: Language Selector & Vault Backup Health -->
+    <string name="settings_language_title">App Language</string>
+    <string name="settings_language_subtitle">Applies immediately across Safai</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_hi">हिन्दी</string>
+    <string name="settings_language_es">Español</string>
+    <string name="vault_backup_status_healthy">Backup healthy</string>
+    <string name="vault_backup_status_overdue">Backup overdue</string>
+    <string name="vault_backup_status_new_items">New items since backup</string>
+
+    <!-- Wave 12: Common Actions -->
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- Wave 12: Duplicates Swipe-to-Triage Deck -->
+    <string name="dup_mode_list">List view</string>
+    <string name="dup_mode_deck">Swipe deck</string>
+    <string name="dup_deck_complete_title">Deck Reviewed</string>
+    <string name="dup_deck_complete_body">%1$d duplicate set(s) triaged.</string>
+    <string name="dup_deck_review_again">Review Again</string>
+    <string name="dup_deck_progress">Set %1$d of %2$d</string>
+    <string name="dup_deck_swipe_hint_cd">Swipe right to keep all copies, or swipe left to move extras to Recycle Bin</string>
+    <string name="dup_deck_stamp_trash">TRASH EXTRAS</string>
+    <string name="dup_deck_stamp_keep">KEEP ALL</string>
+    <string name="dup_deck_hint">Swipe left to trash extras · right to keep all</string>
+    <string name="dup_deck_trash_extras">Trash Extras</string>
+    <string name="dup_deck_not_dup_cd">Ignore pair — not duplicate</string>
+    <string name="dup_deck_keep_all">Keep All</string>
+    <string name="dup_deck_save_amount">Save %1$s</string>
+    <string name="dup_deck_keeper_badge">KEEPER</string>
+    <string name="dup_deck_copy_badge">COPY %1$d</string>
+    <string name="dup_deck_more_copies">+%1$d more copies in this set</string>
+    <string name="dup_deck_open_compare">Compare</string>
+    <string name="dup_deck_recommended_label">Recommended keeper preserved</string>
+
+    <!-- Wave 12: Private Vault Folders, Search & Encrypted Notes -->
+    <string name="vault_search_placeholder">Search files, folders, or encrypted notes…</string>
+    <string name="vault_search_clear_cd">Clear Vault search</string>
+    <string name="vault_folder_all">All Items</string>
+    <string name="vault_notes_chip">Notes (%1$d)</string>
+    <string name="vault_new_folder_btn">+ Folder</string>
+    <string name="vault_new_note_btn">+ Note</string>
+    <string name="vault_note_delete_cd">Delete encrypted note</string>
+    <string name="vault_create_folder_title">Create Vault Folder</string>
+    <string name="vault_folder_name_label">Folder Name</string>
+    <string name="vault_folder_color_label">Color Tag</string>
+    <string name="vault_create_btn">Create</string>
+    <string name="vault_note_new_title">New Encrypted Note</string>
+    <string name="vault_note_edit_title">Edit Encrypted Note</string>
+    <string name="vault_note_encryption_hint">Encrypted locally with AES-256-GCM inside your Private Vault.</string>
+    <string name="vault_note_title_label">Note Title</string>
+    <string name="vault_note_body_label">Secret Content</string>
+    <string name="vault_note_folder_label">Folder (optional)</string>
+    <string name="vault_folder_none">Unfiled</string>
+    <string name="vault_move_folder_title">Move to Folder</string>
+    <string name="vault_move_btn">Move</string>
+    <string name="vault_notes_empty_title">No Encrypted Notes Yet</string>
+    <string name="vault_notes_empty_body">Store recovery codes, sensitive notes, or private memos encrypted offline inside your Vault.</string>
+    <string name="vault_notes_section_title">Encrypted Notes (%1$d)</string>
+    <string name="vault_note_deleted_snack">Encrypted note deleted</string>
+    <string name="vault_note_saved_snack">Encrypted note saved</string>
+    <string name="vault_folder_created_snack">Created folder \'%1$s\'</string>
+    <string name="vault_delete_folder_title">Delete Folder \'%1$s\'?</string>
+    <string name="vault_delete_folder_body">Files and notes inside will remain safely encrypted in your Vault and become unfiled.</string>
+    <string name="vault_folder_deleted_snack">Removed folder \'%1$s\'</string>
+    <string name="vault_item_moved_snack">Moved item to folder</string>
+
+    <!-- Wave 12: Storage Forecast & Category Trends -->
+    <string name="forecast_status_critical">CRITICAL</string>
+    <string name="forecast_status_warning">WARNING</string>
+    <string name="forecast_status_good">GOOD</string>
+    <string name="forecast_status_excellent">HEALTHY</string>
+    <string name="forecast_confidence_high">Measured</string>
+    <string name="forecast_confidence_medium">Short span</string>
+    <string name="forecast_confidence_estimate">Estimate</string>
+    <string name="forecast_days_value">~%1$d days</string>
+    <string name="forecast_stable_value">Stable</string>
+    <string name="forecast_full_date_label">Projected full around %1$s</string>
+    <string name="forecast_chart_cd">Storage growth projection chart showing %1$d%% used today and %2$s projected in 30 days</string>
+    <string name="forecast_card_title">Storage Forecast</string>
+    <string name="forecast_metric_days">Until Full</string>
+    <string name="forecast_metric_velocity">Daily Rate</string>
+    <string name="forecast_metric_available">Available</string>
+    <string name="forecast_current_pct">%1$s (%2$d%%)</string>
+    <string name="forecast_30d_est">+30d: %1$s</string>
+    <string name="forecast_axis_past">-30d</string>
+    <string name="forecast_axis_today">Today</string>
+    <string name="forecast_axis_future">+30d</string>
+    <string name="forecast_category_trends_title">Category Growth Trends</string>
+    <string name="forecast_tip_critical">Storage is nearly full. Run Smart Clean or compress large videos to avoid slowdowns.</string>
+    <string name="forecast_tip_warning">Growth is accelerating. Review duplicates and old downloads to keep a healthy buffer.</string>
+    <string name="forecast_tip_healthy">You have comfortable headroom. Weekly scans help spot sudden folder bloat early.</string>
+
+    <!-- Wave 12: Batch Compression Presets & Queue -->
+    <string name="compress_saved_presets_title">Reusable Presets</string>
+    <string name="compress_delete_preset_cd">Delete preset %1$s</string>
+    <string name="compress_save_preset_btn">+ Save</string>
+    <string name="compress_save_preset_dialog_title">Save Compression Preset</string>
+    <string name="compress_save_preset_dialog_body">Save current settings (WebP %1$d%% · %2$s) for one-tap reuse.</string>
+    <string name="compress_preset_name_label">Preset Name</string>
+    <string name="compress_queue_title">Compression Queue (%1$d/%2$d)</string>
+    <string name="compress_queue_saved_summary">Saved %1$s so far</string>
+    <string name="compress_queue_dismiss_cd">Dismiss queue status</string>
+    <string name="compress_status_skipped">Skipped</string>
+    <string name="compress_status_failed">Failed</string>
+    <string name="compress_status_queued">Queued</string>
+    <string name="compress_queue_more_items">+%1$d more item(s) in queue</string>
+    <string name="compress_queue_retry_btn">Retry %1$d Failed</string>
+
+    <!-- Wave 13: Recycle Bin Search, Sort & Expiry Alerts -->
+    <string name="recycle_summary_line">%1$d files · %2$s</string>
+    <string name="recycle_action_timeline">Cleanup Timeline</string>
+    <string name="recycle_action_export_zip">Export ZIP Archive</string>
+    <string name="recycle_action_exporting">Exporting ZIP…</string>
+    <string name="recycle_filter_all">All</string>
+    <string name="recycle_expiring_banner_title">%1$d item(s) expire within %2$d days</string>
+    <string name="recycle_expiring_banner_body">%1$s will be purged automatically unless restored.</string>
+    <string name="recycle_expiring_review_btn">Review</string>
+    <string name="recycle_search_placeholder">Search deleted filename or folder…</string>
+    <string name="recycle_search_clear_cd">Clear Recycle Bin search</string>
+    <string name="recycle_sort_expiring">Expiring Soon</string>
+    <string name="recycle_sort_newest">Newest</string>
+    <string name="recycle_sort_largest">Largest</string>
+    <string name="recycle_sort_name">Name</string>
+    <string name="recycle_tip_zip_title">Safety Backup · Export ZIP</string>
+    <string name="recycle_tip_zip_body">Use the menu above to archive trashed files to ZIP before permanently freeing space.</string>
+    <string name="recycle_selected_count">%1$d selected</string>
+    <string name="recycle_no_matches_title">No Matching Items</string>
+    <string name="recycle_no_matches_body">No deleted files match your current search or filter.</string>
+    <string name="recycle_confirm_delete_title">Delete Files Permanently?</string>
+    <string name="recycle_confirm_delete_body">Permanently delete %1$d selected file(s)? This cannot be undone.</string>
+    <string name="recycle_confirm_empty_title">Empty Recycle Bin?</string>
+    <string name="recycle_confirm_empty_body">Permanently delete all %1$d files (%2$s)? This cannot be undone.</string>
+    <string name="recycle_days_left_short">%1$dd left</string>
+    <string name="recycle_expiring_badge">EXPIRING</string>
+
+    <!-- Wave 13: Cleanup History Analytics -->
+    <string name="history_timeline_title">6-Week Savings Trend</string>
+    <string name="history_timeline_chart_cd">Bar chart showing %1$s freed over the last 6 weeks</string>
+    <string name="history_impact_title">Impact by Tool</string>
+    <string name="history_search_placeholder">Search cleanup runs or filenames…</string>
+    <string name="history_search_clear_cd">Clear history search</string>
+
+    <!-- Wave 13: Corrupt Media & Broken File Detector -->
+    <string name="corrupt_screen_title">Broken File Detector</string>
+    <string name="corrupt_screen_subtitle">%1$d issue(s) found</string>
+    <string name="corrupt_hub_subtitle">Spot zero-byte media, bad headers &amp; broken photos</string>
+    <string name="corrupt_hub_metric">Read-only scan</string>
+    <string name="corrupt_hero_title">Offline File Health Check</string>
+    <string name="corrupt_hero_body">Safely checks media, PDFs, ZIPs, and downloads for zero-byte files, truncated headers, or unreadable image streams without modifying anything.</string>
+    <string name="corrupt_scan_btn">Check File Health</string>
+    <string name="corrupt_scanning_title">Inspecting Files…</string>
+    <string name="corrupt_scanning_body">Checked %1$d file(s) locally</string>
+    <string name="corrupt_empty_title">All Files Look Healthy</string>
+    <string name="corrupt_empty_body">No broken headers, zero-byte media, or incomplete stubs found across %1$d file(s).</string>
+    <string name="corrupt_filter_zero">Zero-byte</string>
+    <string name="corrupt_filter_header">Bad header</string>
+    <string name="corrupt_filter_image">Broken image</string>
+    <string name="corrupt_filter_stub">Stub</string>
+    <string name="corrupt_toggle_select_all">Toggle All</string>
+    <string name="corrupt_move_trash_btn">Trash (%1$d)</string>
+
+    <!-- Wave 13: Safe Folder Organizer -->
+    <string name="organizer_screen_title">Safe Folder Organizer</string>
+    <string name="organizer_screen_subtitle">Dry-run tidy with one-tap undo</string>
+    <string name="organizer_hub_subtitle">Sort Downloads &amp; Screenshots by type or month</string>
+    <string name="organizer_hub_metric">Dry-run safe</string>
+    <string name="organizer_last_batch_label">Organized %1$d file(s)</string>
+    <string name="organizer_target_label">Folder to Tidy</string>
+    <string name="organizer_rule_label">Organization Rule</string>
+    <string name="organizer_rule_type">By Type</string>
+    <string name="organizer_rule_month">By Month</string>
+    <string name="organizer_rule_mixed">Type / Month</string>
+    <string name="organizer_planning_title">Building Preview…</string>
+    <string name="organizer_planning_body">Calculating safe non-overwriting file moves.</string>
+    <string name="organizer_empty_title">Already Tidy</string>
+    <string name="organizer_empty_body">No loose files need organizing in this folder.</string>
+    <string name="organizer_preview_header">Preview: %1$d move(s)</string>
+    <string name="organizer_apply_btn">Apply Plan</string>
+
+    <!-- Wave 13: Glance Widgets -->
+    <string name="widget_reclaimable_summary">%1$s reclaimable · %2$d sets</string>
+    <string name="widget_trash_line">%1$d in Trash · %2$s</string>
+
+    <!-- Wave 14: Tools Hub Search, Categories & Favorites -->
+    <string name="tools_filter_all">All</string>
+    <string name="tools_cat_privacy">Privacy</string>
+    <string name="tools_cat_cleanup">Cleanup</string>
+    <string name="tools_cat_organize">Organize</string>
+    <string name="tools_cat_media">Media</string>
+    <string name="tools_search_placeholder">Search tools &amp; utilities…</string>
+    <string name="tools_favorites_title">Pinned Favorites</string>
+    <string name="tools_pin_cd">Pin %1$s to favorites</string>
+    <string name="tools_unpin_cd">Unpin %1$s from favorites</string>
+    <string name="tools_empty_search_title">No Matching Tools</string>
+    <string name="tools_empty_search_body">Try another keyword or reset the category filter.</string>
+
+    <!-- Wave 14: Batch EXIF Privacy Cleaner -->
+    <string name="exif_screen_title">EXIF Privacy Cleaner</string>
+    <string name="exif_screen_subtitle">%1$d photo(s) with hidden tags</string>
+    <string name="exif_hub_subtitle">Strip GPS coordinates, camera &amp; date metadata</string>
+    <string name="exif_hub_metric">Backup safe</string>
+    <string name="exif_hero_title">Protect Photo Privacy Offline</string>
+    <string name="exif_hero_body">Scans your scanned photos locally for hidden GPS location, device serial numbers, and timestamps so you can strip them before sharing.</string>
+    <string name="exif_scan_btn">Scan Photo Metadata</string>
+    <string name="exif_scanning_title">Inspecting Metadata…</string>
+    <string name="exif_scanning_body">Reading EXIF headers locally on your device</string>
+    <string name="exif_empty_title">All Photos Look Private</string>
+    <string name="exif_empty_body">No hidden GPS or sensitive camera tags were found across %1$d scanned photo(s).</string>
+    <string name="exif_report_title">Exposure Summary</string>
+    <string name="exif_stat_gps">GPS Photos</string>
+    <string name="exif_stat_camera">Camera Info</string>
+    <string name="exif_stat_tags">Total Tags</string>
+    <string name="exif_backup_switch_label">Keep original backup copies in 30-day Recycle Bin</string>
+    <string name="exif_filter_gps">GPS</string>
+    <string name="exif_filter_camera">Camera</string>
+    <string name="exif_filter_time">Timestamps</string>
+    <string name="exif_strip_btn">Strip (%1$d)</string>
+
+    <!-- Wave 14: Persistent Folder Organizer History -->
+    <string name="organizer_history_title">Organize History &amp; Undo</string>
+    <string name="organizer_saved_batches_count">%1$d saved batch(es) ready to undo</string>
+
+    <!-- Wave 15: Junk Safety Presets & Breakdown -->
+    <string name="junk_preset_ultra_safe">Ultra-Safe</string>
+    <string name="junk_preset_standard">Standard</string>
+    <string name="junk_preset_all">Select All</string>
+    <string name="junk_preset_none">Clear</string>
+    <string name="junk_breakdown_recycle">Recycle Bin: %1$s</string>
+    <string name="junk_breakdown_permanent">Permanent: %1$s</string>
+
+    <!-- Wave 15: Privacy & Safety Health Checklist -->
+    <string name="privacy_health_title">Privacy &amp; Safety Score</string>
+    <string name="privacy_health_score">%1$d of %2$d safeguards active</string>
+    <string name="privacy_check_offline_title">100% Offline Mode</string>
+    <string name="privacy_check_offline_ok">Cloud AI is disabled — data stays on device</string>
+    <string name="privacy_check_offline_tip">Disable Cloud AI above for strictly local processing</string>
+    <string name="privacy_check_retention_title">Recycle Bin Protection</string>
+    <string name="privacy_check_retention_ok">Retention window is 14+ days for safe undo</string>
+    <string name="privacy_check_retention_tip">Set Recycle Bin retention to 14 days or higher</string>
+    <string name="privacy_check_autolock_title">Vault Auto-Lock Timer</string>
+    <string name="privacy_check_autolock_ok">Vault locks automatically within 5 minutes</string>
+    <string name="privacy_check_autolock_tip">Enable a short Vault auto-lock timer for privacy</string>
+    <string name="privacy_check_protected_title">Protected Folders Guard</string>
+    <string name="privacy_check_protected_ok">One or more important folders are shielded</string>
+    <string name="privacy_check_protected_tip">Add key folders to prevent accidental cleanup</string>
+    <string name="privacy_check_confirm_title">Batch Delete Confirmation</string>
+    <string name="privacy_check_confirm_ok">Safai asks before bulk removal operations</string>
+    <string name="privacy_check_confirm_tip">Turn on confirmation prompts for batch deletes</string>
+
+    <!-- Wave 16: Privacy Score Actions & Quick Folder Search/Sort -->
+    <string name="privacy_check_fix_btn">Fix</string>
+    <string name="privacy_check_add_btn">Add</string>
+    <string name="privacy_check_fixed_snack">Safeguard updated</string>
+    <string name="quick_folders_search_hint">Search files or folders…</string>
+    <string name="quick_folders_sort_largest">Largest</string>
+    <string name="quick_folders_sort_oldest">Oldest</string>
+    <string name="quick_folders_sort_newest">Newest</string>
+    <string name="quick_folders_sort_name">Name</string>
+
+    <!-- Wave 17: Minimal Hero & Storage Glance -->
+    <string name="home_scan_options_toggle">%1$s · Options</string>
+    <string name="home_scan_options_expand_cd">Show scan modes and saved presets</string>
+    <string name="home_scan_options_collapse_cd">Hide scan modes and saved presets</string>
+    <string name="home_scan_storage_free">%1$s free of %2$s</string>
+    <string name="home_scan_storage_used_pct">%1$d%% used</string>
+    <!-- Wave 19: Detailed Liquid Glass Metrics & Pills -->
+    <string name="home_hero_dup_sets_pill">%1$d sets</string>
+    <string name="home_hero_reclaimable_pill">%1$s reclaimable</string>
+    <string name="home_hero_files_pill">%1$d files</string>
+    <string name="clean_hub_stat_files">%1$d scanned</string>
+    <string name="clean_hub_stat_sets">%1$d dup sets</string>
+    <string name="clean_hub_stat_apks">%1$d APKs</string>
+    <string name="tools_hub_stat_tools">%1$d tools</string>
+    <string name="tools_hub_stat_pinned">%1$d pinned</string>
+    <string name="tools_hub_stat_rules">%1$d rules</string>
+    <string name="home_tool_photos_count">%1$d photos indexed</string>
+    <string name="home_tool_apks_count">%1$d installers found</string>
+    <string name="home_tool_storage_indexed">%1$d files mapped</string>
+    <string name="home_tool_bin_detail">%1$d staged · %2$s</string>
+    <string name="home_tool_dups_detail">%1$d sets · %2$s</string>
 </resources>

@@ -1,0 +1,679 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Safai</string>
+
+    <!-- Navigation -->
+    <string name="tab_home">होम</string>
+    <string name="tab_duplicates">डुप्लिकेट</string>
+    <string name="tab_junk">जंक</string>
+    <string name="tab_storage">स्टोरेज</string>
+    <string name="tab_settings">सेटिंग्स</string>
+
+    <!-- Common Actions -->
+    <string name="action_close">बंद करें</string>
+    <string name="action_selected">चयनित</string>
+    <string name="action_scan_now">अभी स्कैन करें</string>
+    <string name="home_cancel">रद्द करें</string>
+    <string name="home_later">बाद में</string>
+
+    <!-- Home Hero & Presets -->
+    <string name="home_scan_hero_title">स्टोरेज स्कैन</string>
+    <string name="home_scan_hero_never">अभी तक कोई स्कैन नहीं</string>
+    <string name="home_scan_hero_last">पिछला स्कैन %1$s</string>
+    <string name="home_scan_button">अभी स्कैन करें</string>
+    <string name="home_scan_again">फिर से स्कैन करें</string>
+    <string name="home_scan_completed">स्कैन पूरा हुआ</string>
+    <string name="home_review_duplicates">डुप्लिकेट देखें</string>
+    <string name="home_retry_scan">स्कैन फिर से प्रयास करें</string>
+    <string name="home_scan_presets_label">सहेजे गए प्रीसेट</string>
+    <string name="home_scan_preset_add">+ प्रीसेट</string>
+    <string name="home_scan_preset_dialog_title">स्कैन प्रीसेट सहेजें</string>
+    <string name="home_scan_preset_name_label">प्रीसेट नाम</string>
+    <string name="home_scan_preset_name_hint">उदा. बड़े वीडियो</string>
+    <string name="home_scan_preset_min_size">न्यूनतम आकार (KB)</string>
+    <string name="home_scan_preset_eco">बैटरी-सेवर इको मोड</string>
+    <string name="home_scan_preset_save">प्रीसेट सहेजें</string>
+    <string name="home_scan_preset_saved">प्रीसेट \'%1$s\' सहेजा गया</string>
+    <string name="home_scan_preset_deleted">प्रीसेट \'%1$s\' हटाया गया</string>
+    <string name="home_scan_preset_delete_cd">प्रीसेट %1$s हटाएं</string>
+
+    <!-- Explorer & Pinned Folders -->
+    <string name="explorer_search_hint">खोजें: videos &gt; 50mb, pdf older than 30d</string>
+    <string name="explorer_search_clear">खोज साफ़ करें</string>
+    <string name="explorer_pinned_folders">पिन किए गए फ़ोल्डर</string>
+    <string name="explorer_pin_folder">फ़ोल्डर पिन करें</string>
+    <string name="explorer_unpin_folder">पिन हटाएं</string>
+    <string name="explorer_pin_color_title">टैग रंग</string>
+    <string name="explorer_no_matches">इस फ़िल्टर से कोई फ़ाइल या फ़ोल्डर मेल नहीं खाता।</string>
+    <string name="explorer_pinned_added">%1$s पिन किया गया</string>
+    <string name="explorer_pinned_removed">%1$s का पिन हटाया गया</string>
+
+    <!-- Settings & Language -->
+    <string name="settings_title">सेटिंग्स</string>
+    <string name="settings_section_appearance">दिखावट</string>
+    <string name="settings_theme_mode">थीम मोड</string>
+    <string name="settings_language_title">ऐप की भाषा</string>
+    <string name="settings_language_subtitle">पूरे Safai में तुरंत लागू होती है</string>
+    <string name="settings_language_system">सिस्टम</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_hi">हिन्दी</string>
+    <string name="settings_language_es">Español</string>
+
+    <!-- Vault Backup Health -->
+    <string name="vault_backup_status_healthy">बैकअप सुरक्षित</string>
+    <string name="vault_backup_status_overdue">बैकअप लंबित</string>
+    <string name="vault_backup_status_new_items">बैकअप के बाद नए आइटम</string>
+
+    <!-- Sound Studio -->
+    <string name="studio_screen_title">Sound Studio</string>
+    <string name="studio_screen_subtitle">कस्टम रिंगटोन और नोटिफिकेशन बनाएं</string>
+    <string name="studio_title_input_label">ट्रैक / एक्सपोर्ट नाम</string>
+    <string name="studio_title_input_hint">उदा. मॉर्निंग चाइम</string>
+    <string name="studio_export_target_label">सहेजने का स्थान</string>
+    <string name="studio_target_ringtones">रिंगटोन</string>
+    <string name="studio_target_notifications">नोटिफिकेशन</string>
+    <string name="studio_target_music">संगीत</string>
+    <string name="studio_share_wav_btn">WAV साझा करें</string>
+    <string name="studio_share_chooser_title">Sound Studio क्लिप साझा करें</string>
+    <string name="studio_share_failed">ऑडियो क्लिप साझा नहीं हो सकी</string>
+    <string name="studio_saved_to_collection">\'%1$s.wav\' को %2$s में सहेजा गया!</string>
+    <string name="studio_export_failed">ऑडियो क्लिप एक्सपोर्ट नहीं हो सकी</string>
+    <string name="studio_ai_suggest_btn">AI मूड सुझाव</string>
+    <string name="studio_ai_suggest_running">सोच रहे हैं…</string>
+    <string name="studio_ai_suggest_applied">AI मूड लागू हुआ: %1$s (%2$d BPM)</string>
+    <string name="studio_ai_suggest_fallback">ऑफ़लाइन प्रीसेट तैयार हैं — AI अभी उपलब्ध नहीं है।</string>
+    <string name="studio_set_ringtone_btn">रिंगटोन सेट करें</string>
+    <string name="studio_set_notification_btn">नोटिफिकेशन सेट करें</string>
+    <string name="studio_ringtone_perm_title">सिस्टम सेटिंग बदलने की अनुमति दें?</string>
+    <string name="studio_ringtone_perm_body">अपनी क्लिप को सीधे डिफ़ॉल्ट रिंगटोन या नोटिफिकेशन के रूप में सेट करने के लिए Android की वैकल्पिक \"Modify system settings\" अनुमति आवश्यक है। आप बिना अनुमति के WAV सहेजकर इसे मैन्युअल रूप से भी चुन सकते हैं।</string>
+    <string name="studio_ringtone_perm_open">सेटिंग्स खोलें</string>
+    <string name="studio_ringtone_set_ok">\'%1$s\' को आपका डिफ़ॉल्ट %2$s सेट किया गया!</string>
+    <string name="studio_ringtone_set_fail">डिफ़ॉल्ट ध्वनि अपडेट नहीं हो सकी। सहेजी गई WAV सेटिंग्स में उपलब्ध है।</string>
+    <string name="studio_sound_type_ringtone">रिंगटोन</string>
+    <string name="studio_sound_type_notification">नोटिफिकेशन</string>
+
+    <!-- Core Tabs & Safety Screens -->
+    <string name="tab_clean">क्लीन</string>
+    <string name="tab_tools">टूल्स</string>
+    <string name="tab_studio">Sound Studio</string>
+    <string name="vault_title">प्राइवेट वॉल्ट</string>
+    <string name="recycle_bin_title">रीसायकल बिन</string>
+    <string name="recycle_bin_restore">पुनर्स्थापित करें</string>
+    <string name="recycle_bin_empty_btn">बिन खाली करें</string>
+
+    <!-- Wave 12: Common Actions -->
+    <string name="action_save">सहेजें</string>
+    <string name="action_delete">हटाएं</string>
+
+    <!-- Wave 12: Duplicates Swipe-to-Triage Deck -->
+    <string name="dup_mode_list">सूची दृश्य</string>
+    <string name="dup_mode_deck">स्वाइप डेक</string>
+    <string name="dup_deck_complete_title">डेक समीक्षा पूरी हुई</string>
+    <string name="dup_deck_complete_body">%1$d डुप्लिकेट सेट की समीक्षा की गई।</string>
+    <string name="dup_deck_review_again">फिर से देखें</string>
+    <string name="dup_deck_progress">सेट %1$d / %2$d</string>
+    <string name="dup_deck_swipe_hint_cd">सभी कॉपी रखने के लिए दाएं स्वाइप करें, या अतिरिक्त कॉपी रीसायकल बिन में भेजने के लिए बाएं स्वाइप करें</string>
+    <string name="dup_deck_stamp_trash">अतिरिक्त हटाएं</string>
+    <string name="dup_deck_stamp_keep">सभी रखें</string>
+    <string name="dup_deck_hint">अतिरिक्त हटाने को बाएं · सभी रखने को दाएं स्वाइप करें</string>
+    <string name="dup_deck_trash_extras">अतिरिक्त हटाएं</string>
+    <string name="dup_deck_not_dup_cd">अनदेखा करें — डुप्लिकेट नहीं</string>
+    <string name="dup_deck_keep_all">सभी रखें</string>
+    <string name="dup_deck_save_amount">%1$s बचाएं</string>
+    <string name="dup_deck_keeper_badge">मूल</string>
+    <string name="dup_deck_copy_badge">कॉपी %1$d</string>
+    <string name="dup_deck_more_copies">इस सेट में +%1$d और कॉपी</string>
+    <string name="dup_deck_open_compare">तुलना करें</string>
+    <string name="dup_deck_recommended_label">सुझाई गई मूल फ़ाइल सुरक्षित है</string>
+
+    <!-- Wave 12: Private Vault Folders, Search & Encrypted Notes -->
+    <string name="vault_search_placeholder">फ़ाइलें, फ़ोल्डर या एन्क्रिप्टेड नोट खोजें…</string>
+    <string name="vault_search_clear_cd">वॉल्ट खोज साफ़ करें</string>
+    <string name="vault_folder_all">सभी आइटम</string>
+    <string name="vault_notes_chip">नोट्स (%1$d)</string>
+    <string name="vault_new_folder_btn">+ फ़ोल्डर</string>
+    <string name="vault_new_note_btn">+ नोट</string>
+    <string name="vault_note_delete_cd">एन्क्रिप्टेड नोट हटाएं</string>
+    <string name="vault_create_folder_title">वॉल्ट फ़ोल्डर बनाएं</string>
+    <string name="vault_folder_name_label">फ़ोल्डर का नाम</string>
+    <string name="vault_folder_color_label">रंग टैग</string>
+    <string name="vault_create_btn">बनाएं</string>
+    <string name="vault_note_new_title">नया एन्क्रिप्टेड नोट</string>
+    <string name="vault_note_edit_title">एन्क्रिप्टेड नोट संपादित करें</string>
+    <string name="vault_note_encryption_hint">आपके प्राइवेट वॉल्ट के अंदर AES-256-GCM से स्थानीय रूप से एन्क्रिप्टेड।</string>
+    <string name="vault_note_title_label">नोट शीर्षक</string>
+    <string name="vault_note_body_label">गोपनीय सामग्री</string>
+    <string name="vault_note_folder_label">फ़ोल्डर (वैकल्पिक)</string>
+    <string name="vault_folder_none">बिना फ़ोल्डर</string>
+    <string name="vault_move_folder_title">फ़ोल्डर में ले जाएं</string>
+    <string name="vault_move_btn">ले जाएं</string>
+    <string name="vault_notes_empty_title">अभी कोई एन्क्रिप्टेड नोट नहीं</string>
+    <string name="vault_notes_empty_body">रिकवरी कोड, निजी नोट्स और गोपनीय जानकारी को वॉल्ट में ऑफ़लाइन एन्क्रिप्ट कर सहेजें।</string>
+    <string name="vault_notes_section_title">एन्क्रिप्टेड नोट्स (%1$d)</string>
+    <string name="vault_note_deleted_snack">एन्क्रिप्टेड नोट हटाया गया</string>
+    <string name="vault_note_saved_snack">एन्क्रिप्टेड नोट सहेजा गया</string>
+    <string name="vault_folder_created_snack">फ़ोल्डर \'%1$s\' बनाया गया</string>
+    <string name="vault_delete_folder_title">फ़ोल्डर \'%1$s\' हटाएं?</string>
+    <string name="vault_delete_folder_body">इसके अंदर की फ़ाइलें और नोट्स वॉल्ट में सुरक्षित रूप से एन्क्रिप्टेड रहेंगे।</string>
+    <string name="vault_folder_deleted_snack">फ़ोल्डर \'%1$s\' हटाया गया</string>
+    <string name="vault_item_moved_snack">आइटम फ़ोल्डर में ले जाया गया</string>
+
+    <!-- Wave 12: Storage Forecast & Category Trends -->
+    <string name="forecast_status_critical">गंभीर</string>
+    <string name="forecast_status_warning">चेतावनी</string>
+    <string name="forecast_status_good">अच्छा</string>
+    <string name="forecast_status_excellent">स्वस्थ</string>
+    <string name="forecast_confidence_high">मापा गया</string>
+    <string name="forecast_confidence_medium">कम अवधि</string>
+    <string name="forecast_confidence_estimate">अनुमान</string>
+    <string name="forecast_days_value">~%1$d दिन</string>
+    <string name="forecast_stable_value">स्थिर</string>
+    <string name="forecast_full_date_label">लगभग %1$s तक भरने का अनुमान</string>
+    <string name="forecast_chart_cd">स्टोरेज वृद्धि चार्ट: आज %1$d%% उपयोग और 30 दिनों में अनुमानित %2$s</string>
+    <string name="forecast_card_title">स्टोरेज पूर्वानुमान</string>
+    <string name="forecast_metric_days">भरने में समय</string>
+    <string name="forecast_metric_velocity">दैनिक दर</string>
+    <string name="forecast_metric_available">उपलब्ध</string>
+    <string name="forecast_current_pct">%1$s (%2$d%%)</string>
+    <string name="forecast_30d_est">+30 दिन: %1$s</string>
+    <string name="forecast_axis_past">-30 दिन</string>
+    <string name="forecast_axis_today">आज</string>
+    <string name="forecast_axis_future">+30 दिन</string>
+    <string name="forecast_category_trends_title">श्रेणी वृद्धि रुझान</string>
+    <string name="forecast_tip_critical">स्टोरेज लगभग भर गया है। स्मार्ट क्लीन चलाएं या बड़े वीडियो कंप्रेस करें।</string>
+    <string name="forecast_tip_warning">स्टोरेज तेज़ी से बढ़ रहा है। डुप्लिकेट और पुराने डाउनलोड की समीक्षा करें।</string>
+    <string name="forecast_tip_healthy">आपके पास पर्याप्त खाली स्थान है। साप्ताहिक स्कैन से अचानक फैलाव जल्दी दिखता है।</string>
+
+    <!-- Wave 12: Batch Compression Presets & Queue -->
+    <string name="compress_saved_presets_title">पुनः प्रयोज्य प्रीसेट</string>
+    <string name="compress_delete_preset_cd">प्रीसेट %1$s हटाएं</string>
+    <string name="compress_save_preset_btn">+ सहेजें</string>
+    <string name="compress_save_preset_dialog_title">कंप्रेशन प्रीसेट सहेजें</string>
+    <string name="compress_save_preset_dialog_body">वर्तमान सेटिंग्स (WebP %1$d%% · %2$s) को पुनः उपयोग के लिए सहेजें।</string>
+    <string name="compress_preset_name_label">प्रीसेट का नाम</string>
+    <string name="compress_queue_title">कंप्रेशन कतार (%1$d/%2$d)</string>
+    <string name="compress_queue_saved_summary">अब तक %1$s बचाया गया</string>
+    <string name="compress_queue_dismiss_cd">कतार स्थिति बंद करें</string>
+    <string name="compress_status_skipped">छोड़ा गया</string>
+    <string name="compress_status_failed">विफल</string>
+    <string name="compress_status_queued">कतारबद्ध</string>
+    <string name="compress_queue_more_items">कतार में +%1$d और आइटम</string>
+    <string name="compress_queue_retry_btn">%1$d विफल पुनः प्रयास करें</string>
+
+    <!-- Wave 13: Recycle Bin Search, Sort & Expiry Alerts -->
+    <string name="recycle_summary_line">%1$d फ़ाइलें · %2$s</string>
+    <string name="recycle_action_timeline">क्लीनअप समयरेखा</string>
+    <string name="recycle_action_export_zip">ZIP संग्रह निर्यात करें</string>
+    <string name="recycle_action_exporting">ZIP निर्यात हो रहा है…</string>
+    <string name="recycle_filter_all">सभी</string>
+    <string name="recycle_expiring_banner_title">%1$d आइटम %2$d दिनों में समाप्त होंगे</string>
+    <string name="recycle_expiring_banner_body">पुनर्स्थापित न करने पर %1$s स्वतः हट जाएगा।</string>
+    <string name="recycle_expiring_review_btn">देखें</string>
+    <string name="recycle_search_placeholder">हटाई गई फ़ाइल या फ़ोल्डर खोजें…</string>
+    <string name="recycle_search_clear_cd">रीसायकल बिन खोज साफ़ करें</string>
+    <string name="recycle_sort_expiring">जल्द समाप्त</string>
+    <string name="recycle_sort_newest">नवीनतम</string>
+    <string name="recycle_sort_largest">सबसे बड़ा</string>
+    <string name="recycle_sort_name">नाम</string>
+    <string name="recycle_tip_zip_title">सुरक्षा बैकअप · ZIP निर्यात</string>
+    <string name="recycle_tip_zip_body">स्थायी रूप से स्थान खाली करने से पहले ऊपर के मेनू से फ़ाइलें ZIP में सहेजें।</string>
+    <string name="recycle_selected_count">%1$d चयनित</string>
+    <string name="recycle_no_matches_title">कोई मिलान नहीं</string>
+    <string name="recycle_no_matches_body">आपकी खोज या फ़िल्टर से कोई हटाई गई फ़ाइल मेल नहीं खाती।</string>
+    <string name="recycle_confirm_delete_title">फ़ाइलें स्थायी रूप से हटाएं?</string>
+    <string name="recycle_confirm_delete_body">%1$d चयनित फ़ाइलें स्थायी रूप से हटाएं? यह पूर्ववत नहीं हो सकता।</string>
+    <string name="recycle_confirm_empty_title">रीसायकल बिन खाली करें?</string>
+    <string name="recycle_confirm_empty_body">सभी %1$d फ़ाइलें (%2$s) स्थायी रूप से हटाएं? यह पूर्ववत नहीं हो सकता।</string>
+    <string name="recycle_days_left_short">%1$d दिन शेष</string>
+    <string name="recycle_expiring_badge">समाप्ति निकट</string>
+
+    <!-- Wave 13: Cleanup History Analytics -->
+    <string name="history_timeline_title">6-सप्ताह की बचत प्रवृत्ति</string>
+    <string name="history_timeline_chart_cd">पिछले 6 सप्ताह में %1$s खाली किए गए स्थान का बार चार्ट</string>
+    <string name="history_impact_title">टूल के अनुसार प्रभाव</string>
+    <string name="history_search_placeholder">क्लीनअप रन या फ़ाइल नाम खोजें…</string>
+    <string name="history_search_clear_cd">इतिहास खोज साफ़ करें</string>
+
+    <!-- Wave 13: Corrupt Media & Broken File Detector -->
+    <string name="corrupt_screen_title">खराब फ़ाइल डिटेक्टर</string>
+    <string name="corrupt_screen_subtitle">%1$d समस्याएं मिलीं</string>
+    <string name="corrupt_hub_subtitle">शून्य-बाइट मीडिया, खराब हेडर और टूटी फ़ोटो पहचानें</string>
+    <string name="corrupt_hub_metric">केवल-पठन स्कैन</string>
+    <string name="corrupt_hero_title">ऑफ़लाइन फ़ाइल स्वास्थ्य जांच</string>
+    <string name="corrupt_hero_body">बिना कुछ बदले मीडिया, PDF, ZIP और डाउनलोड में शून्य-बाइट या क्षतिग्रस्त फ़ाइलें सुरक्षित रूप से खोजता है।</string>
+    <string name="corrupt_scan_btn">फ़ाइल स्वास्थ्य जांचें</string>
+    <string name="corrupt_scanning_title">फ़ाइलें जांची जा रही हैं…</string>
+    <string name="corrupt_scanning_body">स्थानीय रूप से %1$d फ़ाइलें जांची गईं</string>
+    <string name="corrupt_empty_title">सभी फ़ाइलें स्वस्थ हैं</string>
+    <string name="corrupt_empty_body">%1$d फ़ाइलों में कोई खराब हेडर या टूटी फ़ाइल नहीं मिली।</string>
+    <string name="corrupt_filter_zero">शून्य-बाइट</string>
+    <string name="corrupt_filter_header">खराब हेडर</string>
+    <string name="corrupt_filter_image">टूटी छवि</string>
+    <string name="corrupt_filter_stub">अधूरा स्टब</string>
+    <string name="corrupt_toggle_select_all">सभी चुनें</string>
+    <string name="corrupt_move_trash_btn">ट्रैश (%1$d)</string>
+
+    <!-- Wave 13: Safe Folder Organizer -->
+    <string name="organizer_screen_title">सुरक्षित फ़ोल्डर ऑर्गनाइज़र</string>
+    <string name="organizer_screen_subtitle">पूर्वावलोकन और एक-टैप पूर्ववत के साथ</string>
+    <string name="organizer_hub_subtitle">डाउनलोड और स्क्रीनशॉट को प्रकार या माह से व्यवस्थित करें</string>
+    <string name="organizer_hub_metric">ड्राई-रन सुरक्षित</string>
+    <string name="organizer_last_batch_label">%1$d फ़ाइलें व्यवस्थित की गईं</string>
+    <string name="organizer_target_label">फ़ोल्डर चुनें</string>
+    <string name="organizer_rule_label">व्यवस्था नियम</string>
+    <string name="organizer_rule_type">प्रकार से</string>
+    <string name="organizer_rule_month">माह से</string>
+    <string name="organizer_rule_mixed">प्रकार / माह</string>
+    <string name="organizer_planning_title">पूर्वावलोकन बन रहा है…</string>
+    <string name="organizer_planning_body">बिना ओवरराइट किए सुरक्षित स्थानांतरण गणना हो रही है।</string>
+    <string name="organizer_empty_title">पहले से व्यवस्थित</string>
+    <string name="organizer_empty_body">इस फ़ोल्डर में कोई अव्यवस्थित फ़ाइल नहीं मिली।</string>
+    <string name="organizer_preview_header">पूर्वावलोकन: %1$d स्थानांतरण</string>
+    <string name="organizer_apply_btn">लागू करें</string>
+
+    <!-- Wave 13: Glance Widgets -->
+    <string name="widget_reclaimable_summary">%1$s पुनः प्राप्त · %2$d सेट</string>
+    <string name="widget_trash_line">ट्रैश में %1$d · %2$s</string>
+
+    <!-- Wave 14: Tools Hub Search, Categories & Favorites -->
+    <string name="tools_filter_all">सभी</string>
+    <string name="tools_cat_privacy">गोपनीयता</string>
+    <string name="tools_cat_cleanup">सफ़ाई</string>
+    <string name="tools_cat_organize">व्यवस्थित</string>
+    <string name="tools_cat_media">मीडिया</string>
+    <string name="tools_search_placeholder">टूल और उपयोगिता खोजें…</string>
+    <string name="tools_favorites_title">पिन किए गए पसंदीदा</string>
+    <string name="tools_pin_cd">%1$s को पसंदीदा में पिन करें</string>
+    <string name="tools_unpin_cd">%1$s को पसंदीदा से हटाएं</string>
+    <string name="tools_empty_search_title">कोई मिलता टूल नहीं</string>
+    <string name="tools_empty_search_body">दूसरा शब्द आज़माएं या श्रेणी फ़िल्टर रीसेट करें।</string>
+
+    <!-- Wave 14: Batch EXIF Privacy Cleaner -->
+    <string name="exif_screen_title">EXIF गोपनीयता क्लीनर</string>
+    <string name="exif_screen_subtitle">छिपे टैग वाली %1$d फ़ोटो</string>
+    <string name="exif_hub_subtitle">GPS स्थान, कैमरा और दिनांक मेटाडेटा हटाएं</string>
+    <string name="exif_hub_metric">बैकअप सुरक्षित</string>
+    <string name="exif_hero_title">फ़ोटो गोपनीयता ऑफ़लाइन सुरक्षित करें</string>
+    <string name="exif_hero_body">साझा करने से पहले छिपे GPS निर्देशांक, डिवाइस जानकारी और समय टैग स्थानीय रूप से खोजें और हटाएं।</string>
+    <string name="exif_scan_btn">फ़ोटो मेटाडेटा स्कैन करें</string>
+    <string name="exif_scanning_title">मेटाडेटा जांचा जा रहा है…</string>
+    <string name="exif_scanning_body">डिवाइस पर स्थानीय रूप से EXIF हेडर पढ़े जा रहे हैं</string>
+    <string name="exif_empty_title">सभी फ़ोटो सुरक्षित हैं</string>
+    <string name="exif_empty_body">%1$d स्कैन की गई फ़ोटो में कोई छिपा GPS या संवेदनशील कैमरा टैग नहीं मिला।</string>
+    <string name="exif_report_title">गोपनीयता सारांश</string>
+    <string name="exif_stat_gps">GPS फ़ोटो</string>
+    <string name="exif_stat_camera">कैमरा जानकारी</string>
+    <string name="exif_stat_tags">कुल टैग</string>
+    <string name="exif_backup_switch_label">मूल बैकअप कॉपी 30-दिन के रीसायकल बिन में रखें</string>
+    <string name="exif_filter_gps">GPS</string>
+    <string name="exif_filter_camera">कैमरा</string>
+    <string name="exif_filter_time">समय टैग</string>
+    <string name="exif_strip_btn">हटाएं (%1$d)</string>
+
+    <!-- Wave 14: Persistent Folder Organizer History -->
+    <string name="organizer_history_title">इतिहास और पूर्ववत करें</string>
+    <string name="organizer_saved_batches_count">पूर्ववत के लिए %1$d सहेजे गए बैच</string>
+
+    <!-- Wave 15: Junk Safety Presets & Breakdown -->
+    <string name="junk_preset_ultra_safe">अति-सुरक्षित</string>
+    <string name="junk_preset_standard">मानक</string>
+    <string name="junk_preset_all">सभी चुनें</string>
+    <string name="junk_preset_none">हटाएं</string>
+    <string name="junk_breakdown_recycle">रीसायकल बिन: %1$s</string>
+    <string name="junk_breakdown_permanent">स्थायी: %1$s</string>
+
+    <!-- Wave 15: Privacy & Safety Health Checklist -->
+    <string name="privacy_health_title">गोपनीयता और सुरक्षा स्कोर</string>
+    <string name="privacy_health_score">%2$d में से %1$d सुरक्षा नियम सक्रिय</string>
+    <string name="privacy_check_offline_title">100% ऑफ़लाइन मोड</string>
+    <string name="privacy_check_offline_ok">क्लाउड AI बंद है — डेटा डिवाइस पर ही रहता है</string>
+    <string name="privacy_check_offline_tip">पूरी तरह स्थानीय प्रोसेसिंग के लिए ऊपर क्लाउड AI बंद करें</string>
+    <string name="privacy_check_retention_title">रीसायकल बिन सुरक्षा</string>
+    <string name="privacy_check_retention_ok">सुरक्षित पूर्ववत के लिए 14+ दिनों की अवधि सेट है</string>
+    <string name="privacy_check_retention_tip">रीसायकल बिन अवधि को 14 दिन या अधिक पर सेट करें</string>
+    <string name="privacy_check_autolock_title">वॉल्ट ऑटो-लॉक टाइमर</string>
+    <string name="privacy_check_autolock_ok">वॉल्ट 5 मिनट के भीतर स्वतः लॉक हो जाता है</string>
+    <string name="privacy_check_autolock_tip">गोपनीयता के लिए छोटा ऑटो-लॉक टाइमर चालू करें</string>
+    <string name="privacy_check_protected_title">सुरक्षित फ़ोल्डर गार्ड</string>
+    <string name="privacy_check_protected_ok">एक या अधिक महत्वपूर्ण फ़ोल्डर सुरक्षित हैं</string>
+    <string name="privacy_check_protected_tip">अनजाने सफ़ाई से बचाने के लिए प्रमुख फ़ोल्डर जोड़ें</string>
+    <string name="privacy_check_confirm_title">बैच डिलीट पुष्टि</string>
+    <string name="privacy_check_confirm_ok">बल्क हटाने से पहले Safai आपसे पूछता है</string>
+    <string name="privacy_check_confirm_tip">बैच डिलीट के लिए पुष्टि प्रॉम्प्ट चालू करें</string>
+
+    <!-- Wave 15 Expansion: Clean Hub -->
+    <string name="clean_hub_apk_metric">%1$d APK</string>
+    <string name="clean_hub_apk_metric_empty">APK जांचें</string>
+    <string name="clean_hub_apk_subtitle">पुराने इंस्टॉलर और डाउनलोड</string>
+    <string name="clean_hub_audit_metric">%1$d फ़ोटो</string>
+    <string name="clean_hub_audit_metric_empty">फ़ोटो छांटें</string>
+    <string name="clean_hub_audit_subtitle">धुंधले, गहरे और बर्स्ट शॉट आसानी से छांटें</string>
+    <string name="clean_hub_duplicates_metric">%1$d सेट · %2$s</string>
+    <string name="clean_hub_duplicates_metric_empty">सेट देखें</string>
+    <string name="clean_hub_duplicates_subtitle">समान, मिलती-जुलती फ़ोटो और ऑडियो मिलान</string>
+    <string name="clean_hub_duplicates_title">डुप्लिकेट खोजक</string>
+    <string name="clean_hub_folders_metric">फ़ोल्डर देखें</string>
+    <string name="clean_hub_folders_subtitle">डाउनलोड, स्क्रीनशॉट और मीडिया फ़ोल्डर</string>
+    <string name="clean_hub_folders_title">त्वरित फ़ोल्डर क्लीनर</string>
+    <string name="clean_hub_junk_metric">कचरा जांचें</string>
+    <string name="clean_hub_junk_subtitle">बचे हुए लॉग, खाली फ़ोल्डर और बड़ी फ़ाइलें</string>
+    <string name="clean_hub_junk_title">जंक और टेम्प क्लीनर</string>
+    <string name="clean_hub_recycle_safe_badge">रीसायकल बिन सुरक्षित</string>
+    <string name="clean_hub_scanning_btn">स्कैन हो रहा है…</string>
+    <string name="clean_hub_section_title">क्लीनर और ट्राइएज</string>
+    <string name="clean_hub_social_metric">चैट साफ़ करें</string>
+    <string name="clean_hub_social_subtitle">भेजे गए मीडिया, स्टेटस, वॉइस नोट और GIF</string>
+    <string name="clean_hub_social_title">WhatsApp और सोशल</string>
+    <string name="clean_hub_subtitle_scanned">स्मार्ट क्लीन और विशेष क्लीनर</string>
+    <string name="clean_hub_subtitle_unscanned">लाइव डुप्लिकेट डेटा के लिए स्कैन चलाएं</string>
+
+    <!-- Wave 15 Expansion: Tools Hub -->
+    <string name="tools_hub_compressor_metric">75% तक बचाएं</string>
+    <string name="tools_hub_compressor_subtitle">साइड-बाय-साइड पूर्वावलोकन के साथ फ़ोटो व वीडियो छोटे करें</string>
+    <string name="tools_hub_compressor_title">मीडिया कंप्रेसर</string>
+    <string name="tools_hub_history_metric">%1$s मुक्त</string>
+    <string name="tools_hub_history_subtitle">मुक्त स्थान जांचें, पूर्ववत करें और रिपोर्ट निर्यात करें</string>
+    <string name="tools_hub_history_title">सफ़ाई इतिहास और रिपोर्ट</string>
+    <string name="tools_hub_privacy_cloud_on">गोपनीयता केंद्र · क्लाउड AI सक्रिय</string>
+    <string name="tools_hub_privacy_offline">गोपनीयता केंद्र · 100% ऑफ़लाइन</string>
+    <string name="tools_hub_privacy_open_cd">सेटिंग्स और गोपनीयता केंद्र खोलें</string>
+    <string name="tools_hub_privacy_subtitle">SAF फ़ोल्डर अनुमति, क्लाउड AI सहमति, लॉग और थीम प्रबंधित करें</string>
+    <string name="tools_hub_recycle_metric">%1$d आइटम · %2$s</string>
+    <string name="tools_hub_recycle_metric_empty">खाली</string>
+    <string name="tools_hub_recycle_subtitle">हटाए गए आइटम पुनर्स्थापित करें या ZIP बैकअप बनाएं</string>
+    <string name="tools_hub_rules_metric">%1$d सक्रिय नियम</string>
+    <string name="tools_hub_rules_subtitle">उम्र, फ़ोल्डर और आकार के आधार पर सुरक्षित नियम बनाएं</string>
+    <string name="tools_hub_rules_title">स्मार्ट क्लीन नियम</string>
+    <string name="tools_hub_section_title">यूटिलिटी और ऑटोमेशन</string>
+    <string name="tools_hub_studio_metric">ऑफ़लाइन DSP</string>
+    <string name="tools_hub_studio_subtitle">इंटरैक्टिव सिंथ मूड, प्रीसेट और WAV रिंगटोन</string>
+    <string name="tools_hub_studio_title">रिंगटोन और साउंड स्टूडियो</string>
+    <string name="tools_hub_subtitle">वॉल्ट, स्टूडियो, कंप्रेशन और ऑटोमेशन</string>
+    <string name="tools_hub_vault_metric">%1$d सुरक्षित</string>
+    <string name="tools_hub_vault_metric_empty">बायोमेट्रिक लॉक</string>
+    <string name="tools_hub_vault_subtitle">बायोमेट्रिक लॉक के साथ AES-256 एन्क्रिप्टेड स्थानीय सेफ़</string>
+
+    <!-- Wave 15 Expansion: Home Screen Widgets -->
+    <string name="widget_action_clean_junk">जंक साफ़ करें</string>
+    <string name="widget_action_duplicates">डुप्लिकेट</string>
+    <string name="widget_action_junk">जंक</string>
+    <string name="widget_action_scan">स्कैन</string>
+    <string name="widget_action_vault">वॉल्ट</string>
+    <string name="widget_cleaned_desc">कुल मुक्त स्थान और त्वरित स्कैन</string>
+    <string name="widget_days_ago">%1$d दिन पहले</string>
+    <string name="widget_duplicates_line">%1$d डुप्लिकेट समूह · %2$s</string>
+    <string name="widget_free">%1$s खाली</string>
+    <string name="widget_free_upper">%1$s खाली</string>
+    <string name="widget_freed_so_far">अब तक मुक्त</string>
+    <string name="widget_goal_compact_streak">लक्ष्य %1$d%% · %2$dस</string>
+    <string name="widget_goal_only">लक्ष्य %1$d%%</string>
+    <string name="widget_goal_progress">लक्ष्य %1$d%% · %2$s</string>
+    <string name="widget_goal_streak">लक्ष्य %1$d%% · %2$s · %3$dस</string>
+    <string name="widget_last_scan">पिछला स्कैन: %1$s</string>
+    <string name="widget_never_scanned">कभी स्कैन नहीं हुआ</string>
+    <string name="widget_percent_used">%1$d%% उपयोग</string>
+    <string name="widget_quick_actions_desc">स्कैन, डुप्लिकेट और जंक सफ़ाई के त्वरित शॉर्टकट</string>
+    <string name="widget_safai_storage">Safai स्टोरेज</string>
+    <string name="widget_storage_desc">स्टोरेज उपयोग और पुनः प्राप्त करने योग्य स्थान</string>
+    <string name="widget_storage_title">स्टोरेज</string>
+    <string name="widget_tap_to_scan">स्कैन के लिए टैप करें</string>
+    <string name="widget_today">आज</string>
+    <string name="widget_used">उपयोग</string>
+    <string name="widget_yesterday">कल</string>
+
+    <!-- Wave 15 Expansion: Onboarding -->
+    <string name="onboarding_benefit_bin_desc">30 दिन की सुरक्षा अवधि। मन बदलने पर फ़ाइलें कभी भी वापस लाएं।</string>
+    <string name="onboarding_benefit_bin_title">सुरक्षित रीसायकल बिन</string>
+    <string name="onboarding_benefit_dup_desc">बिना डेटा खोए ऑफ़लाइन समान संगीत, फ़ोटो, वीडियो और दस्तावेज़ खोजें।</string>
+    <string name="onboarding_benefit_dup_title">स्मार्ट डुप्लिकेट रिमूवल</string>
+    <string name="onboarding_benefit_vault_desc">बायोमेट्रिक या गुप्त कीपैड लॉक के साथ निजी मीडिया को स्थानीय रूप से सुरक्षित रखें।</string>
+    <string name="onboarding_benefit_vault_title">निजी बायोमेट्रिक वॉल्ट</string>
+    <string name="onboarding_demo_apks_desc">पुराने APK बिल्ड और डाउनलोड</string>
+    <string name="onboarding_demo_apks_title">पुराने इंस्टॉलर</string>
+    <string name="onboarding_demo_bursts_desc">स्वतः पहचाना गया कचरा और मिलते-जुलते शॉट</string>
+    <string name="onboarding_demo_bursts_title">धुंधले बर्स्ट और रसीदें</string>
+    <string name="onboarding_demo_caches_desc">बचे हुए थंबनेल और पुराने लॉग</string>
+    <string name="onboarding_demo_caches_title">टेम्प और अनाथ कैश</string>
+    <string name="onboarding_finish">समाप्त करें और शुरू करें</string>
+    <string name="onboarding_full_access_desc">वैकल्पिक रूप से सभी फ़ोल्डरों में दस्तावेज़, आर्काइव, APK और टेम्प जंक स्कैन करें।</string>
+    <string name="onboarding_full_access_title">सभी फ़ाइलों की अनुमति (वैकल्पिक)</string>
+    <string name="onboarding_get_started">शुरू करें</string>
+    <string name="onboarding_go_home">होम पर जाएं</string>
+    <string name="onboarding_granted_cd">अनुमति दी गई</string>
+    <string name="onboarding_icon_cd">Safai स्टोरेज ऑर्गनाइज़र</string>
+    <string name="onboarding_media_only_desc">Android की सीमित स्टोरेज अनुमतियों से फ़ोटो, वीडियो और संगीत के साथ शुरुआत करें।</string>
+    <string name="onboarding_media_only_title">मीडिया अनुमति (अनुशंसित)</string>
+    <string name="onboarding_monthly_reminder_desc">जमा हुए डुप्लिकेट और जंक साफ़ करने के लिए महीने में एक बार हल्का अनुस्मारक पाएं।</string>
+    <string name="onboarding_monthly_reminder_title">मासिक सफ़ाई अनुस्मारक</string>
+    <string name="onboarding_preview_demo_badge">उदाहरण डेमो</string>
+    <string name="onboarding_preview_desc">देखें कि हटाने से पहले Safai कैसे सुरक्षित रूप से कचरा रीसायकल बिन में भेजता है।</string>
+    <string name="onboarding_preview_estimate">नमूना पूर्वावलोकन अनुमान</string>
+    <string name="onboarding_preview_title">स्मार्ट क्लीन पूर्वावलोकन आज़माएं</string>
+    <string name="onboarding_ready_desc">Safai आपका फ़ोन साफ़ रखने, साप्ताहिक स्ट्रीक ट्रैक करने और कचरा बढ़ने पर अलर्ट देने के लिए तैयार है।</string>
+    <string name="onboarding_ready_title">सब तैयार है!</string>
+    <string name="onboarding_saf_folder_desc">सभी फ़ाइलों की अनुमति दिए बिना अलग-अलग फ़ोल्डर या SD कार्ड चुनें।</string>
+    <string name="onboarding_saf_folder_failed">फ़ोल्डर अनुमति सहेजी नहीं गई</string>
+    <string name="onboarding_saf_folder_failed_desc">चुने गए फ़ोल्डर की अनुमति सहेजी नहीं जा सकी। कृपया पुनः प्रयास करें।</string>
+    <string name="onboarding_saf_folder_title">विशेष फ़ोल्डर चुनें (SAF)</string>
+    <string name="onboarding_saf_grants_badge">%1$d स्वीकृत</string>
+    <string name="onboarding_settings_unavailable">सेटिंग्स उपलब्ध नहीं</string>
+    <string name="onboarding_skip_for_now">अभी छोड़ें</string>
+    <string name="onboarding_step_of">चरण %1$d / 4</string>
+    <string name="onboarding_storage_access_desc">Safai पूरी तरह आपके डिवाइस पर चलता है। डुप्लिकेट और जंक जांच के लिए अनुमति चुनें।</string>
+    <string name="onboarding_storage_access_title">स्टोरेज अनुमति</string>
+    <string name="onboarding_storage_intent_err">स्टोरेज अनुमति सेटिंग्स नहीं खुल सकीं</string>
+    <string name="onboarding_weekly_digest_desc">पुनः प्राप्त करने योग्य स्थान का साप्ताहिक सारांश पाएं और अपनी स्ट्रीक बनाए रखें।</string>
+    <string name="onboarding_weekly_digest_title">साप्ताहिक सफ़ाई सारांश</string>
+    <string name="onboarding_welcome_subtitle">अपना स्टोरेज सुरक्षित रूप से साफ़, व्यवस्थित और सुरक्षित करें।</string>
+    <string name="onboarding_welcome_title">Safai</string>
+
+    <!-- Wave 15 Expansion: Preview Sheet -->
+    <string name="preview_action_open">खोलें</string>
+    <string name="preview_action_rename">नाम बदलें</string>
+    <string name="preview_action_share">साझा करें</string>
+    <string name="preview_action_shred">स्थायी रूप से नष्ट करें (2-पास वाइप)</string>
+    <string name="preview_action_trash">रीसायकल बिन</string>
+    <string name="preview_action_vault">वॉल्ट में लॉक करें</string>
+    <string name="preview_audio_label">ऑडियो पूर्वावलोकन</string>
+    <string name="preview_exif_gps_badge">EXIF GPS लोकेशन मौजूद है</string>
+    <string name="preview_location_label">स्थान</string>
+    <string name="preview_modified_at">संशोधित %1$s</string>
+    <string name="preview_ocr_title">ऑफ़लाइन OCR इंडेक्स</string>
+    <string name="preview_pause_cd">पूर्वावलोकन रोकें</string>
+    <string name="preview_play_cd">पूर्वावलोकन चलाएं</string>
+    <string name="preview_rename_empty_err">फ़ाइल का नाम खाली नहीं हो सकता</string>
+    <string name="preview_rename_invalid_err">फ़ाइल के नाम में अमान्य अक्षर</string>
+    <string name="preview_rename_label">नया फ़ाइल नाम</string>
+    <string name="preview_rename_save">नाम सहेजें</string>
+    <string name="preview_shred_confirm">हमेशा के लिए नष्ट करें</string>
+    <string name="preview_shred_dialog_body">\"%1$s\" (%2$s) को क्रिप्टोग्राफ़िक रैंडम बाइट्स + शून्य से ओवरराइट करके हटाया जाएगा।\n\nयह रीसायकल बिन को बायपास करता है और वापस नहीं लाया जा सकता।\n\n%3$s</string>
+    <string name="preview_shred_dialog_title">फ़ाइल स्थायी रूप से नष्ट करें?</string>
+    <string name="preview_video_label">वीडियो पूर्वावलोकन</string>
+
+    <!-- Wave 15 Expansion: Sound Studio -->
+    <string name="studio_active_params_label">सक्रिय सिंथ पैरामीटर</string>
+    <string name="studio_controls_title">शैली और सिंथेसाइज़र नियंत्रण</string>
+    <string name="studio_duration_chip">%1$dसे</string>
+    <string name="studio_duration_label">अवधि</string>
+    <string name="studio_hero_body">100% ऑफ़लाइन DSP सिंथेसाइज़र। प्रॉम्प्ट शब्द स्केल, वेवफ़ॉर्म, ड्रम और स्टीरियो गहराई तय करते हैं—फिर लॉसलेस WAV निर्यात करें।</string>
+    <string name="studio_hero_title">रिंगटोन और साउंड स्टूडियो</string>
+    <string name="studio_prompt_card_title">साउंड प्रॉम्प्ट और लाइव इंजन मैपिंग</string>
+    <string name="studio_prompt_hint">मूड, वेवफ़ॉर्म, डार्क/ब्राइट स्केल, नो ड्रम, 128 bpm लिखें...</string>
+    <string name="studio_quick_presets_label">त्वरित साउंड प्रीसेट</string>
+    <string name="studio_ringtone_tip">Ringtones या Notifications में सहेजने के बाद, Android सेटिंग्स > ध्वनि और कंपन से चुनें — किसी अतिरिक्त अनुमति की आवश्यकता नहीं।</string>
+    <string name="studio_synthesize_btn">ऑडियो लूप बनाएं</string>
+    <string name="studio_synthesize_running">ऑडियो तैयार हो रहा है...</string>
+    <string name="studio_tempo_fast">उच्च ऊर्जा</string>
+    <string name="studio_tempo_label">टेम्पो: %1$d BPM</string>
+    <string name="studio_tempo_moderate">मध्यम लय</string>
+    <string name="studio_tempo_slow">धीमा / शांत</string>
+    <string name="studio_track_save_wav">WAV सहेजें</string>
+    <string name="studio_track_saved">सहेजा गया</string>
+    <string name="studio_use_bpm_chip">%1$d BPM उपयोग करें</string>
+    <string name="studio_waveform_cd">ऑडियो प्लेबैक वेवफ़ॉर्म स्क्रबर</string>
+    <string name="studio_waveform_state">%1$d प्रतिशत चला</string>
+
+    <!-- Wave 16: Privacy Score Actions & Quick Folder Search/Sort -->
+    <string name="privacy_check_fix_btn">सुधारें</string>
+    <string name="privacy_check_add_btn">जोड़ें</string>
+    <string name="privacy_check_fixed_snack">सुरक्षा सेटिंग अपडेट की गई</string>
+    <string name="quick_folders_search_hint">फ़ाइल या फ़ोल्डर खोजें…</string>
+    <string name="quick_folders_sort_largest">सबसे बड़ी</string>
+    <string name="quick_folders_sort_oldest">सबसे पुरानी</string>
+    <string name="quick_folders_sort_newest">सबसे नई</string>
+    <string name="quick_folders_sort_name">नाम</string>
+
+    <!-- Wave 16 Expansion: Junk Cleaner -->
+    <string name="junk_all_files_desc">जंक दस्तावेज़, अस्थायी फ़ाइलें, कैश और खाली फ़ोल्डर खोजने व साफ़ करने के लिए सभी फ़ाइलों की अनुमति आवश्यक है।</string>
+    <string name="junk_analyzing_storage">जंक फ़ाइलों के लिए स्टोरेज की जांच हो रही है…</string>
+    <string name="junk_apk_inspector_sub">पुराने संस्करण और खराब इंस्टॉलर पहचानें</string>
+    <string name="junk_apk_inspector_title">APK इंस्टॉलर और डाउनलोड जांचें</string>
+    <string name="junk_apk_short_sub">पुराने इंस्टॉलर पहचानें</string>
+    <string name="junk_apk_short_title">APK और पुराने डाउनलोड</string>
+    <string name="junk_bar_clean">साफ़ करें</string>
+    <string name="junk_bar_to_trash">बिन में भेजें</string>
+    <string name="junk_cat_apk">पुराने APK इंस्टॉलर</string>
+    <string name="junk_cat_app_cache">ऐप कैश</string>
+    <string name="junk_cat_empty_file">खाली शून्य-बाइट फ़ाइलें</string>
+    <string name="junk_cat_empty_folder">खाली फ़ोल्डर</string>
+    <string name="junk_cat_incomplete_dl">अधूरे डाउनलोड (&gt;24 घंटे)</string>
+    <string name="junk_cat_messaging">पुराना WhatsApp मीडिया (&gt;30 दिन)</string>
+    <string name="junk_cat_old_dl">पुराने डाउनलोड (&gt;90 दिन)</string>
+    <string name="junk_cat_orphaned">अनाथ ऐप फ़ोल्डर (&gt;14 दिन)</string>
+    <string name="junk_cat_screenshots">पुराने स्क्रीनशॉट (&gt;30 दिन)</string>
+    <string name="junk_cat_temp_log">जंक दस्तावेज़ और टेम्प लॉग</string>
+    <string name="junk_cat_thumbnails">कैश किए गए थंबनेल</string>
+    <string name="junk_clean_btn">%1$s साफ़ करें</string>
+    <string name="junk_clean_confirm_btn">अभी साफ़ करें</string>
+    <string name="junk_confirm_clean_msg">आप लगभग %1$s स्थान खाली करने वाले हैं।\n\nअस्थायी फ़ाइलें, कैश और खाली फ़ोल्डर स्थायी रूप से हटाए जाएंगे। APK फ़ाइलें, स्क्रीनशॉट, पुराने डाउनलोड और मैसेजिंग मीडिया सुरक्षित रूप से रीसायकल बिन में जाएंगे।</string>
+    <string name="junk_confirm_clean_title">चयनित जंक साफ़ करें?</string>
+    <string name="junk_confirm_large_msg">%1$d चयनित फ़ाइल(ओं) (%2$s) को रीसायकल बिन में भेजें? आप उन्हें 30 दिनों में कभी भी पुनर्स्थापित कर सकते हैं।</string>
+    <string name="junk_confirm_large_title">बड़ी फ़ाइलें रीसायकल बिन में भेजें?</string>
+    <string name="junk_detected_title">जंक और कैश मिला</string>
+    <string name="junk_empty_file_hint">शून्य-बाइट बची हुई फ़ाइलें (.nomedia / .keep सुरक्षित)</string>
+    <string name="junk_empty_folder_hint">फ़ाइलें हटाए बिना सुरक्षित रूप से साफ़ करें</string>
+    <string name="junk_honest_footer">Safai केवल वही फ़ाइलें साफ़ करता है जिन तक उसे सुरक्षित पहुंच है। निजी ऐप कैश Android द्वारा सुरक्षित रहते हैं।</string>
+    <string name="junk_more_items">…और %1$d अधिक</string>
+    <string name="junk_move_to_trash">बिन में भेजें</string>
+    <string name="junk_purge_files">फ़ाइलें हटाएं</string>
+    <string name="junk_purge_folders">फ़ोल्डर हटाएं</string>
+    <string name="junk_quick_folders_sub">WhatsApp, डाउनलोड और स्क्रीनशॉट</string>
+    <string name="junk_quick_folders_title">त्वरित फ़ोल्डर क्लीनर</string>
+    <string name="junk_review_before_desc">यहां कुछ भी स्वतः चयनित नहीं है — चुने गए आइटम सुरक्षित रूप से 30-दिन के रीसायकल बिन में जाएंगे।</string>
+    <string name="junk_review_before_title">सफ़ाई से पहले जांचें</string>
+    <string name="junk_safe_badge">सफ़ाई सुरक्षित · ऐप डेटा अछूता</string>
+    <string name="junk_scan_button">जंक स्कैन करें</string>
+    <string name="junk_scan_desc">बचे हुए इंस्टॉलर, खाली फ़ोल्डर, टेम्प लॉग और पुराने कैश को सुरक्षित रूप से पहचानें।</string>
+    <string name="junk_scan_title">कचरा और अस्थायी फ़ाइलें साफ़ करें</string>
+    <string name="junk_tab_cleanup">सफ़ाई</string>
+    <string name="junk_tab_large">बड़ी फ़ाइलें</string>
+
+    <!-- Wave 16 Expansion: Private Vault -->
+    <string name="vault_backup_banner_never">वॉल्ट फ़ाइलें पूरी तरह ऑफ़लाइन रहती हैं और Android बैकअप में शामिल नहीं होतीं। ऐप हटाने पर नुकसान से बचने के लिए एन्क्रिप्टेड .safai-vault कॉपी निर्यात करें।</string>
+    <string name="vault_backup_banner_new_items">पिछले बैकअप के बाद नए आइटम जोड़े गए हैं।</string>
+    <string name="vault_backup_banner_overdue">पिछला बैकअप %1$s को था। अपनी फ़ाइलें सुरक्षित रखने के लिए नई एन्क्रिप्टेड .safai-vault कॉपी निर्यात करें।</string>
+    <string name="vault_backup_banner_title">अपने एन्क्रिप्टेड वॉल्ट का बैकअप लें</string>
+    <string name="vault_backup_cadence_days">%1$d दिन</string>
+    <string name="vault_backup_cadence_off">बंद</string>
+    <string name="vault_backup_cadence_sub">स्थिति: %1$s · केवल स्थानीय रूप से संग्रहीत</string>
+    <string name="vault_backup_cadence_title">वॉल्ट बैकअप अनुस्मारक</string>
+    <string name="vault_backup_export_btn">बैकअप निर्यात करें</string>
+    <string name="vault_backup_last_date">पिछला बैकअप: %1$s</string>
+    <string name="vault_backup_never_short">कभी बैकअप नहीं लिया</string>
+    <string name="vault_backup_notif_body">डिवाइस रीसेट या ऐप हटाने से पहले ऑफ़लाइन फ़ाइलों की सुरक्षा के लिए एन्क्रिप्टेड .safai-vault कॉपी निर्यात करें।</string>
+    <string name="vault_backup_notif_discreet_body">सहेजी गई फ़ाइलों की सुरक्षा के लिए अपनी स्थानीय बैकअप सेटिंग्स जांचें।</string>
+    <string name="vault_backup_notif_discreet_title">Safai स्टोरेज अनुस्मारक</string>
+    <string name="vault_backup_notif_title">निजी वॉल्ट का बैकअप लें</string>
+    <string name="vault_backup_snooze_btn">7 दिन रोकें</string>
+    <string name="vault_backup_snoozed_snack">बैकअप अनुस्मारक 7 दिनों के लिए रोका गया</string>
+    <string name="vault_locked_desc">Android Keystore से स्थानीय रूप से एन्क्रिप्टेड। फ़िंगरप्रिंट, चेहरा या डिवाइस पिन से अनलॉक करें।</string>
+    <string name="vault_locked_title">बायोमेट्रिक सुरक्षा</string>
+    <string name="vault_pin_ack_text">मैं समझता हूँ कि Safai केवल एक-तरफ़ा सॉल्टेड हैश ऑफ़लाइन सहेजता है, भूला हुआ पिन पुनर्प्राप्त नहीं कर सकता, और वॉल्ट फ़ाइलों को Android बैकअप से बाहर रखता है।</string>
+    <string name="vault_pin_confirm_decoy_label">डिकॉय पिन दोबारा दर्ज करें</string>
+    <string name="vault_pin_confirm_desc">सहेजने से पहले टाइपिंग गलती न हो इसलिए अपना नया पिन दोबारा दर्ज करें।</string>
+    <string name="vault_pin_confirm_real_label">असली वॉल्ट पिन दोबारा दर्ज करें</string>
+    <string name="vault_pin_confirm_title">पिन की पुष्टि और जांच करें</string>
+    <string name="vault_pin_create_desc">4–10 अंक दर्ज करें। अनलॉक करने के लिए कैलकुलेटर कीपैड पर \'=\' दबाएं।</string>
+    <string name="vault_pin_create_title">कैलकुलेटर वॉल्ट पिन बनाएं</string>
+    <string name="vault_pin_current_label">वर्तमान असली पिन</string>
+    <string name="vault_pin_current_wrong">वर्तमान पिन मेल नहीं खाता।</string>
+    <string name="vault_pin_decoy_label">डिकॉय पिन (वैकल्पिक, खाली वॉल्ट दिखाता है)</string>
+    <string name="vault_pin_err_ack">कृपया पुष्टि करें कि आप पिन रिकवरी कैसे काम करती है समझते हैं।</string>
+    <string name="vault_pin_err_decoy_mismatch">डिकॉय पिन की पुष्टि मेल नहीं खाती।</string>
+    <string name="vault_pin_err_decoy_short">डिकॉय पिन कम से कम 4 अंकों (0–9) का होना चाहिए।</string>
+    <string name="vault_pin_err_real_mismatch">असली पिन की पुष्टि मेल नहीं खाती।</string>
+    <string name="vault_pin_err_real_short">असली पिन कम से कम 4 अंकों (0–9) का होना चाहिए।</string>
+    <string name="vault_pin_err_same">डिकॉय पिन असली पिन से अलग होना चाहिए।</string>
+    <string name="vault_pin_hide_cd">पिन छिपाएं</string>
+    <string name="vault_pin_real_label">असली वॉल्ट पिन (4–10 अंक)</string>
+    <string name="vault_pin_save_btn">पिन सहेजें</string>
+    <string name="vault_pin_show_cd">पिन दिखाएं</string>
+    <string name="vault_pin_step_indicator">चरण %1$d / %2$d</string>
+    <string name="vault_pin_step_verify_desc">कैलकुलेटर वॉल्ट पिन बदलने से पहले अपना वर्तमान असली पिन दर्ज करें।</string>
+    <string name="vault_pin_step_verify_title">वर्तमान पिन सत्यापित करें</string>
+    <string name="vault_pin_summary_decoy">डिकॉय पिन: %1$s (%2$d अंक)</string>
+    <string name="vault_pin_summary_real">असली पिन: %1$s (%2$d अंक)</string>
+    <string name="vault_pin_verify_btn">सत्यापित करें</string>
+    <string name="vault_unlock_btn">वॉल्ट अनलॉक करें</string>
+    <string name="vault_viewer_image_decrypt_failed">छवि डिक्रिप्ट करने में असमर्थ</string>
+    <string name="vault_viewer_image_too_large">छवि इन-रैम पूर्वावलोकन के लिए बहुत बड़ी है (अधिकतम 24 MB)।</string>
+
+    <!-- Wave 16 Expansion: App Cache Watcher -->
+    <string name="cache_watch_badge_size_only">%1$d ऐप · %2$s</string>
+    <string name="cache_watch_badge_with_cache">%1$d ऐप · %2$s कैश</string>
+    <string name="cache_watch_banner_clear">कोई ऐप %1$d MB कैश से अधिक नहीं है</string>
+    <string name="cache_watch_banner_clear_sub">%2$d ऐप्स में कुल देखा गया कैश: %1$s।</string>
+    <string name="cache_watch_banner_summary">Android ऐप जानकारी में %1$s साफ़ योग्य · कुल कैश %2$s</string>
+    <string name="cache_watch_banner_title">%2$d MB कैश से ऊपर %1$d ऐप</string>
+    <string name="cache_watch_breakdown_apk">APK %1$s</string>
+    <string name="cache_watch_breakdown_usage">ऐप %1$s · डेटा %2$s</string>
+    <string name="cache_watch_cache_pill">कैश %1$s</string>
+    <string name="cache_watch_card_title">ऐप कैश वॉचर</string>
+    <string name="cache_watch_clear_btn">ऐप जानकारी</string>
+    <string name="cache_watch_clear_search_cd">ऐप खोज साफ़ करें</string>
+    <string name="cache_watch_empty_filter">वर्तमान फ़िल्टर से कोई ऐप मेल नहीं खाता।</string>
+    <string name="cache_watch_empty_high_only">वर्तमान में किसी ऐप का कैश %1$d MB से अधिक नहीं है।</string>
+    <string name="cache_watch_empty_none">कोई लॉन्चर ऐप नहीं मिला।</string>
+    <string name="cache_watch_filter_high_only">उच्च कैश (%1$d)</string>
+    <string name="cache_watch_footprint_title">ऐप स्टोरेज और कैश इंस्पेक्टर</string>
+    <string name="cache_watch_high_badge">उच्च कैश</string>
+    <string name="cache_watch_inspector_show_less">शीर्ष 3 दिखाएं</string>
+    <string name="cache_watch_inspector_show_more">सभी कैश दिखाएं (%1$d)</string>
+    <string name="cache_watch_inspector_subtitle_denied">वैकल्पिक: बड़े ऐप कैश देखने के लिए उपयोग पहुंच चालू करें</string>
+    <string name="cache_watch_inspector_subtitle_granted">%1$d MB से अधिक कैश वाले ऐप · साफ़ करने के लिए टैप करें</string>
+    <string name="cache_watch_inspector_top_empty">बड़ा अस्थायी कैश रखने वाले ऐप्स पहचानने के लिए उपयोग पहुंच दें।</string>
+    <string name="cache_watch_loading">ऐप कैश आकार जांच रहे हैं…</string>
+    <string name="cache_watch_open_app_info_cd">ऐप जानकारी में %1$s स्टोरेज प्रबंधित करें</string>
+    <string name="cache_watch_open_app_info_error">%1$s की सेटिंग्स नहीं खुल सकीं</string>
+    <string name="cache_watch_search_placeholder">इंस्टॉल किए गए ऐप खोजें…</string>
+    <string name="cache_watch_show_all">सभी दिखाएं (%1$d ऐप)</string>
+    <string name="cache_watch_show_top_5">केवल शीर्ष 5 दिखाएं</string>
+    <string name="cache_watch_sort_prefix">क्रम: %1$s</string>
+    <string name="cache_watch_threshold_chip">%1$d MB+</string>
+    <string name="cache_watch_usage_enabled_desc">Android अन्य ऐप्स का कैश सीधे साफ़ करने की अनुमति नहीं देता। किसी ऐप पर टैप कर उसकी सिस्टम ऐप जानकारी खोलें।</string>
+    <string name="cache_watch_usage_grant_btn">उपयोग पहुंच दें</string>
+    <string name="cache_watch_usage_optional_body">केवल APK आकार दिखाया जा रहा है। बड़े कैश वाले ऐप्स देखने और सीधे ऐप जानकारी खोलने के लिए वैकल्पिक उपयोग पहुंच दें।</string>
+    <string name="cache_watch_usage_optional_title">वैकल्पिक उपयोग पहुंच</string>
+
+    <!-- Wave 17: Minimal Hero & Storage Glance -->
+    <string name="home_scan_options_toggle">%1$s · विकल्प</string>
+    <string name="home_scan_options_expand_cd">स्कैन मोड और सहेजे गए प्रीसेट दिखाएं</string>
+    <string name="home_scan_options_collapse_cd">स्कैन मोड और सहेजे गए प्रीसेट छिपाएं</string>
+    <string name="home_scan_storage_free">%2$s में से %1$s खाली</string>
+    <string name="home_scan_storage_used_pct">%1$d%% उपयोग</string>
+    <!-- Wave 19: Detailed Liquid Glass Metrics & Pills -->
+    <string name="home_hero_dup_sets_pill">%1$d सेट</string>
+    <string name="home_hero_reclaimable_pill">%1$s खाली योग्य</string>
+    <string name="home_hero_files_pill">%1$d फ़ाइलें</string>
+    <string name="clean_hub_stat_files">%1$d स्कैन</string>
+    <string name="clean_hub_stat_sets">%1$d डुप्लिकेट सेट</string>
+    <string name="clean_hub_stat_apks">%1$d APK</string>
+    <string name="tools_hub_stat_tools">%1$d टूल्स</string>
+    <string name="tools_hub_stat_pinned">%1$d पिन</string>
+    <string name="tools_hub_stat_rules">%1$d नियम</string>
+    <string name="home_tool_photos_count">%1$d फ़ोटो सूचीबद्ध</string>
+    <string name="home_tool_apks_count">%1$d इंस्टॉलर मिले</string>
+    <string name="home_tool_storage_indexed">%1$d फ़ाइलें मैप की गईं</string>
+    <string name="home_tool_bin_detail">%1$d सुरक्षित · %2$s</string>
+    <string name="home_tool_dups_detail">%1$d सेट · %2$s</string>
+</resources>

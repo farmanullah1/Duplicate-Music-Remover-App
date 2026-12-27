@@ -276,7 +276,7 @@ internal fun DiagnosticsLogDialog(
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                     if (diagnosticsEntries.isNotEmpty()) {

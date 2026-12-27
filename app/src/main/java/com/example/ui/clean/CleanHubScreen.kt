@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
@@ -26,7 +28,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,80 +122,44 @@ fun CleanHubContent(
     val isDark = LocalIsDarkTheme.current
     val palette = LocalAccentPalette.current
 
-    val tools = listOf(
-        CleanHubToolItem(
-            id = "duplicates",
-            testTag = "clean_hub_duplicates_card",
-            title = stringResource(R.string.clean_hub_duplicates_title),
-            subtitle = stringResource(R.string.clean_hub_duplicates_subtitle),
-            metric = if (duplicateGroups > 0) {
-                stringResource(R.string.clean_hub_duplicates_metric, duplicateGroups, Formatters.formatBytes(reclaimable))
-            } else {
-                stringResource(R.string.clean_hub_duplicates_metric_empty)
-            },
-            icon = Icons.Rounded.ContentCopy,
-            tint = CatAudio,
-            onClick = { onNavigateToDuplicates(null) }
-        ),
-        CleanHubToolItem(
-            id = "photo_audit",
-            testTag = "clean_hub_audit_card",
-            title = stringResource(R.string.photo_audit_title),
-            subtitle = stringResource(R.string.clean_hub_audit_subtitle),
-            metric = if (imageCount > 0) {
-                stringResource(R.string.clean_hub_audit_metric, imageCount)
-            } else {
-                stringResource(R.string.clean_hub_audit_metric_empty)
-            },
-            icon = Icons.Rounded.PhotoFilter,
-            tint = CatImage,
-            onClick = onNavigateToPhotoAudit
-        ),
-        CleanHubToolItem(
-            id = "junk",
-            testTag = "clean_hub_junk_card",
-            title = stringResource(R.string.clean_hub_junk_title),
-            subtitle = stringResource(R.string.clean_hub_junk_subtitle),
-            metric = stringResource(R.string.clean_hub_junk_metric),
-            icon = Icons.Rounded.DeleteSweep,
-            tint = CatArchive,
-            onClick = onNavigateToJunk
-        ),
-        CleanHubToolItem(
-            id = "quick_folders",
-            testTag = "clean_hub_folders_card",
-            title = stringResource(R.string.clean_hub_folders_title),
-            subtitle = stringResource(R.string.clean_hub_folders_subtitle),
-            metric = stringResource(R.string.clean_hub_folders_metric),
-            icon = Icons.Rounded.FolderSpecial,
-            tint = Teal400,
-            onClick = onNavigateToQuickFolders
-        ),
-        CleanHubToolItem(
-            id = "social",
-            testTag = "clean_hub_social_card",
-            title = stringResource(R.string.clean_hub_social_title),
-            subtitle = stringResource(R.string.clean_hub_social_subtitle),
-            metric = stringResource(R.string.clean_hub_social_metric),
-            icon = Icons.Rounded.Forum,
-            tint = Success,
-            onClick = onNavigateToSocialCleaner
-        ),
-        CleanHubToolItem(
-            id = "apk",
-            testTag = "clean_hub_apk_card",
-            title = stringResource(R.string.apk_inspector_title),
-            subtitle = stringResource(R.string.clean_hub_apk_subtitle),
-            metric = if (apkCount > 0) {
-                stringResource(R.string.clean_hub_apk_metric, apkCount)
-            } else {
-                stringResource(R.string.clean_hub_apk_metric_empty)
-            },
-            icon = Icons.Rounded.Android,
-            tint = CatApk,
-            onClick = onNavigateToApkInspector
+    val totalScannedFiles = remember(stats) {
+        stats?.categoryTotals?.values?.sumOf { it.count } ?: 0
+    }
+
+    val dupTitle = stringResource(R.string.clean_hub_duplicates_title)
+    val dupSub = stringResource(R.string.clean_hub_duplicates_subtitle)
+    val dupMetric = if (duplicateGroups > 0) {
+        stringResource(R.string.clean_hub_duplicates_metric, duplicateGroups, Formatters.formatBytes(reclaimable))
+    } else stringResource(R.string.clean_hub_duplicates_metric_empty)
+    val auditTitle = stringResource(R.string.photo_audit_title)
+    val auditSub = stringResource(R.string.clean_hub_audit_subtitle)
+    val auditMetric = if (imageCount > 0) stringResource(R.string.clean_hub_audit_metric, imageCount) else stringResource(R.string.clean_hub_audit_metric_empty)
+    val junkTitle = stringResource(R.string.clean_hub_junk_title)
+    val junkSub = stringResource(R.string.clean_hub_junk_subtitle)
+    val junkMetric = stringResource(R.string.clean_hub_junk_metric)
+    val foldersTitle = stringResource(R.string.clean_hub_folders_title)
+    val foldersSub = stringResource(R.string.clean_hub_folders_subtitle)
+    val foldersMetric = stringResource(R.string.clean_hub_folders_metric)
+    val socialTitle = stringResource(R.string.clean_hub_social_title)
+    val socialSub = stringResource(R.string.clean_hub_social_subtitle)
+    val socialMetric = stringResource(R.string.clean_hub_social_metric)
+    val apkTitle = stringResource(R.string.apk_inspector_title)
+    val apkSub = stringResource(R.string.clean_hub_apk_subtitle)
+    val apkMetric = if (apkCount > 0) stringResource(R.string.clean_hub_apk_metric, apkCount) else stringResource(R.string.clean_hub_apk_metric_empty)
+
+    val tools = remember(
+        dupMetric, auditMetric, apkMetric, dupTitle, auditTitle, junkTitle, foldersTitle, socialTitle, apkTitle,
+        onNavigateToDuplicates, onNavigateToPhotoAudit, onNavigateToJunk, onNavigateToQuickFolders, onNavigateToSocialCleaner, onNavigateToApkInspector
+    ) {
+        listOf(
+            CleanHubToolItem("duplicates", "clean_hub_duplicates_card", dupTitle, dupSub, dupMetric, Icons.Rounded.ContentCopy, CatAudio) { onNavigateToDuplicates(null) },
+            CleanHubToolItem("photo_audit", "clean_hub_audit_card", auditTitle, auditSub, auditMetric, Icons.Rounded.PhotoFilter, CatImage, onNavigateToPhotoAudit),
+            CleanHubToolItem("junk", "clean_hub_junk_card", junkTitle, junkSub, junkMetric, Icons.Rounded.DeleteSweep, CatArchive, onNavigateToJunk),
+            CleanHubToolItem("quick_folders", "clean_hub_folders_card", foldersTitle, foldersSub, foldersMetric, Icons.Rounded.FolderSpecial, Teal400, onNavigateToQuickFolders),
+            CleanHubToolItem("social", "clean_hub_social_card", socialTitle, socialSub, socialMetric, Icons.Rounded.Forum, Success, onNavigateToSocialCleaner),
+            CleanHubToolItem("apk", "clean_hub_apk_card", apkTitle, apkSub, apkMetric, Icons.Rounded.Android, CatApk, onNavigateToApkInspector)
         )
-    )
+    }
 
     SafaiScreenScaffold(
         title = stringResource(R.string.tab_clean),
@@ -218,109 +186,137 @@ fun CleanHubContent(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    val bannerContext = LocalContext.current
+                    val bannerDensity = LocalDensity.current
+                    val previewPainter = if (LocalInspectionMode.current) {
+                        painterResource(R.drawable.img_clean_hero_minimal)
+                    } else null
+                    val bannerRequest = remember(bannerContext, bannerDensity.density) {
+                        val wPx = with(bannerDensity) { 420.dp.roundToPx().coerceAtLeast(480) }
+                        val hPx = with(bannerDensity) { 210.dp.roundToPx().coerceAtLeast(240) }
+                        ImageRequest.Builder(bannerContext)
+                            .data(R.drawable.img_clean_hero_minimal)
+                            .size(wPx, hPx)
+                            .crossfade(true)
+                            .build()
+                    }
                     GlassCard(
                         level = GlassSurfaceLevel.Card,
                         brush = heroBrushFor(palette, isDark),
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.testTag("clean_hub_hero_card")
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            val bannerContext = LocalContext.current
-                            val bannerDensity = LocalDensity.current
-                            val bannerRequest = remember(bannerContext, bannerDensity.density) {
-                                val wPx = with(bannerDensity) { 400.dp.roundToPx().coerceAtLeast(360) }
-                                val hPx = with(bannerDensity) { 92.dp.roundToPx().coerceAtLeast(120) }
-                                ImageRequest.Builder(bannerContext)
-                                    .data(R.drawable.img_smart_clean_banner)
-                                    .size(wPx, hPx)
-                                    .crossfade(true)
-                                    .build()
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            AsyncImage(
+                                model = bannerRequest,
+                                contentDescription = null,
+                                placeholder = previewPainter,
+                                error = previewPainter,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(0xFF1E1708).copy(alpha = 0.78f),
+                                                Color(0xFF281E0B).copy(alpha = 0.44f),
+                                                Color(0xFF1C1508).copy(alpha = 0.16f)
+                                            )
+                                        )
+                                    )
+                            )
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(84.dp)
+                                    .padding(Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                             ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    AsyncImage(
-                                        model = bannerRequest,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SafetyBadgeChip(
+                                        text = stringResource(R.string.clean_hub_recycle_safe_badge),
+                                        icon = Icons.Rounded.VerifiedUser,
+                                        tint = Color.White
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        Color.Black.copy(alpha = 0.62f),
-                                                        Color.Black.copy(alpha = 0.25f)
-                                                    )
-                                                )
-                                            )
+                                    Text(
+                                        text = Formatters.formatBytes(reclaimable),
+                                        style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 1
                                     )
+                                }
+                                Text(
+                                    text = stringResource(R.string.home_smart_clean_title),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_smart_clean_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.86f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (hasScanned) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = Spacing.sm),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            SafetyBadgeChip(
-                                                text = stringResource(R.string.clean_hub_recycle_safe_badge),
-                                                icon = Icons.Rounded.VerifiedUser,
-                                                tint = Color.White
-                                            )
+                                        listOf(
+                                            stringResource(R.string.clean_hub_stat_files, totalScannedFiles),
+                                            stringResource(R.string.clean_hub_stat_sets, duplicateGroups),
+                                            stringResource(R.string.clean_hub_stat_apks, apkCount)
+                                        ).forEach { chipLabel ->
+                                            Surface(
+                                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                                color = Color.White.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+                                            ) {
+                                                Text(
+                                                    text = chipLabel,
+                                                    style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
                                         }
-                                        Text(
-                                            text = Formatters.formatBytes(reclaimable),
-                                            style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                                            color = Color.White,
-                                            maxLines = 1
-                                        )
                                     }
                                 }
-                            }
-                            Text(
-                                text = stringResource(R.string.home_smart_clean_title),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = stringResource(R.string.home_smart_clean_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                GlassButton(
-                                    text = if (isScanning) {
-                                        stringResource(R.string.clean_hub_scanning_btn)
-                                    } else {
-                                        stringResource(R.string.home_smart_clean_button)
-                                    },
-                                    icon = Icons.Rounded.AutoAwesome,
-                                    onClick = onSmartClean,
-                                    enabled = !isScanning,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("clean_hub_smart_clean_btn")
-                                )
-                                if (!hasScanned) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     GlassButton(
-                                        text = stringResource(R.string.home_scan_button),
-                                        icon = Icons.Rounded.Radar,
-                                        onClick = onNavigateToScan,
-                                        tone = GlassButtonTone.Outlined,
-                                        modifier = Modifier.testTag("clean_hub_scan_btn")
+                                        text = if (isScanning) {
+                                            stringResource(R.string.clean_hub_scanning_btn)
+                                        } else {
+                                            stringResource(R.string.home_smart_clean_button)
+                                        },
+                                        icon = Icons.Rounded.AutoAwesome,
+                                        onClick = onSmartClean,
+                                        enabled = !isScanning,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("clean_hub_smart_clean_btn")
                                     )
+                                    if (!hasScanned) {
+                                        GlassButton(
+                                            text = stringResource(R.string.home_scan_button),
+                                            icon = Icons.Rounded.Radar,
+                                            onClick = onNavigateToScan,
+                                            tone = GlassButtonTone.Outlined,
+                                            modifier = Modifier.testTag("clean_hub_scan_btn")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -360,13 +356,24 @@ fun CleanHubContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = tool.metric,
-                                    style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                                    color = tool.tint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(tool.tint)
+                                    )
+                                    Text(
+                                        text = tool.metric,
+                                        style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                                        color = tool.tint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,

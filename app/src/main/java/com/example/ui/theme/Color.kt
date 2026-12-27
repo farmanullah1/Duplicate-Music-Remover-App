@@ -43,24 +43,24 @@ val Success = Color(0xFF22C55E)
 val Warning = Color(0xFFF59E0B)
 val Danger = Color(0xFFEF4444)
 
-// High-Contrast Monochrome Dark & AMOLED Surfaces (crisp white text & slate hairlines)
+// High-Contrast Deep Obsidian Dark & AMOLED Surfaces
 val DarkBg = Color(0xFF000000)
-val DarkCanvas = Color(0xFF080A0E)
-val DarkSurface = Color(0xFF101319)
-val DarkSurface2 = Color(0xFF171C25)
-val DarkSurface3 = Color(0xFF202734)
-val DarkOutline = Color(0xFF333D4D)
+val DarkCanvas = Color(0xFF0D0D0F)
+val DarkSurface = Color(0xFF151518)
+val DarkSurface2 = Color(0xFF1C1C20)
+val DarkSurface3 = Color(0xFF222126)
+val DarkOutline = Color(0xFF34322E)
 val DarkText = Color(0xFFFFFFFF)
-val DarkTextDim = Color(0xFFCBD5E1)
+val DarkTextDim = Color(0xFFD2CFC7)
 
-// High-Contrast Light Surfaces (crisp neutral paper)
-val LightBg = Color(0xFFF8F9FB)
+// Pure White Light Surfaces with muted warm neutrals
+val LightBg = Color(0xFFFFFFFF)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurface2 = Color(0xFFF1F3F6)
-val LightSurface3 = Color(0xFFE7EAEF)
-val LightOutline = Color(0xFFDFE3EA)
-val LightText = Color(0xFF111827)
-val LightTextDim = Color(0xFF4B5563)
+val LightSurface2 = Color(0xFFF3EFE7)
+val LightSurface3 = Color(0xFFEAE4D9)
+val LightOutline = Color(0xFFE5DFD5)
+val LightText = Color(0xFF191714)
+val LightTextDim = Color(0xFF585249)
 
 // Warm Paper Soft Light Surfaces
 val WarmPaperBg = Color(0xFFFAF7F2)
@@ -70,6 +70,12 @@ val WarmPaperSurface3 = Color(0xFFE9E0D1)
 val WarmPaperOutline = Color(0xFFE0D6C6)
 val WarmPaperText = Color(0xFF1C1917)
 val WarmPaperTextDim = Color(0xFF57534E)
+
+// Soft Honey Brand Tokens
+val HoneySoft = Color(0xFFF1CA62)
+val HoneyButter = Color(0xFFFBEBB5)
+val HoneyOchre = Color(0xFF8A6300)
+val HoneyEspresso = Color(0xFF1F1805)
 
 // Category colors
 val CatAudio = Color(0xFF8B7CF6)
@@ -82,12 +88,22 @@ val CatOther = Color(0xFF94A3B8)
 val CatSystem = Color(0xFF64748B)
 
 // Legacy static gradients (maintained for fallback compatibility)
-val BrandGradient = Brush.linearGradient(listOf(Teal400, Violet400))
-val HeroGradient = Brush.linearGradient(listOf(Color(0xFF0B3B36), Color(0xFF0E2A47), Color(0xFF1B1646)))
+val BrandGradient = Brush.linearGradient(listOf(HoneySoft, Color(0xFFE0B44A)))
+val HeroGradient = Brush.linearGradient(listOf(Color(0xFF1A1712), Color(0xFF121215), Color(0xFF0D0D0F)))
 val DangerGradient = Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFB91C1C)))
+
+fun primaryButtonContentColorFor(palette: AccentPalette, dark: Boolean): Color = when (palette) {
+    AccentPalette.HONEY -> if (dark) HoneyEspresso else Color(0xFF231B06)
+    else -> Color.White
+}
 
 fun brandGradientFor(palette: AccentPalette, dark: Boolean): Brush {
     val stops = when (palette) {
+        AccentPalette.HONEY -> if (dark) {
+            listOf(Color(0xFFF3CF6B), Color(0xFFE2B649))
+        } else {
+            listOf(Color(0xFFF5D87F), Color(0xFFE6BE53))
+        }
         AccentPalette.MONOCHROME -> if (dark) listOf(Color(0xFF2B3442), Color(0xFF171D26)) else listOf(Color(0xFF1E293B), Color(0xFF0F172A))
         AccentPalette.TEAL -> if (dark) listOf(Color(0xFF0D9488), Color(0xFF4F46E5)) else listOf(Color(0xFF0D9488), Color(0xFF4338CA))
         AccentPalette.INDIGO -> if (dark) listOf(Color(0xFF4F46E5), Color(0xFF0284C7)) else listOf(Color(0xFF4338CA), Color(0xFF0369A1))
@@ -99,6 +115,11 @@ fun brandGradientFor(palette: AccentPalette, dark: Boolean): Brush {
 
 fun heroBrushFor(palette: AccentPalette, dark: Boolean): Brush {
     val stops = when (palette) {
+        AccentPalette.HONEY -> if (dark) {
+            listOf(Color(0xFF1E1B14), Color(0xFF141417), Color(0xFF0D0D0F))
+        } else {
+            listOf(Color(0xFF262118), Color(0xFF1A1814), Color(0xFF12110F))
+        }
         AccentPalette.MONOCHROME -> if (dark) {
             listOf(Color(0xFF161B24), Color(0xFF11161F), Color(0xFF0B0E14))
         } else {

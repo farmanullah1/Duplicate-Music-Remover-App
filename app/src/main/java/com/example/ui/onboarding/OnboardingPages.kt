@@ -44,7 +44,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,11 +68,13 @@ import com.example.ui.components.ProgressRing
 import com.example.ui.components.SafaiCard
 import com.example.ui.components.SafetyBadgeChip
 import com.example.ui.theme.CatImage
+import com.example.ui.theme.GlassSurfaceLevel
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
+import com.example.ui.theme.glassSpecularRim
 
 @Composable
 internal fun OnboardingWelcomePage(onNext: () -> Unit) {
@@ -113,10 +117,13 @@ internal fun OnboardingWelcomePage(onNext: () -> Unit) {
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.size(84.dp)
                     ) {
+                        val isInspection = LocalInspectionMode.current
                         AsyncImage(
                             model = welcomeArtReq,
                             contentDescription = stringResource(R.string.onboarding_icon_cd),
                             contentScale = ContentScale.Crop,
+                            placeholder = if (isInspection) painterResource(R.drawable.img_onboarding_welcome) else null,
+                            error = if (isInspection) painterResource(R.drawable.img_onboarding_welcome) else null,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -391,6 +398,8 @@ internal fun OnboardingPermissionsPage(
                     .crossfade(true)
                     .build()
             }
+            val isPrivacyInspection = LocalInspectionMode.current
+            val bannerStyle = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Card)
             Surface(
                 shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -402,7 +411,15 @@ internal fun OnboardingPermissionsPage(
                     model = privacyBannerReq,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    placeholder = if (isPrivacyInspection) painterResource(R.drawable.img_onboarding_privacy) else null,
+                    error = if (isPrivacyInspection) painterResource(R.drawable.img_onboarding_privacy) else null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .glassSpecularRim(
+                            cornerRadius = GlassTokens.CardCornerRadius,
+                            topColor = bannerStyle.specularTopColor,
+                            bottomColor = bannerStyle.specularBottomColor
+                        )
                 )
             }
             Spacer(Modifier.height(Spacing.md))

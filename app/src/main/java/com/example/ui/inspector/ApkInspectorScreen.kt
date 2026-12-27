@@ -100,6 +100,11 @@ fun ApkInspectorScreen(
         val base = when (filter) {
             ApkInspectorFilter.ALL -> apks
             ApkInspectorFilter.DUPLICATE_VERSIONS -> apks.filter { it.isSupersededDuplicate }
+            ApkInspectorFilter.ALREADY_INSTALLED -> apks.filter {
+                it.installRelation == com.example.data.inspector.ApkInstallRelation.SAME_VERSION ||
+                    it.installRelation == com.example.data.inspector.ApkInstallRelation.OLDER_THAN_INSTALLED
+            }
+            ApkInspectorFilter.HIGH_RISK -> apks.filter { it.riskLevel == com.example.data.inspector.ApkRiskLevel.HIGH }
             ApkInspectorFilter.CORRUPT -> apks.filter { it.isCorrupt }
             ApkInspectorFilter.OLD_DOWNLOADS,
             ApkInspectorFilter.ARCHIVES,
@@ -239,6 +244,13 @@ fun ApkInspectorScreen(
                         QuickFilterOption(ApkInspectorFilter.ARCHIVES, "Archives", oldDownloads.count { it.isArchive }),
                         QuickFilterOption(ApkInspectorFilter.DUPLICATE_DOWNLOADS, "Duplicates", oldDownloads.count { it.isDuplicateDownload }),
                         QuickFilterOption(ApkInspectorFilter.DUPLICATE_VERSIONS, "Old APKs", apks.count { it.isSupersededDuplicate }),
+                        QuickFilterOption(ApkInspectorFilter.ALREADY_INSTALLED, "Installed", apks.count {
+                            it.installRelation == com.example.data.inspector.ApkInstallRelation.SAME_VERSION ||
+                                it.installRelation == com.example.data.inspector.ApkInstallRelation.OLDER_THAN_INSTALLED
+                        }),
+                        QuickFilterOption(ApkInspectorFilter.HIGH_RISK, "High Risk", apks.count {
+                            it.riskLevel == com.example.data.inspector.ApkRiskLevel.HIGH
+                        }),
                         QuickFilterOption(ApkInspectorFilter.CORRUPT, "Corrupt", apks.count { it.isCorrupt })
                     )
                 }
@@ -272,7 +284,7 @@ fun ApkInspectorScreen(
                     if (visibleApks.isEmpty() && visibleDownloads.isEmpty()) {
                         EmptyState(
                             icon = Icons.Rounded.InstallMobile,
-                            illustrationRes = R.drawable.img_empty_clean,
+                            illustrationRes = R.drawable.img_empty_history,
                             title = "Nothing to Clean Here",
                             message = if (apks.isEmpty() && oldDownloads.isEmpty()) {
                                 "No leftover APK installers or stale downloads were found in your storage."

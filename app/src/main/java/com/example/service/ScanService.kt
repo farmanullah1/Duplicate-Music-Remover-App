@@ -33,18 +33,21 @@ class ScanService : Service() {
         const val EXTRA_ROOT = "EXTRA_ROOT"
         const val EXTRA_FORCE_FULL = "EXTRA_FORCE_FULL"
         const val EXTRA_SCAN_PROFILE = "EXTRA_SCAN_PROFILE"
+        const val EXTRA_SCAN_PRESET_ID = "EXTRA_SCAN_PRESET_ID"
 
         fun start(
             ctx: android.content.Context,
             root: String? = null,
             forceFull: Boolean = false,
-            profile: ScanProfile = ScanProfile.FULL
+            profile: ScanProfile = ScanProfile.FULL,
+            presetId: String? = null
         ) {
             val intent = Intent(ctx, ScanService::class.java).apply {
                 action = ACTION_START
                 root?.let { putExtra(EXTRA_ROOT, it) }
                 putExtra(EXTRA_FORCE_FULL, forceFull)
                 putExtra(EXTRA_SCAN_PROFILE, profile.name)
+                presetId?.let { putExtra(EXTRA_SCAN_PRESET_ID, it) }
             }
             runCatching {
                 androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
@@ -91,6 +94,7 @@ class ScanService : Service() {
         val rootOverride = intent?.getStringExtra(EXTRA_ROOT)
         val forceFull = intent?.getBooleanExtra(EXTRA_FORCE_FULL, false) ?: false
         val profileName = intent?.getStringExtra(EXTRA_SCAN_PROFILE)
+        val presetId = intent?.getStringExtra(EXTRA_SCAN_PRESET_ID)
         val profile = ScanProfile.entries.firstOrNull { it.name == profileName } ?: ScanProfile.FULL
 
         val startOk = runCatching { startForegroundServiceWithNotification() }.onFailure { err ->
@@ -105,7 +109,10 @@ class ScanService : Service() {
 
         scanJob?.cancel()
         scanJob = serviceScope.launch {
-            val settings = settingsRepository.flow.first()
+            val baseSettings = settingsRepository.flow.first()
+            val settings = presetId?.let { id ->
+                baseSettings.scanPresets.firstOrNull { it.id == id }?.applyTo(baseSettings)
+            } ?: baseSettings
             val mode = StorageAccess.mode(applicationContext)
 
             val app = applicationContext as SafaiApp

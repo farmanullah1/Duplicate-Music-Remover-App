@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -53,6 +54,7 @@ import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
 import com.example.ui.theme.brandGradientFor
+import com.example.ui.theme.primaryButtonContentColorFor
 import com.example.ui.theme.pressScaleClickable
 import com.example.ui.theme.rememberSafaiHaptics
 
@@ -62,12 +64,14 @@ fun SafaiCard(
     onClick: (() -> Unit)? = null,
     tonal: Boolean = false,
     brush: Brush? = null,
+    contentPadding: PaddingValues = PaddingValues(Spacing.md),
     content: @Composable ColumnScope.() -> Unit
 ) = GlassCard(
     modifier = modifier,
     onClick = onClick,
     level = if (tonal) GlassSurfaceLevel.TonalCard else GlassSurfaceLevel.Card,
     brush = brush,
+    contentPadding = contentPadding,
     content = content
 )
 
@@ -192,7 +196,7 @@ fun PrimaryButton(
     val contentTint = if (!enabled) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
-        Color.White
+        primaryButtonContentColorFor(palette, isDark)
     }
     Surface(
         modifier = modifier
@@ -206,6 +210,7 @@ fun PrimaryButton(
         color = if (enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
         border = when {
             !enabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            palette == AccentPalette.HONEY && !isDark -> BorderStroke(1.dp, Color(0xFFCFA73C).copy(alpha = 0.45f))
             palette == AccentPalette.MONOCHROME && isDark -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
         }

@@ -48,7 +48,7 @@ import kotlinx.coroutines.delay
 import java.util.Calendar
 
 val LocalIsDarkTheme = staticCompositionLocalOf { true }
-val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.TEAL }
+val LocalAccentPalette = staticCompositionLocalOf { AccentPalette.HONEY }
 val LocalHighContrast = staticCompositionLocalOf { false }
 val LocalFontScalePreset = staticCompositionLocalOf { FontScalePreset.STANDARD }
 val LocalLightSurfaceStyle = staticCompositionLocalOf { LightSurfaceStyle.CRISP_WHITE }
@@ -256,6 +256,7 @@ fun buildDarkScheme(
     val primary = Color(palette.darkPrimaryHex)
     val secondary = Color(palette.darkSecondaryHex)
     val primaryContainer = when (palette) {
+        AccentPalette.HONEY -> Color(0xFF3A2E10)
         AccentPalette.MONOCHROME -> Color(0xFF27303F)
         AccentPalette.TEAL -> Color(0xFF0A3A35)
         AccentPalette.INDIGO -> Color(0xFF282669)
@@ -263,6 +264,7 @@ fun buildDarkScheme(
         AccentPalette.ROSE -> Color(0xFF521325)
     }
     val onPrimaryContainer = when (palette) {
+        AccentPalette.HONEY -> Color(0xFFFDF0C4)
         AccentPalette.MONOCHROME -> Color(0xFFFFFFFF)
         AccentPalette.TEAL -> Color(0xFFB9F5EC)
         AccentPalette.INDIGO -> Color(0xFFE0E7FF)
@@ -270,17 +272,18 @@ fun buildDarkScheme(
         AccentPalette.ROSE -> Color(0xFFFFE4E6)
     }
     val onPrimary = when (palette) {
+        AccentPalette.HONEY -> HoneyEspresso
         AccentPalette.MONOCHROME -> Color(0xFF0B0F14)
         AccentPalette.INDIGO, AccentPalette.ROSE -> Color(0xFF0F172A)
         AccentPalette.AMBER -> Color(0xFF1C1003)
         AccentPalette.TEAL -> Color(0xFF05201D)
     }
 
-    val cardBase = if (amoledBlack) Color(0xFF0C1016) else DarkSurface2
-    val cardHigh = if (amoledBlack) Color(0xFF151B24) else DarkSurface3
-    val outlineColor = if (highContrast) Color(0xFF64748B) else DarkOutline
-    val outlineVariantColor = if (highContrast) Color(0xFF475569) else DarkOutline.copy(alpha = if (amoledBlack) 0.92f else 0.85f)
-    val textDim = if (highContrast) Color(0xFFF1F5F9) else DarkTextDim
+    val cardBase = if (amoledBlack) Color(0xFF0C0C0E) else DarkSurface2
+    val cardHigh = if (amoledBlack) Color(0xFF151518) else DarkSurface3
+    val outlineColor = if (highContrast) Color(0xFF78736A) else DarkOutline
+    val outlineVariantColor = if (highContrast) Color(0xFF57534E) else DarkOutline.copy(alpha = if (amoledBlack) 0.90f else 0.78f)
+    val textDim = if (highContrast) Color(0xFFF5F3EE) else DarkTextDim
 
     return darkColorScheme(
         primary = primary,
@@ -288,7 +291,7 @@ fun buildDarkScheme(
         primaryContainer = primaryContainer,
         onPrimaryContainer = onPrimaryContainer,
         secondary = secondary,
-        onSecondary = Color(0xFF0F172A),
+        onSecondary = if (palette == AccentPalette.HONEY) Color(0xFF1C1914) else Color(0xFF0F172A),
         secondaryContainer = DarkSurface3,
         onSecondaryContainer = DarkText,
         tertiary = Gold400,
@@ -328,6 +331,7 @@ fun buildLightScheme(
     val primary = Color(palette.lightPrimaryHex)
     val secondary = Color(palette.lightSecondaryHex)
     val primaryContainer = when (palette) {
+        AccentPalette.HONEY -> HoneyButter
         AccentPalette.MONOCHROME -> Color(0xFFE2E8F0)
         AccentPalette.TEAL -> Color(0xFFCCFBF1)
         AccentPalette.INDIGO -> Color(0xFFE0E7FF)
@@ -335,6 +339,7 @@ fun buildLightScheme(
         AccentPalette.ROSE -> Color(0xFFFFE4E6)
     }
     val onPrimaryContainer = when (palette) {
+        AccentPalette.HONEY -> Color(0xFF2E2104)
         AccentPalette.MONOCHROME -> Color(0xFF0F172A)
         AccentPalette.TEAL -> Color(0xFF134E4A)
         AccentPalette.INDIGO -> Color(0xFF312E81)

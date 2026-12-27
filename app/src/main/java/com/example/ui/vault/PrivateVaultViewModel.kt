@@ -13,9 +13,12 @@ import com.example.data.db.VaultItemEntity
 import com.example.data.repository.StatsRepository
 import com.example.data.settings.AppSettings
 import com.example.data.settings.SettingsRepository
+import com.example.data.vault.VaultFolder
 import com.example.data.vault.VaultImportResult
+import com.example.data.vault.VaultNote
 import com.example.data.vault.VaultPinCrypto
 import com.example.data.vault.VaultRepository
+import com.example.data.vault.VaultWorkspaceData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,12 +56,51 @@ class PrivateVaultViewModel(
     private val _filter = MutableStateFlow(VaultCategoryFilter.ALL)
     val filter: StateFlow<VaultCategoryFilter> = _filter.asStateFlow()
 
-    val filteredItems: StateFlow<List<VaultItemEntity>> = combine(items, _filter) { list, f ->
-        when (f) {
-            VaultCategoryFilter.ALL -> list
-            VaultCategoryFilter.PHOTOS -> list.filter { it.mime?.startsWith("image/") == true }
-            VaultCategoryFilter.VIDEOS -> list.filter { it.mime?.startsWith("video/") == true }
-            VaultCategoryFilter.DOCS -> list.filter { it.mime?.startsWith("image/") != true && it.mime?.startsWith("video/") != true }
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedFolderId = MutableStateFlow<String?>(null)
+    val selectedFolderId: StateFlow<String?> = _selectedFolderId.asStateFlow()
+
+    private val _workspace = MutableStateFlow(VaultWorkspaceData())
+    val workspace: StateFlow<VaultWorkspaceData> = _workspace.asStateFlow()
+
+    val filteredNotes: StateFlow<List<VaultNote>> = combine(
+        _workspace,
+        _searchQuery,
+        _selectedFolderId
+    ) { ws, query, folderId ->
+        val q = query.trim()
+        ws.notes.filter { note ->
+            val matchFolder = folderId == null || folderId == NOTES_ONLY_FILTER_ID || note.folderId == folderId
+            val matchQuery = q.isEmpty() ||
+                note.title.contains(q, ignoreCase = true) ||
+                note.body.contains(q, ignoreCase = true)
+            matchFolder && matchQuery
+        }.sortedByDescending { it.updatedAtMs }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filteredItems: StateFlow<List<VaultItemEntity>> = combine(
+        items,
+        _filter,
+        _searchQuery,
+        _selectedFolderId,
+        _workspace
+    ) { list, f, query, folderId, ws ->
+        if (folderId == NOTES_ONLY_FILTER_ID) return@combine emptyList()
+        val q = query.trim()
+        list.filter { item ->
+            val matchCat = when (f) {
+                VaultCategoryFilter.ALL -> true
+                VaultCategoryFilter.PHOTOS -> item.mime?.startsWith("image/") == true
+                VaultCategoryFilter.VIDEOS -> item.mime?.startsWith("video/") == true
+                VaultCategoryFilter.DOCS -> item.mime?.startsWith("image/") != true && item.mime?.startsWith("video/") != true
+            }
+            val matchFolder = folderId == null || ws.itemFolderMap[item.id] == folderId
+            val matchQuery = q.isEmpty() ||
+                item.displayName.contains(q, ignoreCase = true) ||
+                item.originalPath.contains(q, ignoreCase = true)
+            matchCat && matchFolder && matchQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -94,14 +136,96 @@ class PrivateVaultViewModel(
         _filter.value = filter
     }
 
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setSelectedFolder(folderId: String?) {
+        _selectedFolderId.value = folderId
+    }
+
     fun resetFilter() {
         _filter.value = VaultCategoryFilter.ALL
+        _searchQuery.value = ""
+        _selectedFolderId.value = null
+    }
+
+    fun loadWorkspaceData() {
+        if (_isDecoyMode.value) {
+            _workspace.value = VaultWorkspaceData()
+            return
+        }
+        viewModelScope.launch {
+            _workspace.value = vaultRepository.loadWorkspace()
+        }
+    }
+
+    fun createFolder(name: String, colorHex: Long = 0xFF0D9488L) {
+        val clean = name.trim().take(40)
+        if (_isDecoyMode.value || clean.isBlank()) return
+        val next = _workspace.value.copy(
+            folders = (_workspace.value.folders + VaultFolder(name = clean, colorHex = colorHex))
+                .take(VaultWorkspaceData.MAX_FOLDERS)
+        )
+        _workspace.value = next
+        viewModelScope.launch { vaultRepository.saveWorkspace(next) }
+    }
+
+    fun deleteFolder(folderId: String) {
+        if (_isDecoyMode.value) return
+        val cur = _workspace.value
+        val next = cur.copy(
+            folders = cur.folders.filterNot { it.id == folderId },
+            itemFolderMap = cur.itemFolderMap.filterValues { it != folderId },
+            notes = cur.notes.map { if (it.folderId == folderId) it.copy(folderId = null) else it }
+        )
+        if (_selectedFolderId.value == folderId) _selectedFolderId.value = null
+        _workspace.value = next
+        viewModelScope.launch { vaultRepository.saveWorkspace(next) }
+    }
+
+    fun assignItemToFolder(itemId: Long, folderId: String?) {
+        if (_isDecoyMode.value) return
+        val cur = _workspace.value
+        val nextMap = if (folderId.isNullOrBlank()) cur.itemFolderMap - itemId else cur.itemFolderMap + (itemId to folderId)
+        val next = cur.copy(itemFolderMap = nextMap)
+        _workspace.value = next
+        viewModelScope.launch { vaultRepository.saveWorkspace(next) }
+    }
+
+    fun saveNote(noteId: String?, title: String, body: String, folderId: String?) {
+        if (_isDecoyMode.value) return
+        val cleanTitle = title.trim().ifBlank { "Untitled Note" }.take(80)
+        val cleanBody = body.take(20_000)
+        if (cleanBody.isBlank() && title.isBlank()) return
+        val cur = _workspace.value
+        val now = System.currentTimeMillis()
+        val updated = if (noteId != null && cur.notes.any { it.id == noteId }) {
+            cur.notes.map {
+                if (it.id == noteId) it.copy(title = cleanTitle, body = cleanBody, folderId = folderId, updatedAtMs = now)
+                else it
+            }
+        } else {
+            val newNote = VaultNote(title = cleanTitle, body = cleanBody, folderId = folderId, updatedAtMs = now)
+            (listOf(newNote) + cur.notes).take(VaultWorkspaceData.MAX_NOTES)
+        }
+        val next = cur.copy(notes = updated)
+        _workspace.value = next
+        viewModelScope.launch { vaultRepository.saveWorkspace(next) }
+    }
+
+    fun deleteNote(noteId: String) {
+        if (_isDecoyMode.value) return
+        val next = _workspace.value.copy(notes = _workspace.value.notes.filterNot { it.id == noteId })
+        _workspace.value = next
+        viewModelScope.launch { vaultRepository.saveWorkspace(next) }
     }
 
     fun unlock() {
         _isUnlocked.value = true
         _isDecoyMode.value = false
         _authError.value = null
+        loadWorkspaceData()
     }
 
     fun unlockWithPin(pin: String, settings: AppSettings): Boolean {
@@ -161,6 +285,9 @@ class PrivateVaultViewModel(
         _isUnlocked.value = false
         _isDecoyMode.value = false
         _selectedIds.value = emptySet()
+        _searchQuery.value = ""
+        _selectedFolderId.value = null
+        _workspace.value = VaultWorkspaceData()
         vaultRepository.purgeTempPreviews()
     }
 
@@ -401,5 +528,9 @@ class PrivateVaultViewModel(
     override fun onCleared() {
         super.onCleared()
         vaultRepository.purgeTempPreviews()
+    }
+
+    companion object {
+        const val NOTES_ONLY_FILTER_ID = "__notes__"
     }
 }

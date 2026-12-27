@@ -62,9 +62,9 @@ class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
         // Defer worker scheduling off critical cold-start thread and skip redundant WorkManager IPC
         bootstrapScope.launch {
             runCatching { container.settingsRepository.flow.first() }
-            val bootPrefs = getSharedPreferences(PREFS_BOOTSTRAP, Context.MODE_PRIVATE)
-            if (bootPrefs.getInt(KEY_WORKERS_VERSION, 0) < WORKERS_BOOTSTRAP_VERSION) {
-                runCatching {
+            runCatching {
+                val bootPrefs = getSharedPreferences(PREFS_BOOTSTRAP, Context.MODE_PRIVATE)
+                if (bootPrefs.getInt(KEY_WORKERS_VERSION, 0) < WORKERS_BOOTSTRAP_VERSION) {
                     scheduleBackgroundWorkers()
                     bootPrefs.edit().putInt(KEY_WORKERS_VERSION, WORKERS_BOOTSTRAP_VERSION).apply()
                 }

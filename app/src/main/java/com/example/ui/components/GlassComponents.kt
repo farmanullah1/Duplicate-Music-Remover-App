@@ -65,13 +65,6 @@ fun GlassSurface(
         Box(
             modifier = Modifier
                 .clip(resolvedShape)
-                .then(
-                    if (style.useBlur) {
-                        Modifier.glassBackdropBlur(enabled = true, radius = style.blurRadius)
-                    } else {
-                        Modifier
-                    }
-                )
                 .then(if (brush != null) Modifier.background(brush) else Modifier)
                 .glassSpecularRim(
                     cornerRadius = style.cornerRadius,
@@ -166,7 +159,7 @@ fun GlassButton(
         )
         tone == GlassButtonTone.Primary -> Triple(
             Color.Transparent,
-            Color.White,
+            primaryButtonContentColorFor(palette, isDark),
             brandGradientFor(palette, isDark)
         )
         tone == GlassButtonTone.Danger -> Triple(
@@ -190,6 +183,8 @@ fun GlassButton(
         !enabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         tone == GlassButtonTone.Outlined -> BorderStroke(style.borderWidth, style.borderColor)
         tone == GlassButtonTone.Tonal -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+        tone == GlassButtonTone.Primary && palette == AccentPalette.HONEY && !isDark ->
+            BorderStroke(1.dp, Color(0xFFCFA73C).copy(alpha = 0.45f))
         tone == GlassButtonTone.Primary && palette == AccentPalette.MONOCHROME && isDark ->
             BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))

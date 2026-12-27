@@ -38,6 +38,7 @@ enum class AccentPalette(
     val darkSecondaryHex: Long,
     val lightSecondaryHex: Long
 ) {
+    HONEY("Honey", 0xFFF1CA62, 0xFF8A6300, 0xFFC4B7A4, 0xFF685F52),
     MONOCHROME("Mono", 0xFFF8FAFC, 0xFF111827, 0xFFCBD5E1, 0xFF475569),
     TEAL("Teal", 0xFF2DD4BF, 0xFF0F766E, 0xFF818CF8, 0xFF4338CA),
     INDIGO("Indigo", 0xFF818CF8, 0xFF4338CA, 0xFF38BDF8, 0xFF0369A1),
@@ -152,8 +153,8 @@ data class AppSettings(
     // Appearance
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val lightSurfaceStyle: LightSurfaceStyle = LightSurfaceStyle.CRISP_WHITE,
-    val accentPalette: AccentPalette = AccentPalette.TEAL,
-    val amoledBlack: Boolean = true,
+    val accentPalette: AccentPalette = AccentPalette.HONEY,
+    val amoledBlack: Boolean = false,
     val dynamicColor: Boolean = false,
     val autoDarkOnBatterySaver: Boolean = true,
     val nightStartHour: Int = 20,
@@ -191,7 +192,7 @@ data class AppSettings(
     val customAccentHex: Long? = null,
     val startTabRoute: String = "home",
     val homeCardOrder: List<String> = CustomizationDefaults.DEFAULT_HOME_CARD_ORDER,
-    val hiddenHomeCards: Set<String> = emptySet(),
+    val hiddenHomeCards: Set<String> = CustomizationDefaults.DEFAULT_HIDDEN_HOME_CARDS,
 
     // Wave 6: Quiet Hours, Per-Alert Toggles & Vault Auto-Lock
     val quietHoursEnabled: Boolean = false,
@@ -204,7 +205,18 @@ data class AppSettings(
 
     // Wave 6: Byte Units & Haptic Strength
     val useBinaryByteUnits: Boolean = false,
-    val hapticStrength: HapticStrength = HapticStrength.MEDIUM
+    val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
+
+    // Wave 11: Pinned folders, saved scan presets & per-screen sort/view memory
+    val pinnedFolders: List<PinnedFolder> = emptyList(),
+    val scanPresets: List<ScanPreset> = emptyList(),
+    val screenSortMemory: ScreenSortMemory = ScreenSortMemory(),
+
+    // Wave 12: Custom saved media compression presets
+    val compressionPresets: List<CompressionPreset> = emptyList(),
+
+    // Wave 14: Pinned Tools Hub favorites
+    val favoriteToolIds: Set<String> = emptySet()
 ) {
     val hasPendingRuleDigest: Boolean
         get() = pendingRuleDigestId > 0L && (pendingRuleDigestSafeCount + pendingRuleDigestPermanentCount) > 0
@@ -371,6 +383,11 @@ class SettingsRepository(
         val VAULT_AUTO_LOCK_SECONDS = intPreferencesKey("vault_auto_lock_seconds")
         val USE_BINARY_BYTE_UNITS = booleanPreferencesKey("use_binary_byte_units")
         val HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
+        val PINNED_FOLDERS = stringPreferencesKey("pinned_folders_json")
+        val SCAN_PRESETS = stringPreferencesKey("scan_presets_json")
+        val SCREEN_SORT_MEMORY = stringPreferencesKey("screen_sort_memory_json")
+        val COMPRESSION_PRESETS = stringPreferencesKey("compression_presets_json")
+        val FAVORITE_TOOL_IDS = stringSetPreferencesKey("favorite_tool_ids")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data
@@ -457,8 +474,8 @@ class SettingsRepository(
 
             themeMode = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM),
             lightSurfaceStyle = runCatching { LightSurfaceStyle.valueOf(prefs[Keys.LIGHT_SURFACE_STYLE] ?: LightSurfaceStyle.CRISP_WHITE.name) }.getOrDefault(LightSurfaceStyle.CRISP_WHITE),
-            accentPalette = runCatching { AccentPalette.valueOf(prefs[Keys.ACCENT_PALETTE] ?: AccentPalette.TEAL.name) }.getOrDefault(AccentPalette.TEAL),
-            amoledBlack = prefs[Keys.AMOLED_BLACK] ?: true,
+            accentPalette = runCatching { AccentPalette.valueOf(prefs[Keys.ACCENT_PALETTE] ?: AccentPalette.HONEY.name) }.getOrDefault(AccentPalette.HONEY),
+            amoledBlack = prefs[Keys.AMOLED_BLACK] ?: false,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             autoDarkOnBatterySaver = prefs[Keys.AUTO_DARK_BATTERY_SAVER] ?: true,
             nightStartHour = prefs[Keys.NIGHT_START_HOUR] ?: 20,
@@ -500,7 +517,7 @@ class SettingsRepository(
             homeCardOrder = CustomizationDefaults.normalizeHomeCardOrder(
                 prefs[Keys.HOME_CARD_ORDER]?.split(',')?.filter { it.isNotBlank() }.orEmpty()
             ),
-            hiddenHomeCards = (prefs[Keys.HIDDEN_HOME_CARDS] ?: emptySet())
+            hiddenHomeCards = (prefs[Keys.HIDDEN_HOME_CARDS] ?: CustomizationDefaults.DEFAULT_HIDDEN_HOME_CARDS)
                 .filter { it in CustomizationDefaults.DEFAULT_HOME_CARD_ORDER }.toSet(),
             quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: false,
             quietStartHour = (prefs[Keys.QUIET_START_HOUR] ?: CustomizationDefaults.DEFAULT_QUIET_START_HOUR).coerceIn(0, 23),
@@ -517,7 +534,12 @@ class SettingsRepository(
                 if (raw != null) HapticStrength.valueOf(raw)
                 else if (prefs[Keys.HAPTICS] == false) HapticStrength.OFF
                 else HapticStrength.MEDIUM
-            }.getOrDefault(HapticStrength.MEDIUM)
+            }.getOrDefault(HapticStrength.MEDIUM),
+            pinnedFolders = PinnedFolder.decodeList(prefs[Keys.PINNED_FOLDERS]),
+            scanPresets = ScanPreset.decodeList(prefs[Keys.SCAN_PRESETS]),
+            screenSortMemory = ScreenSortMemory.decode(prefs[Keys.SCREEN_SORT_MEMORY]),
+            compressionPresets = CompressionPreset.decodeList(prefs[Keys.COMPRESSION_PRESETS]),
+            favoriteToolIds = prefs[Keys.FAVORITE_TOOL_IDS].orEmpty()
         )
 
     suspend fun update(block: (AppSettings) -> AppSettings) {
@@ -650,6 +672,11 @@ class SettingsRepository(
             prefs[Keys.USE_BINARY_BYTE_UNITS] = next.useBinaryByteUnits
             prefs[Keys.HAPTIC_STRENGTH] = next.hapticStrength.name
             prefs[Keys.HAPTICS] = next.hapticStrength != HapticStrength.OFF
+            prefs[Keys.PINNED_FOLDERS] = PinnedFolder.encodeList(next.pinnedFolders)
+            prefs[Keys.SCAN_PRESETS] = ScanPreset.encodeList(next.scanPresets)
+            prefs[Keys.SCREEN_SORT_MEMORY] = ScreenSortMemory.encode(next.screenSortMemory)
+            prefs[Keys.COMPRESSION_PRESETS] = CompressionPreset.encodeList(next.compressionPresets)
+            prefs[Keys.FAVORITE_TOOL_IDS] = next.favoriteToolIds
         }
         val current = previous ?: return
         val next = updated ?: return
@@ -701,6 +728,89 @@ class SettingsRepository(
                 homeToolOrder = normalizeToolOrder(order),
                 hiddenHomeTools = hidden.filter { it in DEFAULT_HOME_TOOL_ORDER }.toSet()
             )
+        }
+    }
+
+    suspend fun togglePinnedFolder(
+        path: String,
+        label: String = path.substringAfterLast('/').ifBlank { "Folder" },
+        colorHex: Long = FolderColorTag.TEAL.hex
+    ) {
+        val cleanPath = path.trim()
+        if (cleanPath.isBlank()) return
+        update { s ->
+            val exists = s.pinnedFolders.any { it.path == cleanPath }
+            val next = if (exists) {
+                s.pinnedFolders.filterNot { it.path == cleanPath }
+            } else {
+                (s.pinnedFolders + PinnedFolder(
+                    path = cleanPath,
+                    label = label.trim().ifBlank { "Folder" }.take(40),
+                    colorHex = colorHex
+                )).take(PinnedFolder.MAX_PINNED_FOLDERS)
+            }
+            s.copy(pinnedFolders = next)
+        }
+    }
+
+    suspend fun updatePinnedFolderColor(path: String, colorHex: Long) {
+        update { s ->
+            s.copy(
+                pinnedFolders = s.pinnedFolders.map { folder ->
+                    if (folder.path == path) folder.copy(colorHex = colorHex) else folder
+                }
+            )
+        }
+    }
+
+    suspend fun saveScanPreset(preset: ScanPreset) {
+        val cleanName = preset.name.trim().take(32)
+        if (cleanName.isBlank()) return
+        val normalized = preset.copy(name = cleanName)
+        update { s ->
+            val filtered = s.scanPresets.filterNot { it.id == normalized.id }
+            s.copy(scanPresets = (filtered + normalized).take(ScanPreset.MAX_PRESETS))
+        }
+    }
+
+    suspend fun deleteScanPreset(presetId: String) {
+        update { s ->
+            s.copy(scanPresets = s.scanPresets.filterNot { it.id == presetId })
+        }
+    }
+
+    suspend fun updateScreenSortMemory(transform: (ScreenSortMemory) -> ScreenSortMemory) {
+        update { s ->
+            s.copy(screenSortMemory = transform(s.screenSortMemory))
+        }
+    }
+
+    suspend fun saveCompressionPreset(preset: CompressionPreset) {
+        val cleanName = preset.name.trim().take(28)
+        if (cleanName.isBlank()) return
+        val normalized = preset.copy(name = cleanName, isBuiltIn = false)
+        update { s ->
+            val filtered = s.compressionPresets.filterNot { it.id == normalized.id }
+            s.copy(compressionPresets = (filtered + normalized).take(CompressionPreset.MAX_CUSTOM_PRESETS))
+        }
+    }
+
+    suspend fun deleteCompressionPreset(presetId: String) {
+        update { s ->
+            s.copy(compressionPresets = s.compressionPresets.filterNot { it.id == presetId })
+        }
+    }
+
+    suspend fun toggleFavoriteTool(toolId: String) {
+        val cleanId = toolId.trim()
+        if (cleanId.isEmpty()) return
+        update { s ->
+            val next = if (cleanId in s.favoriteToolIds) {
+                s.favoriteToolIds - cleanId
+            } else {
+                s.favoriteToolIds + cleanId
+            }
+            s.copy(favoriteToolIds = next)
         }
     }
 
@@ -804,6 +914,11 @@ class SettingsRepository(
             put("vaultAutoLockSeconds", CustomizationDefaults.normalizeVaultAutoLockSeconds(s.vaultAutoLockSeconds))
             put("useBinaryByteUnits", s.useBinaryByteUnits)
             put("hapticStrength", s.hapticStrength.name)
+            put("pinnedFolders", org.json.JSONArray(PinnedFolder.encodeList(s.pinnedFolders)))
+            put("scanPresets", org.json.JSONArray(ScanPreset.encodeList(s.scanPresets)))
+            put("screenSortMemory", org.json.JSONObject(ScreenSortMemory.encode(s.screenSortMemory)))
+            put("compressionPresets", org.json.JSONArray(CompressionPreset.encodeList(s.compressionPresets)))
+            put("favoriteToolIds", org.json.JSONArray(s.favoriteToolIds.toList()))
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -926,7 +1041,12 @@ class SettingsRepository(
                     useBinaryByteUnits = o.optBoolean("useBinaryByteUnits", d.useBinaryByteUnits),
                     hapticStrength = runCatching {
                         HapticStrength.valueOf(o.optString("hapticStrength", d.hapticStrength.name))
-                    }.getOrDefault(d.hapticStrength)
+                    }.getOrDefault(d.hapticStrength),
+                    pinnedFolders = o.optJSONArray("pinnedFolders")?.toString()?.let(PinnedFolder::decodeList) ?: d.pinnedFolders,
+                    scanPresets = o.optJSONArray("scanPresets")?.toString()?.let(ScanPreset::decodeList) ?: d.scanPresets,
+                    screenSortMemory = o.optJSONObject("screenSortMemory")?.toString()?.let(ScreenSortMemory::decode) ?: d.screenSortMemory,
+                    compressionPresets = o.optJSONArray("compressionPresets")?.toString()?.let(CompressionPreset::decodeList) ?: d.compressionPresets,
+                    favoriteToolIds = set("favoriteToolIds", d.favoriteToolIds)
                 )
             }.getOrDefault(d)
         }

@@ -48,9 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
@@ -308,11 +310,22 @@ fun TreemapStorageHeatmap(
     onOpenFile: (StorageNode) -> Unit,
     onDeleteFile: (StorageNode) -> Unit,
     modifier: Modifier = Modifier,
-    onArchiveFolder: ((StorageNode) -> Unit)? = null
+    onArchiveFolder: ((StorageNode) -> Unit)? = null,
+    onNodeSelected: ((StorageNode?) -> Unit)? = null,
+    useInlineInspector: Boolean = false,
+    externalDrillPath: String? = null,
+    onExternalDrillConsumed: (() -> Unit)? = null
 ) {
     val rootPath = index?.roots?.firstOrNull() ?: ""
     val pathStack = remember(rootPath) { mutableStateListOf<String>() }
     var selectedFilter by remember { mutableStateOf(TreemapCategoryFilter.ALL) }
+
+    androidx.compose.runtime.LaunchedEffect(externalDrillPath) {
+        if (!externalDrillPath.isNullOrBlank()) {
+            pathStack.add(externalDrillPath)
+            onExternalDrillConsumed?.invoke()
+        }
+    }
 
     val currentPath = pathStack.lastOrNull() ?: rootPath
     var inspectingNode by remember { mutableStateOf<StorageNode?>(null) }
@@ -320,7 +333,6 @@ fun TreemapStorageHeatmap(
     val socialColor = MaterialTheme.colorScheme.secondary
     val neutralColor = MaterialTheme.colorScheme.outline
     val borderStrokeColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
-    val tileLabelColor = MaterialTheme.colorScheme.onPrimary
 
     val currentNodes = remember(index, currentPath, selectedFilter) {
         if (index != null && currentPath.isNotEmpty()) {
@@ -360,7 +372,7 @@ fun TreemapStorageHeatmap(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Interactive Treemap Heatmap",
+                        text = androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -375,7 +387,11 @@ fun TreemapStorageHeatmap(
                             .size(48.dp)
                             .testTag("treemap_back_btn")
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back up one folder", modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_back_cd),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -413,14 +429,14 @@ fun TreemapStorageHeatmap(
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = if (pathStack.isEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
-                            .heightIn(min = 36.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .clickable { pathStack.clear() }
                             .testTag("treemap_root_chip")
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                             Text(
-                                text = "Root",
+                                text = androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_root_chip),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (pathStack.isEmpty()) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -436,7 +452,7 @@ fun TreemapStorageHeatmap(
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         color = if (indexStep == pathStack.lastIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
-                            .heightIn(min = 36.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .clickable {
                                 while (pathStack.size > indexStep + 1) {
@@ -464,12 +480,12 @@ fun TreemapStorageHeatmap(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                LegendBadge("Photos", CatImage)
-                LegendBadge("Videos", CatVideo)
-                LegendBadge("Audio", CatAudio)
-                LegendBadge("Docs", CatDocument)
-                LegendBadge("Apps/Archives", CatApk)
-                LegendBadge("Other", neutralColor)
+                LegendBadge(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_legend_photos), CatImage)
+                LegendBadge(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_legend_videos), CatVideo)
+                LegendBadge(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_legend_audio), CatAudio)
+                LegendBadge(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_legend_docs), CatDocument)
+                LegendBadge(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_legend_apps), CatApk)
+                LegendBadge(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_legend_other), neutralColor)
             }
 
             if (index == null || currentNodes.isEmpty()) {
@@ -483,9 +499,9 @@ fun TreemapStorageHeatmap(
                 ) {
                     Text(
                         text = if (index == null) {
-                            "Scan storage to generate treemap heatmap visualization."
+                            androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_scan_hint)
                         } else {
-                            "No ${selectedFilter.label.lowercase()} files found in this folder."
+                            androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_filter_empty, selectedFilter.label.lowercase())
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -515,14 +531,15 @@ fun TreemapStorageHeatmap(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(layoutItems) {
+                            .pointerInput(layoutItems, useInlineInspector) {
                                 detectTapGestures(
                                     onTap = { tapOffset ->
                                         val hit = layoutItems.firstOrNull { it.bounds.contains(tapOffset) }
                                         if (hit != null) {
+                                            onNodeSelected?.invoke(hit.node)
                                             if (hit.node.isDir) {
                                                 pathStack.add(hit.node.path)
-                                            } else {
+                                            } else if (!useInlineInspector) {
                                                 inspectingNode = hit.node
                                             }
                                         }
@@ -530,8 +547,9 @@ fun TreemapStorageHeatmap(
                                     onLongPress = { pressOffset ->
                                         val hit = layoutItems.firstOrNull { it.bounds.contains(pressOffset) }
                                         if (hit != null) {
+                                            onNodeSelected?.invoke(hit.node)
                                             if (hit.node.isDir) {
-                                                inspectingNode = hit.node
+                                                if (!useInlineInspector) inspectingNode = hit.node
                                             } else {
                                                 onOpenFile(hit.node)
                                             }
@@ -543,15 +561,47 @@ fun TreemapStorageHeatmap(
                         for (item in layoutItems) {
                             val r = item.bounds
                             if (r.width > 2f && r.height > 2f) {
-                                drawRect(
-                                    color = item.color.copy(alpha = 0.88f),
-                                    topLeft = Offset(r.left + 1f, r.top + 1f),
-                                    size = Size(r.width - 2f, r.height - 2f)
+                                val inset = 1.5f
+                                val tileW = (r.width - inset * 2f).coerceAtLeast(1f)
+                                val tileH = (r.height - inset * 2f).coerceAtLeast(1f)
+                                val radiusPx = 6.dp.toPx().coerceAtMost(minOf(tileW, tileH) / 4f)
+                                val cornerRadius = CornerRadius(radiusPx, radiusPx)
+                                val topLeft = Offset(r.left + inset, r.top + inset)
+                                val tileSize = Size(tileW, tileH)
+
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            item.color.copy(alpha = 0.94f),
+                                            item.color.copy(alpha = 0.72f)
+                                        ),
+                                        startY = topLeft.y,
+                                        endY = topLeft.y + tileSize.height
+                                    ),
+                                    topLeft = topLeft,
+                                    size = tileSize,
+                                    cornerRadius = cornerRadius
                                 )
-                                drawRect(
+                                if (tileH > 12f && tileW > 12f) {
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.24f),
+                                                Color.Transparent
+                                            ),
+                                            startY = topLeft.y,
+                                            endY = topLeft.y + (tileSize.height * 0.34f).coerceAtLeast(1f)
+                                        ),
+                                        topLeft = topLeft,
+                                        size = tileSize,
+                                        cornerRadius = cornerRadius
+                                    )
+                                }
+                                drawRoundRect(
                                     color = borderStrokeColor,
-                                    topLeft = Offset(r.left, r.top),
-                                    size = Size(r.width, r.height),
+                                    topLeft = topLeft,
+                                    size = tileSize,
+                                    cornerRadius = cornerRadius,
                                     style = Stroke(width = 1f)
                                 )
                             }
@@ -575,18 +625,20 @@ fun TreemapStorageHeatmap(
                                     .semantics {
                                         contentDescription = "${item.node.name}, ${Formatters.formatBytes(item.node.bytes)}"
                                     }
-                                    .pointerInput(item.node) {
+                                    .pointerInput(item.node, useInlineInspector) {
                                         detectTapGestures(
                                             onTap = {
+                                                onNodeSelected?.invoke(item.node)
                                                 if (item.node.isDir) {
                                                     pathStack.add(item.node.path)
-                                                } else {
+                                                } else if (!useInlineInspector) {
                                                     inspectingNode = item.node
                                                 }
                                             },
                                             onLongPress = {
+                                                onNodeSelected?.invoke(item.node)
                                                 if (item.node.isDir) {
-                                                    inspectingNode = item.node
+                                                    if (!useInlineInspector) inspectingNode = item.node
                                                 } else {
                                                     onOpenFile(item.node)
                                                 }
@@ -619,7 +671,7 @@ fun TreemapStorageHeatmap(
                 }
 
                 Text(
-                    text = "Tap a folder block to drill down. Long-press any folder to Archive/Recycle or long-press a file to preview.",
+                    text = androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_tap_hint),
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -628,82 +680,97 @@ fun TreemapStorageHeatmap(
         }
     }
 
-    // Node Inspector Dialog
-    inspectingNode?.let { target ->
-        GlassDialog(
-            onDismissRequest = { inspectingNode = null },
-            icon = if (target.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
-            title = target.name,
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Size: ${Formatters.formatBytes(target.bytes)}", fontWeight = FontWeight.Bold)
-                    Text("Type: ${if (target.isDir) "Directory (${target.fileCount} files)" else "File"}")
-                    Text("Path: ${target.path}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (onArchiveFolder != null) {
-                        Spacer(Modifier.height(4.dp))
-                        TextButton(
-                            onClick = {
-                                val node = target
-                                inspectingNode = null
-                                onArchiveFolder(node)
-                            },
-                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("treemap_archive_btn")
-                        ) {
-                            Icon(Icons.Rounded.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Archive to ZIP & Stage Originals")
+    // Node Inspector Dialog (compact / non-split layouts)
+    if (!useInlineInspector) {
+        inspectingNode?.let { target ->
+            GlassDialog(
+                onDismissRequest = { inspectingNode = null },
+                icon = if (target.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
+                title = target.name,
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_inspector_size, Formatters.formatBytes(target.bytes)),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (target.isDir) {
+                                androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_inspector_type_dir, target.fileCount)
+                            } else {
+                                androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_inspector_type_file)
+                            }
+                        )
+                        Text(
+                            androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_inspector_path, target.path),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (onArchiveFolder != null) {
+                            Spacer(Modifier.height(4.dp))
+                            TextButton(
+                                onClick = {
+                                    val node = target
+                                    inspectingNode = null
+                                    onArchiveFolder(node)
+                                },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("treemap_archive_btn")
+                            ) {
+                                Icon(Icons.Rounded.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_archive_btn))
+                            }
                         }
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val node = target
-                        inspectingNode = null
-                        onDeleteFile(node)
-                    },
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Danger,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("treemap_recycle_btn")
-                ) {
-                    Text("Move to Trash", maxLines = 1)
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    if (!target.isDir) {
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val node = target
+                            inspectingNode = null
+                            onDeleteFile(node)
+                        },
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Danger,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("treemap_recycle_btn")
+                    ) {
+                        Text(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_recycle_btn), maxLines = 1)
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        if (!target.isDir) {
+                            TextButton(
+                                onClick = {
+                                    val node = target
+                                    inspectingNode = null
+                                    onOpenFile(node)
+                                },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_preview_btn), maxLines = 1)
+                            }
+                        }
                         TextButton(
-                            onClick = {
-                                val node = target
-                                inspectingNode = null
-                                onOpenFile(node)
-                            },
+                            onClick = { inspectingNode = null },
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Preview", maxLines = 1)
+                            Text(androidx.compose.ui.res.stringResource(com.example.R.string.action_close), maxLines = 1)
                         }
                     }
-                    TextButton(
-                        onClick = { inspectingNode = null },
-                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("Close", maxLines = 1)
-                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
 

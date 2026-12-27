@@ -75,12 +75,11 @@ fun GlassTopBar(
     var overflowExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        // Dedicated chrome backdrop layer for API 31+ RenderEffect blur without blurring foreground text
+        // Dedicated translucent chrome backdrop without redundant blur on a flat tint layer
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .background(style.containerColor)
-                .glassBackdropBlur(enabled = style.useBlur, radius = style.blurRadius)
         )
 
         Column(
@@ -299,28 +298,43 @@ fun GlassNavigationBar(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = true)
+    val isDark = LocalIsDarkTheme.current
+    val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = false)
     val reduceMotion = LocalReduceMotion.current
+    val capsuleShape = RoundedCornerShape(GlassTokens.PillCornerRadius)
 
-    Box(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(style.containerColor)
-                .glassBackdropBlur(enabled = style.useBlur, radius = style.blurRadius)
-        )
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                thickness = style.borderWidth,
-                color = style.borderColor
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
             )
+            .padding(horizontal = Spacing.md, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .testTag("glass_floating_nav_capsule"),
+            shape = capsuleShape,
+            color = style.containerColor,
+            border = BorderStroke(style.borderWidth, style.borderColor),
+            shadowElevation = if (isDark) 0.dp else 8.dp
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .heightIn(min = 68.dp)
-                    .padding(horizontal = Spacing.xs, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .glassSpecularRim(
+                        cornerRadius = GlassTokens.PillCornerRadius,
+                        topColor = style.specularTopColor,
+                        bottomColor = style.specularBottomColor,
+                        strokeWidth = style.borderWidth,
+                        topSheenAlpha = 0.12f
+                    )
+                    .heightIn(min = 62.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 destinations.forEach { dest ->
@@ -328,7 +342,7 @@ fun GlassNavigationBar(
                     val labelText = stringResource(dest.labelRes)
                     val pillColor by animateColorAsState(
                         targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.88f else 0.92f)
                         } else {
                             Color.Transparent
                         },
@@ -336,45 +350,69 @@ fun GlassNavigationBar(
                         label = "glass_nav_pill_${dest.route}"
                     )
                     val tintColor = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
+                        if (isDark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
 
-                    Column(
+                    val activeBorderColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.32f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(if (reduceMotion) 0 else Motion.Short),
+                        label = "glass_nav_border_${dest.route}"
+                    )
+
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNavigateToDestination(dest.route)
+                        },
+                        shape = capsuleShape,
+                        color = pillColor,
+                        border = BorderStroke(1.dp, activeBorderColor),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
-                            .background(pillColor)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onNavigateToDestination(dest.route)
-                            }
-                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                            .heightIn(min = 50.dp)
                             .semantics {
                                 role = Role.Tab
                                 selected = isSelected
                             }
-                            .testTag("nav_tab_${dest.route}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                            .testTag("nav_tab_${dest.route}")
                     ) {
-                        Icon(
-                            imageVector = dest.icon,
-                            contentDescription = labelText,
-                            tint = tintColor,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = labelText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = tintColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = dest.icon,
+                                contentDescription = labelText,
+                                tint = tintColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = labelText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = tintColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(if (isSelected) 16.dp else 0.dp)
+                                    .height(2.5.dp)
+                                    .clip(capsuleShape)
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            )
+                        }
                     }
                 }
             }

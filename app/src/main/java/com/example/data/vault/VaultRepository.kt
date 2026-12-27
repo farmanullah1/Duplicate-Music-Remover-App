@@ -45,9 +45,28 @@ class VaultRepository(
     private val previewCacheDir: File
         get() = File(context.cacheDir, "vault_preview_tmp").apply { mkdirs() }
 
+    private val workspaceStore: VaultWorkspaceStore by lazy {
+        VaultWorkspaceStore(File(vaultDir, "vault_workspace.enc"), cryptoManager)
+    }
+
     val items: Flow<List<VaultItemEntity>> = vaultDao.itemsFlow()
     val totalBytes: Flow<Long> = vaultDao.totalBytes()
     val count: Flow<Int> = vaultDao.count()
+
+    suspend fun loadWorkspace(): VaultWorkspaceData = withContext(io) {
+        workspaceStore.load()
+    }
+
+    suspend fun saveWorkspace(data: VaultWorkspaceData): Boolean = withContext(io) {
+        workspaceStore.save(data)
+    }
+
+    suspend fun removeItemFromWorkspace(itemId: Long) = withContext(io) {
+        val current = workspaceStore.load()
+        if (itemId in current.itemFolderMap) {
+            workspaceStore.save(current.copy(itemFolderMap = current.itemFolderMap - itemId))
+        }
+    }
 
     suspend fun importFromPath(path: String, deleteOriginal: Boolean = true): VaultImportResult = withContext(io) {
         val src = File(path)
@@ -205,6 +224,7 @@ class VaultRepository(
         val encFile = canonicalChildInside(vaultDir, item.vaultFileName) ?: return@withContext false
         runCatching { encFile.delete() }
         vaultDao.deleteById(item.id)
+        removeItemFromWorkspace(item.id)
         true
     }
 

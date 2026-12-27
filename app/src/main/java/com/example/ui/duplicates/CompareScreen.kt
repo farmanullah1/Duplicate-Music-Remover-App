@@ -251,7 +251,7 @@ fun CompareScreen(
                         onShowSnackbar(context.getString(R.string.compare_moved_to_trash, batch.succeeded.size))
                         onNavigateBack()
                     } else {
-                        onShowSnackbar(batch.failed.firstOrNull() ?: "Could not remove files")
+                        onShowSnackbar(batch.failed.firstOrNull() ?: context.getString(R.string.compare_remove_failed))
                     }
                 }
             },
@@ -264,7 +264,7 @@ fun CompareScreen(
             mediaFile = tagTarget,
             onSave = { path, title, artist, album ->
                 viewModel.updateMetadata(path, title, artist, album) {
-                    onShowSnackbar("Updated tags for ${tagTarget.name}")
+                    onShowSnackbar(context.getString(R.string.compare_updated_tags_snack, tagTarget.name))
                 }
                 fileForTagEdit = null
             },
@@ -278,7 +278,7 @@ fun CompareScreen(
             selectedFiles = audioFiles,
             onSaveBatch = { updates ->
                 viewModel.updateBatchFullAudioMetadata(updates) {
-                    onShowSnackbar("Updated ID3 metadata (Title, Artist, Album, Year) for ${updates.size} entries")
+                    onShowSnackbar(context.getString(R.string.compare_updated_batch_id3_snack, updates.size))
                 }
                 showBatchAudioMetadataDialog = false
             },
@@ -295,8 +295,8 @@ fun CompareScreen(
 
     if (showCloudAiBurstConsent) {
         CloudAiConsentDialog(
-            featureTitle = "AI Pick Best Shot",
-            sharedDataSummary = "Sends up to 5 downscaled candidate photo thumbnails (max 768px) and filenames from this group to Gemini to recommend the sharpest frame.",
+            featureTitle = stringResource(R.string.compare_ai_burst_title),
+            sharedDataSummary = stringResource(R.string.compare_ai_burst_shared_data),
             onAllowAndContinue = {
                 showCloudAiBurstConsent = false
                 coroutineScope.launch {

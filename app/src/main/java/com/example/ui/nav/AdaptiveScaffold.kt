@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Spacing
+import com.example.ui.theme.liquidAmbientBackdrop
 
 val LocalWindowWidthSizeClass = staticCompositionLocalOf { WindowWidthSizeClass.Compact }
 val LocalHasCompactBottomBar = staticCompositionLocalOf { false }
@@ -86,8 +87,8 @@ fun AdaptiveScaffold(
                                 )
                             },
                             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            containerColor = MaterialTheme.colorScheme.background,
-                            modifier = modifier
+                            containerColor = Color.Transparent,
+                            modifier = modifier.liquidAmbientBackdrop()
                         ) { innerPadding ->
                             content(innerPadding)
                         }
@@ -95,7 +96,7 @@ fun AdaptiveScaffold(
                 )
             }
             widthClass == WindowWidthSizeClass.Medium -> {
-                Row(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                Row(modifier = Modifier.fillMaxSize().liquidAmbientBackdrop()) {
                     com.example.ui.components.GlassNavigationRail(
                         destinations = TOP_LEVEL_DESTINATIONS,
                         currentRoute = currentRoute,
@@ -115,7 +116,7 @@ fun AdaptiveScaffold(
                             )
                         },
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        containerColor = MaterialTheme.colorScheme.background,
+                        containerColor = Color.Transparent,
                         modifier = modifier.weight(1f)
                     ) { innerPadding ->
                         content(innerPadding)
@@ -135,7 +136,7 @@ fun AdaptiveScaffold(
                         )
                     },
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                     bottomBar = {
                         if (isTopLevel) {
                             com.example.ui.components.GlassNavigationBar(
@@ -145,7 +146,7 @@ fun AdaptiveScaffold(
                             )
                         }
                     },
-                    modifier = modifier.fillMaxSize()
+                    modifier = modifier.fillMaxSize().liquidAmbientBackdrop()
                 ) { innerPadding ->
                     content(innerPadding)
                 }

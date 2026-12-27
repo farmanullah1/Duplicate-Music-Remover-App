@@ -25,8 +25,10 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -52,6 +54,8 @@ import androidx.core.graphics.drawable.toBitmap
 import com.example.core.Formatters
 import com.example.data.inspector.ApkDownloadSnapshot
 import com.example.data.inspector.ApkInspectItem
+import com.example.data.inspector.ApkInstallRelation
+import com.example.data.inspector.ApkRiskLevel
 import com.example.data.inspector.OldDownloadItem
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.IconBadge
@@ -247,6 +251,50 @@ internal fun ApkInspectRow(
                             tint = CatApk
                         )
                     }
+                    when (item.installRelation) {
+                        ApkInstallRelation.SAME_VERSION -> SafetyBadgeChip(
+                            text = "Installed (Same)",
+                            tint = Success
+                        )
+                        ApkInstallRelation.OLDER_THAN_INSTALLED -> SafetyBadgeChip(
+                            text = "Older than Installed",
+                            tint = Warning
+                        )
+                        ApkInstallRelation.NEWER_THAN_INSTALLED -> SafetyBadgeChip(
+                            text = "Update Available",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        else -> Unit
+                    }
+                    if (item.signatureMatchesInstalled == false) {
+                        SafetyBadgeChip(
+                            text = "Signature Mismatch",
+                            icon = Icons.Rounded.WarningAmber,
+                            tint = Danger
+                        )
+                    }
+                    when (item.riskLevel) {
+                        ApkRiskLevel.HIGH -> SafetyBadgeChip(
+                            text = if (item.sensitivePermissionCount > 0) "High Risk (${item.sensitivePermissionCount})" else "High Risk",
+                            icon = Icons.Rounded.Security,
+                            tint = Danger
+                        )
+                        ApkRiskLevel.MEDIUM -> SafetyBadgeChip(
+                            text = "Medium (${item.sensitivePermissionCount} perms)",
+                            icon = Icons.Rounded.Security,
+                            tint = Warning
+                        )
+                        ApkRiskLevel.LOW -> Unit
+                    }
+                }
+                if (!item.signatureShortHash.isNullOrBlank()) {
+                    Text(
+                        text = "SHA-256 ${item.signatureShortHash}",
+                        style = MonoMetricStyle.copy(fontSize = 10.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

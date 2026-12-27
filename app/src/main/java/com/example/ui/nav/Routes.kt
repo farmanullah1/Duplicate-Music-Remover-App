@@ -19,6 +19,9 @@ sealed class Route(val path: String) {
     data object QuickFolders : Route("quick_folders")
     data object CleanupHistory : Route("cleanup_history")
     data object SmartRules : Route("smart_rules")
+    data object CorruptMedia : Route("corrupt_media")
+    data object FolderOrganizer : Route("folder_organizer")
+    data object ExifCleaner : Route("exif_cleaner")
     data class Compare(val groupId: Long = -1) : Route("compare/{groupId}") {
         companion object {
             fun go(id: Long) = "compare/$id"

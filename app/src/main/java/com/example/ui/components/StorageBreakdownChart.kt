@@ -327,7 +327,7 @@ fun StorageBreakdownChart(
                     val isSelected = selectedFormat == item.format
                     Surface(
                         modifier = Modifier
-                            .heightIn(min = 36.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                             .clickable {
                                 selectedFormat = if (isSelected) null else item.format

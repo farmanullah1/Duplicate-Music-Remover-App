@@ -158,7 +158,7 @@ fun OneTapIgnoreFolderButton(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = modifier
-                .heightIn(min = 40.dp)
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
                 .clickable { onIgnoreFolder(folderPath) }
                 .semantics {

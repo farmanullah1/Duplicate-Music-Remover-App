@@ -37,7 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +66,8 @@ import com.example.ui.components.SafaiCard
 import com.example.ui.components.WeeklyGrowthInsightsCard
 import com.example.ui.nav.Route
 import com.example.ui.theme.GlassTokens
-import com.example.ui.theme.LightText
 import com.example.ui.theme.Spacing
-import com.example.ui.theme.brandGradientFor
+import com.example.ui.theme.glassSpecularRim
 
 internal fun LazyListScope.addHomeOverviewPrimary(
     context: Context,
@@ -113,7 +114,10 @@ internal fun LazyListScope.addHomeOverviewPrimary(
     onNavigateToQuickFolders: () -> Unit,
     onNavigateToDuplicates: (String?) -> Unit,
     onNavigateToRoute: (Route) -> Unit,
-    sectionFilter: String? = null
+    sectionFilter: String? = null,
+    onRunScanPreset: (com.example.data.settings.ScanPreset) -> Unit = {},
+    onSaveScanPreset: (com.example.data.settings.ScanPreset) -> Unit = {},
+    onDeleteScanPreset: (String) -> Unit = {}
 ) {
     val totalDeviceBytes = stats?.totalBytes ?: 0L
     val freeBytes = stats?.freeBytes ?: Long.MAX_VALUE
@@ -144,13 +148,17 @@ internal fun LazyListScope.addHomeOverviewPrimary(
             onForceFullScan = onForceFullScan,
             onTriggerScanWithNotifCheck = onTriggerScanWithNotifCheck,
             onCancelScan = onCancelScan,
-            onNavigateToDuplicates = onNavigateToDuplicates
+            onNavigateToDuplicates = onNavigateToDuplicates,
+            scanPresets = settings.scanPresets,
+            onRunScanPreset = onRunScanPreset,
+            onSaveScanPreset = onSaveScanPreset,
+            onDeleteScanPreset = onDeleteScanPreset
         )
     }
 
     item {
         SafaiCard(
-            brush = brandGradientFor(palette, isDark),
+            tonal = true,
             onClick = onPrepareSmartPlan,
             modifier = Modifier.testTag("home_smart_clean_card")
         ) {
@@ -160,11 +168,15 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 val density = LocalDensity.current
+                val previewPainter = if (LocalInspectionMode.current) {
+                    painterResource(R.drawable.img_smart_clean_banner)
+                } else null
                 val smartBannerReq = remember(context, density.density) {
-                    val px = with(density) { 48.dp.roundToPx().coerceAtLeast(64) }
+                    val wPx = with(density) { 68.dp.roundToPx().coerceAtLeast(108) }
+                    val hPx = with(density) { 48.dp.roundToPx().coerceAtLeast(72) }
                     ImageRequest.Builder(context)
                         .data(R.drawable.img_smart_clean_banner)
-                        .size(px)
+                        .size(wPx, hPx)
                         .crossfade(true)
                         .build()
                 }
@@ -175,29 +187,61 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                        modifier = Modifier.size(48.dp)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .size(width = 68.dp, height = 48.dp)
+                            .glassSpecularRim(
+                                cornerRadius = GlassTokens.RecessedCornerRadius,
+                                topColor = Color.White.copy(alpha = 0.28f),
+                                bottomColor = Color.Transparent,
+                                topSheenAlpha = 0.12f
+                            )
                     ) {
                         AsyncImage(
                             model = smartBannerReq,
                             contentDescription = null,
+                            placeholder = previewPainter,
+                            error = previewPainter,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.home_smart_clean_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_smart_clean_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            val reclaimable = stats?.reclaimableBytes ?: 0L
+                            if (reclaimable > 0L) {
+                                Surface(
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                                ) {
+                                    Text(
+                                        text = com.example.core.Formatters.formatBytes(reclaimable),
+                                        style = com.example.ui.theme.MonoMetricStyle.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.home_smart_clean_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f),
-                            maxLines = 2,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -205,8 +249,8 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                 Button(
                     onClick = onPrepareSmartPlan,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = LightText
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     enabled = !isSmartCleaning,
@@ -216,19 +260,17 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = LightText
+                            color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.home_smart_clean_analyzing),
-                            color = LightText,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     } else {
                         Text(
                             text = stringResource(R.string.home_smart_clean_button),
-                            color = LightText,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )

@@ -14,14 +14,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,11 +35,14 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.FolderAccessStatus
 import com.example.core.Formatters
+import com.example.core.NaturalFileQueryParser
 import com.example.core.PersistedSafGrant
 import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
 import com.example.core.StorageVolumeSnapshot
 import com.example.core.StorageVolumeStats
+import com.example.data.settings.FolderColorTag
+import com.example.data.settings.PinnedFolder
 import com.example.data.storage.StorageNode
 import com.example.data.storage.listing
 import com.example.di.AppContainer
@@ -47,7 +54,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun StorageExplorerTabContent(
     context: Context,
@@ -68,9 +75,14 @@ internal fun StorageExplorerTabContent(
     onUndoTrash: (List<Long>, (Int) -> Unit) -> Unit,
     onShowSnackbar: (String) -> Unit,
     onShowSnackbarWithAction: (String, String, () -> Unit) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pinnedFolders: List<PinnedFolder> = emptyList(),
+    onTogglePinFolder: (String, String, Long) -> Unit = { _, _, _ -> },
+    onUpdatePinnedFolderColor: (String, Long) -> Unit = { _, _ -> }
 ) {
     val haptics = rememberSafaiHaptics()
+    var searchQuery by remember { mutableStateOf("") }
+    var colorPickerFolder by remember { mutableStateOf<PinnedFolder?>(null) }
 
     if (uiState.isAnalyzing) {
         Column(
@@ -120,7 +132,21 @@ internal fun StorageExplorerTabContent(
         }
         val totalBytes = volume.totalBytes
         val freeBytes = volume.freeBytes
-        val nodes = index.listing(uiState.currentPath, uiState.sort)
+        val rawNodes = index.listing(uiState.currentPath, uiState.sort)
+        val parsedQuery = remember(searchQuery) { NaturalFileQueryParser.parse(searchQuery) }
+        val nodes = remember(rawNodes, parsedQuery) {
+            if (parsedQuery.isEmpty) rawNodes
+            else rawNodes.filter { n ->
+                parsedQuery.matches(
+                    name = n.name,
+                    path = n.path,
+                    sizeBytes = n.bytes,
+                    modifiedMs = n.modifiedMs
+                )
+            }
+        }
+        val currentFolderPin = pinnedFolders.firstOrNull { it.path == uiState.currentPath }
+        val currentFolderLabel = if (uiState.currentPath in index.roots) "Internal" else uiState.currentPath.substringAfterLast('/').ifBlank { "Folder" }
 
         val internalSummaryCard: @Composable () -> Unit = {
             SafaiCard(tonal = true) {
@@ -129,7 +155,7 @@ internal fun StorageExplorerTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Internal Storage",
                             style = MaterialTheme.typography.titleMedium,
@@ -141,11 +167,142 @@ internal fun StorageExplorerTabContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = "${Formatters.formatBytes(freeBytes)} free",
-                        style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "${Formatters.formatBytes(freeBytes)} free",
+                            style = MonoMetricStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (uiState.currentPath.isNotBlank()) {
+                            IconButton(
+                                onClick = {
+                                    if (currentFolderPin != null) {
+                                        onTogglePinFolder(uiState.currentPath, currentFolderLabel, currentFolderPin.colorHex)
+                                        onShowSnackbar(context.getString(R.string.explorer_pinned_removed, currentFolderLabel))
+                                    } else {
+                                        onTogglePinFolder(uiState.currentPath, currentFolderLabel, FolderColorTag.TEAL.hex)
+                                        onShowSnackbar(context.getString(R.string.explorer_pinned_added, currentFolderLabel))
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("explorer_pin_current_folder_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (currentFolderPin != null) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = stringResource(
+                                        if (currentFolderPin != null) R.string.explorer_unpin_folder else R.string.explorer_pin_folder
+                                    ),
+                                    tint = if (currentFolderPin != null) Color(currentFolderPin.colorHex) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val searchAndPinsBar: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.explorer_search_clear))
+                            }
+                        }
+                    },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.explorer_search_hint),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("explorer_natural_search_input")
+                )
+
+                val chipLabels = remember(parsedQuery) { parsedQuery.chipLabels() }
+                if (chipLabels.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        modifier = Modifier.testTag("explorer_parsed_filter_chips")
+                    ) {
+                        items(chipLabels) { label ->
+                            Surface(
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (pinnedFolders.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.testTag("explorer_pinned_folders_row")
+                    ) {
+                        items(pinnedFolders, key = { it.path }) { folder ->
+                            val tagColor = Color(folder.colorHex)
+                            val isHere = folder.path == uiState.currentPath
+                            Surface(
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                color = if (isHere) tagColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, if (isHere) tagColor else MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(GlassTokens.PillCornerRadius))
+                                    .combinedClickable(
+                                        onClick = { onNavigateTo(folder.path) },
+                                        onLongClick = { colorPickerFolder = folder }
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(tagColor)
+                                    )
+                                    Text(
+                                        text = folder.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isHere) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -178,7 +335,11 @@ internal fun StorageExplorerTabContent(
         val nodeListingPane: @Composable () -> Unit = {
             if (nodes.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = if (parsedQuery.isEmpty) "This folder is empty." else stringResource(R.string.explorer_no_matches),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else {
                 val folders = remember(nodes) { nodes.filter { it.isDir } }
@@ -346,6 +507,7 @@ internal fun StorageExplorerTabContent(
                     verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     internalSummaryCard()
+                    searchAndPinsBar()
                     breadcrumbsBar()
                     if (previewingFile != null) {
                         SafaiCard(tonal = true, modifier = Modifier.fillMaxWidth()) {
@@ -418,6 +580,8 @@ internal fun StorageExplorerTabContent(
                 Column(modifier = Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(Spacing.xs))
                     internalSummaryCard()
+                    Spacer(Modifier.height(Spacing.xs))
+                    searchAndPinsBar()
                     breadcrumbsBar()
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         nodeListingPane()
@@ -425,6 +589,53 @@ internal fun StorageExplorerTabContent(
                 }
             }
         )
+
+        colorPickerFolder?.let { target ->
+            GlassDialog(
+                onDismissRequest = { colorPickerFolder = null },
+                title = stringResource(R.string.explorer_pin_color_title),
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(target.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            FolderColorTag.entries.forEach { tag ->
+                                Surface(
+                                    onClick = {
+                                        onUpdatePinnedFolderColor(target.path, tag.hex)
+                                        colorPickerFolder = null
+                                    },
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = Color(tag.hex),
+                                    border = BorderStroke(
+                                        width = if (target.colorHex == tag.hex) 3.dp else 1.dp,
+                                        color = if (target.colorHex == tag.hex) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.5f)
+                                    ),
+                                    modifier = Modifier.size(48.dp)
+                                ) {}
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onTogglePinFolder(target.path, target.label, target.colorHex)
+                            colorPickerFolder = null
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text(stringResource(R.string.explorer_unpin_folder), color = Danger) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { colorPickerFolder = null },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text(stringResource(R.string.action_close)) }
+                }
+            )
+        }
     }
 }
 

@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -67,18 +69,45 @@ fun GlassEmptyState(
                         .crossfade(true)
                         .build()
                 }
-                Surface(
-                    modifier = Modifier.size(width = 180.dp, height = 132.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    tonalElevation = 2.dp
+                val haloColor = MaterialTheme.colorScheme.primary
+                Box(
+                    modifier = Modifier.size(width = 212.dp, height = 160.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = req,
-                        contentDescription = title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        haloColor.copy(alpha = 0.22f),
+                                        Color.Transparent
+                                    )
+                                ),
+                                shape = CircleShape
+                            )
                     )
+                    Surface(
+                        modifier = Modifier
+                            .size(width = 188.dp, height = 140.dp)
+                            .glassSpecularRim(
+                                cornerRadius = 24.dp,
+                                topColor = Color.White.copy(alpha = 0.42f),
+                                bottomColor = haloColor.copy(alpha = 0.22f),
+                                strokeWidth = 1.dp,
+                                topSheenAlpha = 0.12f
+                            ),
+                        shape = RoundedCornerShape(24.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        tonalElevation = 2.dp
+                    ) {
+                        AsyncImage(
+                            model = req,
+                            contentDescription = title,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                 }
             } else {
                 Box(

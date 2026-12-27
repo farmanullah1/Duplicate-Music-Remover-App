@@ -225,6 +225,20 @@ fun SettingsScreen(
             )
         }
 
+        val privacyHealthCard: @Composable () -> Unit = {
+            PrivacyHealthChecklistCard(
+                settings = settings,
+                onFixCheck = { checkId ->
+                    if (checkId == PrivacyCheckId.PROTECTED_FOLDERS) {
+                        showFolderDialog = "protected"
+                    } else {
+                        viewModel.updateSettings { s -> applyPrivacyHealthFix(s, checkId) }
+                        onShowSnackbar(context.getString(R.string.privacy_check_fixed_snack))
+                    }
+                }
+            )
+        }
+
         val scanningCard: @Composable () -> Unit = {
             ScanningSettingsCard(
                 context = context,
@@ -313,7 +327,7 @@ fun SettingsScreen(
                         s.copy(
                             startTabRoute = "home",
                             homeCardOrder = CustomizationDefaults.DEFAULT_HOME_CARD_ORDER,
-                            hiddenHomeCards = emptySet()
+                            hiddenHomeCards = CustomizationDefaults.DEFAULT_HIDDEN_HOME_CARDS
                         )
                     }
                     onShowSnackbar(context.getString(R.string.custom_layout_reset_snack))
@@ -406,6 +420,7 @@ fun SettingsScreen(
                 ) {
                     item { permissionsCard() }
                     item { privacyCenterCard() }
+                    item { privacyHealthCard() }
                     item { scanningCard() }
                     item { cleaningCard() }
                     item { autoCleanCard() }
@@ -438,6 +453,7 @@ fun SettingsScreen(
                 ) {
                     item { permissionsCard() }
                     item { privacyCenterCard() }
+                    item { privacyHealthCard() }
                     item { scanningCard() }
                     item { cleaningCard() }
                     item { autoCleanCard() }

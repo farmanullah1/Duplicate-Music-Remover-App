@@ -69,7 +69,10 @@ import com.example.ui.theme.heroBrushFor
 internal fun MediaCompressorSummaryHero(
     uiState: CompressorUiState,
     onSelectImageQuality: (Int) -> Unit,
-    onSelectVideoPreset: (VideoCompressionPreset) -> Unit
+    onSelectVideoPreset: (VideoCompressionPreset) -> Unit,
+    onApplyPreset: (com.example.data.settings.CompressionPreset) -> Unit = {},
+    onDeletePreset: (String) -> Unit = {},
+    onOpenSavePresetDialog: () -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         val palette = LocalAccentPalette.current
@@ -108,6 +111,14 @@ internal fun MediaCompressorSummaryHero(
                 )
             }
         }
+
+        SavedCompressionPresetsRow(
+            presets = uiState.allPresets,
+            activePresetId = uiState.activePresetId,
+            onApplyPreset = onApplyPreset,
+            onDeletePreset = onDeletePreset,
+            onOpenSaveDialog = onOpenSavePresetDialog
+        )
 
         MediaCompressorPresetCard(
             imageQuality = uiState.quality,

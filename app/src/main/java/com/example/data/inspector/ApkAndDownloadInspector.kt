@@ -12,7 +12,22 @@ import com.example.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+
+enum class ApkInstallRelation {
+    NOT_INSTALLED,
+    SAME_VERSION,
+    NEWER_THAN_INSTALLED,
+    OLDER_THAN_INSTALLED,
+    UNKNOWN
+}
+
+enum class ApkRiskLevel {
+    LOW,
+    MEDIUM,
+    HIGH
+}
 
 data class ApkInspectItem(
     val path: String,
@@ -26,7 +41,13 @@ data class ApkInspectItem(
     val ageDays: Int,
     val isCorrupt: Boolean,
     val isSupersededDuplicate: Boolean,
-    val icon: Drawable?
+    val icon: Drawable?,
+    val installRelation: ApkInstallRelation = ApkInstallRelation.UNKNOWN,
+    val installedVersionName: String? = null,
+    val signatureShortHash: String? = null,
+    val signatureMatchesInstalled: Boolean? = null,
+    val sensitivePermissionCount: Int = 0,
+    val riskLevel: ApkRiskLevel = ApkRiskLevel.LOW
 )
 
 data class OldDownloadItem(
@@ -46,7 +67,9 @@ data class ApkDownloadSnapshot(
     val duplicateApkBytes: Long,
     val totalReclaimableBytes: Long,
     val archivesCount: Int = 0,
-    val duplicateDownloadsCount: Int = 0
+    val duplicateDownloadsCount: Int = 0,
+    val highRiskApkCount: Int = 0,
+    val installedApkCount: Int = 0
 )
 
 class ApkAndDownloadInspector(
@@ -93,6 +116,12 @@ class ApkAndDownloadInspector(
             }
         }
 
+        val archiveFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            (PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES).toLong()
+        } else {
+            (PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES).toLong()
+        }
+
         for (file in candidates.values) {
             val ext = file.extension.lowercase()
             val mod = file.lastModified()
@@ -104,10 +133,10 @@ class ApkAndDownloadInspector(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         pm.getPackageArchiveInfo(
                             file.absolutePath,
-                            PackageManager.PackageInfoFlags.of(0L)
+                            PackageManager.PackageInfoFlags.of(archiveFlags)
                         )
                     } else {
-                        pm.getPackageArchiveInfo(file.absolutePath, 0)
+                        pm.getPackageArchiveInfo(file.absolutePath, archiveFlags.toInt())
                     }
                 }.getOrNull()
 
@@ -124,18 +153,61 @@ class ApkAndDownloadInspector(
                     appInfo?.let { pm.getApplicationIcon(it) }
                 }.getOrNull()
 
-                val verCode = if (pkgInfo == null) 0L else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    pkgInfo.longVersionCode
-                } else {
-                    pkgInfo.versionCode.toLong()
+                val verCode = packageVersionCode(pkgInfo)
+                val archiveSig = extractPrimarySignatureBytes(pkgInfo)?.let(::computeShortSha256)
+                val requestedPerms = pkgInfo?.requestedPermissions?.toList().orEmpty()
+                val sensitiveCount = countSensitivePermissions(requestedPerms)
+
+                var relation = ApkInstallRelation.UNKNOWN
+                var installedVerName: String? = null
+                var sigMatches: Boolean? = null
+
+                val pkgName = pkgInfo?.packageName
+                if (!pkgName.isNullOrBlank()) {
+                    val installedInfo = runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pm.getPackageInfo(
+                                pkgName,
+                                PackageManager.PackageInfoFlags.of(
+                                    PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                                )
+                            )
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            pm.getPackageInfo(pkgName, PackageManager.GET_SIGNING_CERTIFICATES)
+                        } else {
+                            pm.getPackageInfo(pkgName, PackageManager.GET_SIGNATURES)
+                        }
+                    }.getOrNull()
+
+                    if (installedInfo != null) {
+                        installedVerName = installedInfo.versionName
+                        val installedCode = packageVersionCode(installedInfo)
+                        relation = when {
+                            verCode > installedCode -> ApkInstallRelation.NEWER_THAN_INSTALLED
+                            verCode < installedCode -> ApkInstallRelation.OLDER_THAN_INSTALLED
+                            else -> ApkInstallRelation.SAME_VERSION
+                        }
+                        val installedSig = extractPrimarySignatureBytes(installedInfo)?.let(::computeShortSha256)
+                        if (archiveSig != null && installedSig != null) {
+                            sigMatches = archiveSig == installedSig
+                        }
+                    } else {
+                        relation = ApkInstallRelation.NOT_INSTALLED
+                    }
                 }
+
+                val risk = classifyApkRisk(
+                    sensitivePermissionCount = sensitiveCount,
+                    isSignatureMismatch = sigMatches == false,
+                    isCorrupt = pkgInfo == null
+                )
 
                 rawApks.add(
                     ApkInspectItem(
                         path = file.absolutePath,
                         fileName = file.name,
                         appLabel = label,
-                        packageName = pkgInfo?.packageName,
+                        packageName = pkgName,
                         versionName = pkgInfo?.versionName,
                         versionCode = verCode,
                         sizeBytes = size,
@@ -143,7 +215,13 @@ class ApkAndDownloadInspector(
                         ageDays = ageDays,
                         isCorrupt = pkgInfo == null,
                         isSupersededDuplicate = false,
-                        icon = icon
+                        icon = icon,
+                        installRelation = relation,
+                        installedVersionName = installedVerName,
+                        signatureShortHash = archiveSig,
+                        signatureMatchesInstalled = sigMatches,
+                        sensitivePermissionCount = sensitiveCount,
+                        riskLevel = risk
                     )
                 )
             } else {
@@ -203,11 +281,75 @@ class ApkAndDownloadInspector(
             duplicateApkBytes = dupBytes,
             totalReclaimableBytes = totalBytes,
             archivesCount = sortedDownloads.count { it.isArchive },
-            duplicateDownloadsCount = sortedDownloads.count { it.isDuplicateDownload }
+            duplicateDownloadsCount = sortedDownloads.count { it.isDuplicateDownload },
+            highRiskApkCount = finalApks.count { it.riskLevel == ApkRiskLevel.HIGH },
+            installedApkCount = finalApks.count {
+                it.installRelation == ApkInstallRelation.SAME_VERSION ||
+                    it.installRelation == ApkInstallRelation.OLDER_THAN_INSTALLED
+            }
         )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun packageVersionCode(pkgInfo: PackageInfo?): Long = when {
+        pkgInfo == null -> 0L
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> pkgInfo.longVersionCode
+        else -> pkgInfo.versionCode.toLong()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractPrimarySignatureBytes(pkgInfo: PackageInfo?): ByteArray? {
+        if (pkgInfo == null) return null
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val signingInfo = pkgInfo.signingInfo ?: return null
+                val signers = if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+                signers?.firstOrNull()?.toByteArray()
+            } else {
+                pkgInfo.signatures?.firstOrNull()?.toByteArray()
+            }
+        }.getOrNull()
     }
 
     companion object {
         val ARCHIVE_EXTENSIONS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso")
+
+        val SENSITIVE_PERMISSIONS = setOf(
+            "android.permission.READ_SMS",
+            "android.permission.SEND_SMS",
+            "android.permission.RECEIVE_SMS",
+            "android.permission.READ_CALL_LOG",
+            "android.permission.WRITE_CALL_LOG",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            "android.permission.BIND_ACCESSIBILITY_SERVICE",
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.READ_CONTACTS",
+            "android.permission.ACCESS_BACKGROUND_LOCATION",
+            "android.permission.READ_PHONE_STATE"
+        )
+
+        fun countSensitivePermissions(requestedPermissions: List<String>): Int =
+            requestedPermissions.count { it in SENSITIVE_PERMISSIONS }
+
+        fun classifyApkRisk(
+            sensitivePermissionCount: Int,
+            isSignatureMismatch: Boolean,
+            isCorrupt: Boolean = false
+        ): ApkRiskLevel = when {
+            isCorrupt || isSignatureMismatch || sensitivePermissionCount >= 3 -> ApkRiskLevel.HIGH
+            sensitivePermissionCount >= 1 -> ApkRiskLevel.MEDIUM
+            else -> ApkRiskLevel.LOW
+        }
+
+        fun computeShortSha256(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            val hex = digest.take(4).joinToString("") { "%02X".format(it) }
+            return "${hex.substring(0, 4)}:${hex.substring(4, 8)}"
+        }
     }
 }

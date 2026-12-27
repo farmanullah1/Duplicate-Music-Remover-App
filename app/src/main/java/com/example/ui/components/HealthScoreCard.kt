@@ -64,7 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import com.example.core.Formatters
 import com.example.data.db.ScanSessionEntity
 import com.example.data.repository.HomeStats
@@ -77,6 +80,7 @@ import com.example.ui.nav.Route
 import com.example.ui.theme.CatImage
 import com.example.ui.theme.Danger
 import com.example.ui.theme.GlassTokens
+import com.example.ui.theme.LocalIsPowerSaveMode
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Motion
@@ -92,7 +96,9 @@ fun HealthScoreCard(
     onExploreStorage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val breakdown: HealthBreakdown = ComputeHealthScoreUseCase().compute(stats, history)
+    val breakdown: HealthBreakdown = remember(stats, history) {
+        ComputeHealthScoreUseCase().compute(stats, history)
+    }
     val gradeColor = when (breakdown.grade) {
         HealthGrade.OPTIMAL -> Success
         HealthGrade.HEALTHY -> CatImage
@@ -101,17 +107,17 @@ fun HealthScoreCard(
     }
 
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val reduce = LocalReduceMotion.current
-    var hasAppeared by remember { mutableStateOf(reduce) }
-    LaunchedEffect(Unit) { hasAppeared = true }
+    val skipAnim = LocalReduceMotion.current || LocalIsPowerSaveMode.current
+    var hasAppeared by remember { mutableStateOf(skipAnim) }
+    LaunchedEffect(skipAnim) { hasAppeared = true }
     val animScore by animateFloatAsState(
         targetValue = if (hasAppeared) breakdown.score / 100f else 0f,
-        animationSpec = if (reduce) tween(0) else tween(850, easing = Motion.Emphasized),
+        animationSpec = if (skipAnim) tween(0) else tween(850, easing = Motion.Emphasized),
         label = "health_score_arc"
     )
     val animDisplayScore by animateIntAsState(
         targetValue = if (hasAppeared) breakdown.score else 0,
-        animationSpec = if (reduce) tween(0) else tween(850, easing = Motion.Emphasized),
+        animationSpec = if (skipAnim) tween(0) else tween(850, easing = Motion.Emphasized),
         label = "health_score_num"
     )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -142,7 +148,27 @@ fun HealthScoreCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val radius = size.minDimension / 2f
                         val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                        val glowStroke = Stroke(width = 8.5.dp.toPx(), cap = StrokeCap.Round)
+
+                        // Subtle 16-tick inner radial dial marks (clearly inside the ring, clear of center text)
+                        val outerTick = radius - 4.8.dp.toPx()
+                        val innerTick = radius - 6.5.dp.toPx()
+                        for (i in 0 until 16) {
+                            val angleRad = (i * 22.5 - 90.0) * (PI / 180.0)
+                            val cosA = cos(angleRad).toFloat()
+                            val sinA = sin(angleRad).toFloat()
+                            drawLine(
+                                color = trackColor.copy(alpha = 0.72f),
+                                start = Offset(center.x + innerTick * cosA, center.y + innerTick * sinA),
+                                end = Offset(center.x + outerTick * cosA, center.y + outerTick * sinA),
+                                strokeWidth = 1.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+
                         drawArc(
                             color = trackColor,
                             startAngle = -90f,
@@ -150,13 +176,41 @@ fun HealthScoreCard(
                             useCenter = false,
                             style = stroke
                         )
-                        drawArc(
-                            color = gradeColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f * animScore,
-                            useCenter = false,
-                            style = stroke
-                        )
+                        if (animScore > 0.005f) {
+                            val sweep = 360f * animScore
+                            // Soft radial halo behind active score arc
+                            drawArc(
+                                color = gradeColor.copy(alpha = 0.22f),
+                                startAngle = -90f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                style = glowStroke
+                            )
+                            drawArc(
+                                color = gradeColor,
+                                startAngle = -90f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                style = stroke
+                            )
+                            if (animScore > 0.02f) {
+                                val tipAngleRad = (-90.0 + sweep) * (PI / 180.0)
+                                val tip = Offset(
+                                    center.x + radius * cos(tipAngleRad).toFloat(),
+                                    center.y + radius * sin(tipAngleRad).toFloat()
+                                )
+                                drawCircle(
+                                    color = gradeColor.copy(alpha = 0.36f),
+                                    radius = 5.5.dp.toPx(),
+                                    center = tip
+                                )
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    radius = 2.2.dp.toPx(),
+                                    center = tip
+                                )
+                            }
+                        }
                     }
                     Text(
                         text = "$animDisplayScore",
@@ -384,6 +438,17 @@ private fun HealthTrendSparklineSection(
     }
     val inspected = sessions.getOrNull(selectedIdx) ?: sessions.last()
     val dotCenterTint = MaterialTheme.colorScheme.surfaceContainer
+    val normalizedPoints = remember(sessions) {
+        val scores = sessions.map { (it.healthScore ?: 0).coerceIn(0, 100) }
+        val minScore = (scores.minOrNull() ?: 0).coerceAtMost(85)
+        val maxScore = (scores.maxOrNull() ?: 100).coerceAtLeast(minScore + 10)
+        val range = (maxScore - minScore).toFloat()
+        scores.mapIndexed { idx, score ->
+            val normX = if (scores.size == 1) 0.5f else idx.toFloat() / (scores.size - 1)
+            val normY = ((score - minScore).toFloat() / range).coerceIn(0f, 1f)
+            normX to normY
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -441,23 +506,21 @@ private fun HealthTrendSparklineSection(
                 val padY = 8.dp.toPx()
                 val plotW = (size.width - padX * 2f).coerceAtLeast(1f)
                 val plotH = (size.height - padY * 2f).coerceAtLeast(1f)
-                val scores = sessions.map { (it.healthScore ?: 0).coerceIn(0, 100) }
-                val minScore = (scores.minOrNull() ?: 0).coerceAtMost(85)
-                val maxScore = (scores.maxOrNull() ?: 100).coerceAtLeast(minScore + 10)
-                val range = (maxScore - minScore).toFloat()
-
-                val points = scores.mapIndexed { idx, score ->
-                    val x = if (scores.size == 1) padX + plotW / 2f else padX + (idx.toFloat() / (scores.size - 1)) * plotW
-                    val normY = ((score - minScore).toFloat() / range).coerceIn(0f, 1f)
-                    val y = padY + plotH * (1f - normY)
-                    Offset(x, y)
+                val points = normalizedPoints.map { (normX, normY) ->
+                    Offset(
+                        x = padX + normX * plotW,
+                        y = padY + plotH * (1f - normY)
+                    )
                 }
 
                 if (points.size >= 2) {
                     val linePath = Path().apply {
                         moveTo(points.first().x, points.first().y)
                         for (i in 1 until points.size) {
-                            lineTo(points[i].x, points[i].y)
+                            val prev = points[i - 1]
+                            val curr = points[i]
+                            val midX = (prev.x + curr.x) / 2f
+                            cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
                         }
                     }
                     val fillPath = Path().apply {
@@ -483,6 +546,13 @@ private fun HealthTrendSparklineSection(
 
                 points.forEachIndexed { idx, pt ->
                     val isSelected = idx == selectedIdx
+                    if (isSelected) {
+                        drawCircle(
+                            color = accentColor.copy(alpha = 0.24f),
+                            radius = 8.5.dp.toPx(),
+                            center = pt
+                        )
+                    }
                     drawCircle(
                         color = if (isSelected) accentColor else accentColor.copy(alpha = 0.7f),
                         radius = if (isSelected) 5.dp.toPx() else 3.dp.toPx(),

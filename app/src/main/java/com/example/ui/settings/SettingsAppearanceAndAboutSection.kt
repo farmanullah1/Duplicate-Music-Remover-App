@@ -102,6 +102,51 @@ internal fun SettingsAppearanceCard(
         DualThemePreviewCard(settings = settings)
         Spacer(Modifier.height(Spacing.sm))
 
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val activeLangTag = androidx.compose.runtime.remember(context) {
+            com.example.core.AppLocaleHelper.currentTag(context)
+        }
+        Text(
+            text = stringResource(R.string.settings_language_title),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = stringResource(R.string.settings_language_subtitle),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_language_row"),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            listOf(
+                com.example.core.AppLanguage.SYSTEM to R.string.settings_language_system,
+                com.example.core.AppLanguage.ENGLISH to R.string.settings_language_en,
+                com.example.core.AppLanguage.HINDI to R.string.settings_language_hi,
+                com.example.core.AppLanguage.SPANISH to R.string.settings_language_es
+            ).forEach { (lang, labelRes) ->
+                val selected = activeLangTag.equals(lang.tag, ignoreCase = true) ||
+                    (lang == com.example.core.AppLanguage.SYSTEM && activeLangTag.isBlank())
+                FilterChip(
+                    selected = selected,
+                    onClick = { com.example.core.AppLocaleHelper.applyLanguage(context, lang.tag) },
+                    label = { Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(selected),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_lang_${lang.name.lowercase()}")
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
+
         Text(stringResource(R.string.settings_theme_mode), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),

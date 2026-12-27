@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,13 +72,16 @@ import com.example.ui.components.TwoPaneSplitLayout
 import com.example.ui.components.safaiFilterChipBorder
 import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CatAudio
+import com.example.ui.theme.GlassSurfaceLevel
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalAccentPalette
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.Spacing
+import com.example.ui.theme.glassSpecularRim
 import com.example.ui.theme.heroBrushFor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,7 +98,15 @@ fun AiMusicStudioScreen(
     }
 ) {
     val context = LocalContext.current
+    val appContainer = (context.applicationContext as? SafaiApp)?.container
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val settings by (appContainer?.settingsRepository?.flow
+        ?.collectAsStateWithLifecycle(initialValue = com.example.data.settings.AppSettings())
+        ?: remember { mutableStateOf(com.example.data.settings.AppSettings()) })
+    var showAiConsentDialog by remember { mutableStateOf(false) }
+    var pendingSystemSoundType by remember { mutableStateOf<Int?>(null) }
+    var showWriteSettingsDialog by remember { mutableStateOf(false) }
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
 
     val exoPlayer = remember {
         runCatching {
@@ -143,8 +155,8 @@ fun AiMusicStudioScreen(
     BackHandler(onBack = onNavigateBack)
 
     SafaiScreenScaffold(
-        title = "Sound Studio",
-        subtitle = "Ringtone & lossless WAV synthesizer",
+        title = stringResource(R.string.studio_screen_title),
+        subtitle = stringResource(R.string.studio_screen_subtitle),
         onNavigateBack = onNavigateBack,
         error = uiState.errorState,
         onDismissError = { viewModel.clearError() },
@@ -160,6 +172,7 @@ fun AiMusicStudioScreen(
                     .crossfade(true)
                     .build()
             }
+            val studioArtGlass = GlassTokens.resolveStyle(GlassSurfaceLevel.Recessed)
             SafaiCard(brush = heroBrushFor(LocalAccentPalette.current, LocalIsDarkTheme.current)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -175,18 +188,25 @@ fun AiMusicStudioScreen(
                             model = studioArtReq,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .glassSpecularRim(
+                                    cornerRadius = GlassTokens.RecessedCornerRadius,
+                                    topColor = studioArtGlass.specularTopColor,
+                                    bottomColor = studioArtGlass.specularBottomColor,
+                                    topSheenAlpha = 0.16f
+                                )
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Ringtone & Sound Studio",
+                            text = stringResource(R.string.studio_hero_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                         Text(
-                            text = "100% offline DSP synthesizer. Prompt words shape scale, waveform, arpeggio speed, drums, and stereo depth—then export lossless WAVs.",
+                            text = stringResource(R.string.studio_hero_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.8f)
                         )
@@ -198,7 +218,7 @@ fun AiMusicStudioScreen(
         val promptCard: @Composable () -> Unit = {
             SafaiCard(tonal = true) {
                 Text(
-                    text = "Sound Prompt & Live Engine Mapping",
+                    text = stringResource(R.string.studio_prompt_card_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -212,7 +232,7 @@ fun AiMusicStudioScreen(
                         .heightIn(min = 84.dp)
                         .testTag("sound_studio_prompt_input"),
                     shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                    placeholder = { Text("Describe mood, waveform, dark/bright scale, no drums, 128 bpm...") },
+                    placeholder = { Text(stringResource(R.string.studio_prompt_hint)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -222,7 +242,7 @@ fun AiMusicStudioScreen(
                 Spacer(Modifier.height(Spacing.sm))
 
                 Text(
-                    text = "Active Synth Parameters",
+                    text = stringResource(R.string.studio_active_params_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -265,7 +285,7 @@ fun AiMusicStudioScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Use $promptBpm BPM",
+                                    text = stringResource(R.string.studio_use_bpm_chip, promptBpm),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -279,8 +299,41 @@ fun AiMusicStudioScreen(
 
                 Spacer(Modifier.height(Spacing.sm))
 
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        if (settings.cloudAiEnabled) {
+                            viewModel.suggestAiMood(appContainer?.geminiAdvisorService, onShowSnackbar)
+                        } else {
+                            showAiConsentDialog = true
+                        }
+                    },
+                    enabled = !uiState.isSuggestingAiMood,
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("sound_studio_ai_suggest_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (uiState.isSuggestingAiMood) R.string.studio_ai_suggest_running
+                            else R.string.studio_ai_suggest_btn
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.height(Spacing.sm))
+
                 Text(
-                    text = "Quick Sound Presets",
+                    text = stringResource(R.string.studio_quick_presets_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -325,7 +378,7 @@ fun AiMusicStudioScreen(
         val controlsCard: @Composable () -> Unit = {
             SafaiCard(tonal = true) {
                 Text(
-                    text = "Style & Synthesizer Controls",
+                    text = stringResource(R.string.studio_controls_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -345,7 +398,7 @@ fun AiMusicStudioScreen(
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(isSelected),
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -364,7 +417,7 @@ fun AiMusicStudioScreen(
                     ) {
                         Icon(Icons.Rounded.Speed, contentDescription = null, tint = CatAudio, modifier = Modifier.size(18.dp))
                         Text(
-                            text = "Tempo: ${uiState.bpm} BPM",
+                            text = stringResource(R.string.studio_tempo_label, uiState.bpm),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -372,11 +425,13 @@ fun AiMusicStudioScreen(
                         )
                     }
                     Text(
-                        text = when {
-                            uiState.bpm < 85 -> "Slow / Laid-back"
-                            uiState.bpm < 115 -> "Moderate Groove"
-                            else -> "High Energy"
-                        },
+                        text = stringResource(
+                            when {
+                                uiState.bpm < 85 -> R.string.studio_tempo_slow
+                                uiState.bpm < 115 -> R.string.studio_tempo_moderate
+                                else -> R.string.studio_tempo_fast
+                            }
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -403,7 +458,7 @@ fun AiMusicStudioScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     Text(
-                        text = "Duration",
+                        text = stringResource(R.string.studio_duration_label),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.CenterVertically)
@@ -429,7 +484,7 @@ fun AiMusicStudioScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "${dur}s",
+                                        text = stringResource(R.string.studio_duration_chip, dur),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (selected) CatAudio else MaterialTheme.colorScheme.onSurface,
@@ -444,7 +499,7 @@ fun AiMusicStudioScreen(
                 Spacer(Modifier.height(Spacing.md))
 
                 PrimaryButton(
-                    text = if (uiState.isGenerating) "Synthesizing Audio..." else "Synthesize Audio Loop",
+                    text = stringResource(if (uiState.isGenerating) R.string.studio_synthesize_running else R.string.studio_synthesize_btn),
                     onClick = {
                         runCatching { exoPlayer?.stop() }
                         isPlaying = false
@@ -471,9 +526,13 @@ fun AiMusicStudioScreen(
         val trackPreviewCard: @Composable (SynthesizedTrack) -> Unit = { track ->
             SoundTrackPreviewCard(
                 track = track,
+                trackTitleDraft = uiState.trackTitleDraft,
+                exportTarget = uiState.exportTarget,
                 isPlaying = isPlaying,
                 playbackPositionMs = playbackPositionMs,
                 durationMs = durationMs,
+                onTrackTitleChange = viewModel::setTrackTitleDraft,
+                onExportTargetChange = viewModel::setExportTarget,
                 onSeekRatio = { frac ->
                     if (durationMs > 0L) {
                         val target = (frac.coerceIn(0f, 1f) * durationMs).toLong()
@@ -489,6 +548,37 @@ fun AiMusicStudioScreen(
                 },
                 onSaveToDevice = {
                     viewModel.saveToDeviceLibrary(onShowSnackbar)
+                },
+                onShareTrack = {
+                    val shareResult = runCatching {
+                        val shareUri = androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            track.wavFile
+                        )
+                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "audio/wav"
+                            putExtra(android.content.Intent.EXTRA_STREAM, shareUri)
+                            putExtra(android.content.Intent.EXTRA_TITLE, uiState.trackTitleDraft.ifBlank { track.title })
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = android.content.Intent.createChooser(
+                            shareIntent,
+                            context.getString(R.string.studio_share_chooser_title)
+                        )
+                        context.startActivity(chooser)
+                    }
+                    if (shareResult.isFailure) {
+                        onShowSnackbar(context.getString(R.string.studio_share_failed))
+                    }
+                },
+                onSetAsSystemSound = { ringtoneType ->
+                    if (android.provider.Settings.System.canWrite(context)) {
+                        viewModel.setAsSystemSound(ringtoneType, onShowSnackbar)
+                    } else {
+                        pendingSystemSoundType = ringtoneType
+                        showWriteSettingsDialog = true
+                    }
                 }
             )
         }
@@ -528,6 +618,70 @@ fun AiMusicStudioScreen(
                     item { controlsCard() }
                     uiState.generatedTrack?.let { track -> item { trackPreviewCard(track) } }
                     item { Spacer(Modifier.height(Spacing.xxl)) }
+                }
+            }
+        )
+    }
+
+    if (showAiConsentDialog) {
+        com.example.ui.components.CloudAiConsentDialog(
+            featureTitle = stringResource(R.string.studio_ai_suggest_btn),
+            sharedDataSummary = "Your current text mood prompt is sent to Gemini only after you allow Cloud AI. No files or audio leave your device.",
+            onAllowAndContinue = {
+                showAiConsentDialog = false
+                coroutineScope.launch {
+                    appContainer?.settingsRepository?.update {
+                        it.copy(
+                            cloudAiEnabled = true,
+                            cloudAiConsentGrantedAtMs = System.currentTimeMillis()
+                        )
+                    }
+                    viewModel.suggestAiMood(appContainer?.geminiAdvisorService, onShowSnackbar)
+                }
+            },
+            onDismiss = { showAiConsentDialog = false }
+        )
+    }
+
+    if (showWriteSettingsDialog) {
+        com.example.ui.components.GlassDialog(
+            onDismissRequest = {
+                showWriteSettingsDialog = false
+                pendingSystemSoundType = null
+            },
+            title = stringResource(R.string.studio_ringtone_perm_title),
+            text = {
+                Text(
+                    text = stringResource(R.string.studio_ringtone_perm_body),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        showWriteSettingsDialog = false
+                        val intent = android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                            android.net.Uri.parse("package:${context.packageName}")
+                        )
+                        runCatching { context.startActivity(intent) }
+                            .onFailure { onShowSnackbar(context.getString(R.string.studio_ringtone_set_fail)) }
+                    },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.studio_ringtone_perm_open))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        showWriteSettingsDialog = false
+                        pendingSystemSoundType = null
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.home_cancel))
                 }
             }
         )

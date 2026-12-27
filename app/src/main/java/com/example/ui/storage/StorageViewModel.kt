@@ -17,6 +17,9 @@ import com.example.data.storage.StorageAnalyzer
 import com.example.data.storage.StorageIndex
 import com.example.data.storage.StorageIndexHolder
 import com.example.data.storage.StorageSort
+import com.example.data.settings.FolderColorTag
+import com.example.data.settings.PinnedFolder
+import com.example.data.settings.SettingsRepository
 import com.example.data.trash.RecycleBinManager
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -75,8 +79,14 @@ class StorageViewModel(
     private val computeStorageDiffUseCase: ComputeStorageDiffUseCase? = null,
     private val folderZipArchiver: FolderZipArchiver? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val stringResolver: StringResolver? = null
+    private val stringResolver: StringResolver? = null,
+    private val settingsRepository: SettingsRepository? = null
 ) : ViewModel() {
+
+    val pinnedFolders: StateFlow<List<PinnedFolder>> = (settingsRepository?.flow
+        ?.let { flow -> kotlinx.coroutines.flow.flow { flow.collect { emit(it.pinnedFolders) } } }
+        ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val stats: StateFlow<HomeStats?> = statsRepository?.stats?.stateIn(
         viewModelScope,
@@ -108,6 +118,16 @@ class StorageViewModel(
 
     init {
         refreshStorageDiff()
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                val savedSort = runCatching {
+                    StorageSort.valueOf(repo.flow.first().screenSortMemory.storageSort)
+                }.getOrNull()
+                if (savedSort != null) {
+                    _uiState.update { it.copy(sort = savedSort) }
+                }
+            }
+        }
     }
 
     private fun text(resId: Int, fallback: String, vararg args: Any): String =
@@ -217,6 +237,27 @@ class StorageViewModel(
 
     fun setSort(sort: StorageSort) {
         _uiState.update { it.copy(sort = sort) }
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updateScreenSortMemory { it.copy(storageSort = sort.name) }
+            }
+        }
+    }
+
+    fun togglePinnedFolder(path: String, label: String, colorHex: Long = FolderColorTag.TEAL.hex) {
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.togglePinnedFolder(path, label, colorHex)
+            }
+        }
+    }
+
+    fun updatePinnedFolderColor(path: String, colorHex: Long) {
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updatePinnedFolderColor(path, colorHex)
+            }
+        }
     }
 
     fun toggleNodeSelection(path: String) {

@@ -70,12 +70,26 @@ object CustomAccentColorMath {
 
     fun deriveDarkPrimaryArgb(baseArgb: Long): Long {
         val (h, s, v) = argbToHsv(baseArgb)
-        return hsvToArgb(h, s.coerceIn(0.28f, 0.78f), v.coerceAtLeast(0.84f))
+        val clampedS = s.coerceIn(0.28f, 0.78f)
+        var candidateV = v.coerceAtLeast(0.84f)
+        var candidate = hsvToArgb(h, clampedS, candidateV)
+        while (contrastRatio(bestOnColorArgb(candidate), candidate) < 4.5 && candidateV < 1.0f) {
+            candidateV = (candidateV + 0.04f).coerceAtMost(1.0f)
+            candidate = hsvToArgb(h, clampedS, candidateV)
+        }
+        return candidate
     }
 
     fun deriveLightPrimaryArgb(baseArgb: Long): Long {
         val (h, s, v) = argbToHsv(baseArgb)
-        return hsvToArgb(h, s.coerceIn(0.45f, 0.92f), v.coerceIn(0.32f, 0.54f))
+        val clampedS = s.coerceIn(0.45f, 0.92f)
+        var candidateV = v.coerceIn(0.32f, 0.54f)
+        var candidate = hsvToArgb(h, clampedS, candidateV)
+        while (contrastRatio(bestOnColorArgb(candidate), candidate) < 4.5 && candidateV > 0.14f) {
+            candidateV = (candidateV - 0.04f).coerceAtLeast(0.14f)
+            candidate = hsvToArgb(h, clampedS, candidateV)
+        }
+        return candidate
     }
 
     fun deriveSecondaryArgb(baseArgb: Long, isDark: Boolean): Long {

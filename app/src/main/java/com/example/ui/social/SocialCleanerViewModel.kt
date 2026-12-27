@@ -33,10 +33,47 @@ enum class SocialAppFilter(val label: String, val app: SocialApp?) {
     DEVICE_RECORDINGS("Recordings", SocialApp.DEVICE_RECORDINGS)
 }
 
+enum class SocialAgeFilter(val label: String, val minDays: Int) {
+    ALL("Any Age", 0),
+    OLDER_7D(">7d", 7),
+    OLDER_30D(">30d", 30),
+    OLDER_90D(">90d", 90)
+}
+
+enum class SocialAgeGroup(val label: String) {
+    TODAY("Today"),
+    THIS_WEEK("This Week"),
+    THIS_MONTH("This Month"),
+    OLDER("Older")
+}
+
+private const val DAY_MS = 86_400_000L
+
+fun classifySocialAgeGroup(modifiedMs: Long, nowMs: Long = System.currentTimeMillis()): SocialAgeGroup {
+    val ageDays = ((nowMs - modifiedMs).coerceAtLeast(0L) / DAY_MS).toInt()
+    return when {
+        ageDays < 1 -> SocialAgeGroup.TODAY
+        ageDays < 7 -> SocialAgeGroup.THIS_WEEK
+        ageDays < 30 -> SocialAgeGroup.THIS_MONTH
+        else -> SocialAgeGroup.OLDER
+    }
+}
+
+fun filterSocialItemsByAge(
+    items: List<SocialMediaItem>,
+    ageFilter: SocialAgeFilter,
+    nowMs: Long = System.currentTimeMillis()
+): List<SocialMediaItem> {
+    if (ageFilter == SocialAgeFilter.ALL) return items
+    val cutoffMs = ageFilter.minDays.toLong() * DAY_MS
+    return items.filter { (nowMs - it.modifiedMs).coerceAtLeast(0L) >= cutoffMs }
+}
+
 data class SocialCleanerUiState(
     val isScanning: Boolean = false,
     val result: SocialScanResult? = null,
     val appFilter: SocialAppFilter = SocialAppFilter.ALL,
+    val ageFilter: SocialAgeFilter = SocialAgeFilter.ALL,
     val selectedCategory: SocialCategory? = null,
     val isPurging: Boolean = false,
     val statusMessage: String? = null
@@ -92,8 +129,18 @@ class SocialCleanerViewModel(
         _uiState.update { it.copy(appFilter = filter) }
     }
 
+    fun setAgeFilter(filter: SocialAgeFilter) {
+        _uiState.update { it.copy(ageFilter = filter) }
+    }
+
     fun resetFilters() {
-        _uiState.update { it.copy(appFilter = SocialAppFilter.ALL, selectedCategory = null) }
+        _uiState.update {
+            it.copy(
+                appFilter = SocialAppFilter.ALL,
+                ageFilter = SocialAgeFilter.ALL,
+                selectedCategory = null
+            )
+        }
     }
 
     fun selectCategory(cat: SocialCategory?) {
@@ -103,8 +150,9 @@ class SocialCleanerViewModel(
     fun filteredSummaryFor(cat: SocialCategory): SocialCategorySummary {
         val summary = _uiState.value.result?.categories?.get(cat)
             ?: return SocialCategorySummary(cat, 0L, 0, emptyList())
-        val targetApp = _uiState.value.appFilter.app ?: return summary
-        val items = summary.items.filter { it.app == targetApp }
+        val targetApp = _uiState.value.appFilter.app
+        val byApp = if (targetApp == null) summary.items else summary.items.filter { it.app == targetApp }
+        val items = filterSocialItemsByAge(byApp, _uiState.value.ageFilter)
         return SocialCategorySummary(
             category = cat,
             totalBytes = items.sumOf { it.sizeBytes },

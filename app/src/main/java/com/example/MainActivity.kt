@@ -42,6 +42,10 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.example.core.AppLocaleHelper.wrapContext(newBase))
+    }
+
     companion object {
         const val EXTRA_ROUTE = "route"
         const val LEGACY_EXTRA_ROUTE = "launch_route"

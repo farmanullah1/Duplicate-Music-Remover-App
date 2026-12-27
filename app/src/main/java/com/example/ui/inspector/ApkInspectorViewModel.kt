@@ -36,6 +36,8 @@ enum class ApkInspectorFilter(val label: String) {
     ARCHIVES("Archives"),
     DUPLICATE_DOWNLOADS("Duplicate DLs"),
     DUPLICATE_VERSIONS("Old APKs"),
+    ALREADY_INSTALLED("Installed"),
+    HIGH_RISK("High Risk"),
     CORRUPT("Corrupt APKs")
 }
 
@@ -114,7 +116,12 @@ class ApkInspectorViewModel(
                     duplicateApkBytes = filteredApks.filter { it.isSupersededDuplicate || it.isCorrupt }.sumOf { it.sizeBytes },
                     totalReclaimableBytes = filteredApks.sumOf { it.sizeBytes } + filteredDownloads.sumOf { it.sizeBytes },
                     archivesCount = filteredDownloads.count { it.isArchive },
-                    duplicateDownloadsCount = filteredDownloads.count { it.isDuplicateDownload }
+                    duplicateDownloadsCount = filteredDownloads.count { it.isDuplicateDownload },
+                    highRiskApkCount = filteredApks.count { it.riskLevel == com.example.data.inspector.ApkRiskLevel.HIGH },
+                    installedApkCount = filteredApks.count {
+                        it.installRelation == com.example.data.inspector.ApkInstallRelation.SAME_VERSION ||
+                            it.installRelation == com.example.data.inspector.ApkInstallRelation.OLDER_THAN_INSTALLED
+                    }
                 )
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -184,7 +191,12 @@ class ApkInspectorViewModel(
                     duplicateApkBytes = filteredApks.filter { it.isSupersededDuplicate || it.isCorrupt }.sumOf { it.sizeBytes },
                     totalReclaimableBytes = filteredApks.sumOf { it.sizeBytes } + filteredDownloads.sumOf { it.sizeBytes },
                     archivesCount = filteredDownloads.count { it.isArchive },
-                    duplicateDownloadsCount = filteredDownloads.count { it.isDuplicateDownload }
+                    duplicateDownloadsCount = filteredDownloads.count { it.isDuplicateDownload },
+                    highRiskApkCount = filteredApks.count { it.riskLevel == com.example.data.inspector.ApkRiskLevel.HIGH },
+                    installedApkCount = filteredApks.count {
+                        it.installRelation == com.example.data.inspector.ApkInstallRelation.SAME_VERSION ||
+                            it.installRelation == com.example.data.inspector.ApkInstallRelation.OLDER_THAN_INSTALLED
+                    }
                 )
                 val validPaths = (filteredApks.map { it.path } + filteredDownloads.map { it.path }).toSet()
                 _selectedPaths.value = _selectedPaths.value.intersect(validPaths)

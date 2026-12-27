@@ -245,7 +245,7 @@ fun StorageVisualizationDashboard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Storage Breakdown",
+                            text = androidx.compose.ui.res.stringResource(com.example.R.string.storage_viz_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -253,7 +253,11 @@ fun StorageVisualizationDashboard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${Formatters.formatBytes(usedBytes)} used of ${Formatters.formatBytes(totalBytes)}",
+                            text = androidx.compose.ui.res.stringResource(
+                                com.example.R.string.storage_viz_used_of,
+                                Formatters.formatBytes(usedBytes),
+                                Formatters.formatBytes(totalBytes)
+                            ),
                             style = MonoMetricStyle.copy(fontSize = 11.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -268,7 +272,7 @@ fun StorageVisualizationDashboard(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                 ) {
                     Text(
-                        text = "${(usedFraction * 100).toInt()}% Used",
+                        text = androidx.compose.ui.res.stringResource(com.example.R.string.storage_viz_percent_used, (usedFraction * 100).toInt()),
                         style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -352,19 +356,27 @@ fun StorageVisualizationDashboard(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                    Text(
-                                        text = String.format(Locale.US, "%.1f%% of disk", selectedSlice.fractionOfTotal * 100),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = selectedSlice.color,
-                                        maxLines = 1
-                                    )
+                                        Text(
+                                            text = androidx.compose.ui.res.stringResource(
+                                                com.example.R.string.storage_viz_percent_disk,
+                                                selectedSlice.fractionOfTotal * 100
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = selectedSlice.color,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    val countText = if (selectedSlice.count > 0) {
+                                        androidx.compose.ui.res.stringResource(com.example.R.string.storage_viz_files_count, selectedSlice.count)
+                                    } else {
+                                        androidx.compose.ui.res.stringResource(com.example.R.string.storage_viz_system_partition)
                                     }
                                     Text(
-                                        text = "${Formatters.formatBytes(selectedSlice.bytes)} · ${if (selectedSlice.count > 0) "${selectedSlice.count} files" else "System Partition"}",
+                                        text = "${Formatters.formatBytes(selectedSlice.bytes)} · $countText",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -382,7 +394,11 @@ fun StorageVisualizationDashboard(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Duplicates", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    Text(
+                                        androidx.compose.ui.res.stringResource(com.example.R.string.storage_viz_duplicates_btn),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
                                     Spacer(Modifier.width(4.dp))
                                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp))
                                 }

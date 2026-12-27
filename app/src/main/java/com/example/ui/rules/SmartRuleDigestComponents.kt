@@ -205,123 +205,117 @@ internal fun PendingRuleDigestCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RuleMatchedFilesSheet(
+internal fun RuleMatchedFilesContent(
     rule: SmartRuleEntity,
     matchResult: SmartRuleMatchResult,
     isBusy: Boolean,
     onRunRule: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val action = runCatching { RuleActionType.valueOf(rule.actionType) }.getOrDefault(RuleActionType.RECYCLE_BIN)
     val nowMs = remember(matchResult) { System.currentTimeMillis() }
     val visibleFiles = remember(matchResult) { matchResult.matchedFiles.take(100) }
 
-    GlassBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("rule_matches_sheet")
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        Column(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            IconBadge(Icons.Rounded.Visibility, MaterialTheme.colorScheme.primary)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.rules_matches_sheet_title, matchResult.matchedFiles.size),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(
+                        R.string.rules_matches_sheet_subtitle,
+                        rule.name,
+                        Formatters.formatBytes(matchResult.totalBytes),
+                        action.label
+                    ),
+                    style = MonoMetricStyle.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Spacing.lg)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                .heightIn(max = 360.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(vertical = 2.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                IconBadge(Icons.Rounded.Visibility, MaterialTheme.colorScheme.primary)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.rules_matches_sheet_title, matchResult.matchedFiles.size),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.rules_matches_sheet_subtitle,
-                            rule.name,
-                            Formatters.formatBytes(matchResult.totalBytes),
-                            action.label
-                        ),
-                        style = MonoMetricStyle.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(vertical = 2.dp)
-            ) {
-                items(visibleFiles, key = { it.path }) { file ->
-                    val ageDays = ((nowMs - file.modifiedMs).coerceAtLeast(0L) / 86_400_000L).toInt()
-                    Surface(
-                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
+            items(visibleFiles, key = { it.path }) { file ->
+                val ageDays = ((nowMs - file.modifiedMs).coerceAtLeast(0L) / 86_400_000L).toInt()
+                Surface(
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = file.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = file.folder.ifBlank { file.path },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = Formatters.formatBytes(file.sizeBytes),
-                                    style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = stringResource(R.string.rules_matches_age_days, ageDays),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = file.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = file.folder.ifBlank { file.path },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = Formatters.formatBytes(file.sizeBytes),
+                                style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.rules_matches_age_days, ageDays),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
+        }
 
-            if (matchResult.matchedFiles.size > visibleFiles.size) {
-                Text(
-                    text = stringResource(R.string.rules_matches_showing_cap, visibleFiles.size, matchResult.matchedFiles.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        if (matchResult.matchedFiles.size > visibleFiles.size) {
+            Text(
+                text = stringResource(R.string.rules_matches_showing_cap, visibleFiles.size, matchResult.matchedFiles.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            if (onDismiss != null) {
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
@@ -331,28 +325,54 @@ internal fun RuleMatchedFilesSheet(
                 ) {
                     Text(stringResource(R.string.action_close), maxLines = 1)
                 }
-                Button(
-                    onClick = onRunRule,
-                    enabled = !isBusy && matchResult.matchedFiles.isNotEmpty(),
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    colors = if (action == RuleActionType.DELETE_PERMANENT) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        )
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .heightIn(min = 48.dp)
-                        .testTag("rule_matches_run_btn")
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.action_clean_now), maxLines = 1)
-                }
+            }
+            Button(
+                onClick = onRunRule,
+                enabled = !isBusy && matchResult.matchedFiles.isNotEmpty(),
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                colors = if (action == RuleActionType.DELETE_PERMANENT) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
+                modifier = Modifier
+                    .weight(if (onDismiss != null) 1.3f else 1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("rule_matches_run_btn")
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.action_clean_now), maxLines = 1)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RuleMatchedFilesSheet(
+    rule: SmartRuleEntity,
+    matchResult: SmartRuleMatchResult,
+    isBusy: Boolean,
+    onRunRule: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    GlassBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("rule_matches_sheet")
+    ) {
+        RuleMatchedFilesContent(
+            rule = rule,
+            matchResult = matchResult,
+            isBusy = isBusy,
+            onRunRule = onRunRule,
+            onDismiss = onDismiss,
+            modifier = Modifier
+                .padding(Spacing.lg)
+                .navigationBarsPadding()
+        )
     }
 }

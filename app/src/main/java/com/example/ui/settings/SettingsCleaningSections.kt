@@ -99,7 +99,7 @@ internal fun CleaningSettingsCard(
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -138,7 +138,7 @@ internal fun CleaningSettingsCard(
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(active),
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -191,7 +191,7 @@ internal fun CleaningSettingsCard(
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -212,7 +212,7 @@ internal fun CleaningSettingsCard(
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -247,7 +247,7 @@ internal fun CleaningSettingsCard(
                                 colors = safaiFilterChipColors(),
                                 border = safaiFilterChipBorder(selected),
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                                modifier = Modifier.heightIn(min = 40.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                     }
@@ -368,7 +368,7 @@ internal fun AutoCleanRulesCard(
                                 colors = safaiFilterChipColors(),
                                 border = safaiFilterChipBorder(selected),
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                                modifier = Modifier.heightIn(min = 40.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                     }
@@ -390,7 +390,7 @@ internal fun AutoCleanRulesCard(
                             colors = safaiFilterChipColors(),
                             border = safaiFilterChipBorder(selected),
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -487,7 +487,7 @@ internal fun SavingsGoalSettingsCard(
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -565,11 +565,42 @@ internal fun VaultDisguiseCard(
                 } else {
                     stringResource(R.string.vault_backup_never_short)
                 }
-                Text(
-                    text = stringResource(R.string.vault_backup_cadence_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                val nowMs = System.currentTimeMillis()
+                val backupHealthRes = when {
+                    settings.isVaultBackupOverdue(nowMs) -> R.string.vault_backup_status_overdue
+                    settings.hasNewVaultItemsSinceBackup -> R.string.vault_backup_status_new_items
+                    else -> R.string.vault_backup_status_healthy
+                }
+                val backupHealthColor = when {
+                    settings.isVaultBackupOverdue(nowMs) -> Danger
+                    settings.hasNewVaultItemsSinceBackup -> MaterialTheme.colorScheme.tertiary
+                    else -> Success
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.vault_backup_cadence_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = backupHealthColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier.testTag("vault_backup_health_badge")
+                    ) {
+                        Text(
+                            text = stringResource(backupHealthRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = backupHealthColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.vault_backup_cadence_sub, statusLabel),
                     style = MaterialTheme.typography.labelSmall,

@@ -44,8 +44,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.core.Formatters
 import com.example.ui.components.SafaiCard
 import com.example.ui.theme.GlassTokens
@@ -63,6 +67,17 @@ import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.example.ui.components.safaiFilterChipBorder
+import com.example.ui.components.safaiFilterChipColors
+import com.example.util.AudioSynthesizer
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SoundTrackPreviewCard(
     track: SynthesizedTrack,
@@ -72,7 +87,13 @@ internal fun SoundTrackPreviewCard(
     onSeekRatio: (Float) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSaveToDevice: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trackTitleDraft: String = "",
+    exportTarget: AudioSynthesizer.SoundExportTarget = AudioSynthesizer.SoundExportTarget.RINGTONES,
+    onTrackTitleChange: (String) -> Unit = {},
+    onExportTargetChange: (AudioSynthesizer.SoundExportTarget) -> Unit = {},
+    onShareTrack: () -> Unit = {},
+    onSetAsSystemSound: (Int) -> Unit = {}
 ) {
     val effectiveDurationMs = durationMs.coerceAtLeast(track.durationSeconds * 1000L)
     SafaiCard(
@@ -105,7 +126,7 @@ internal fun SoundTrackPreviewCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = track.title,
+                        text = trackTitleDraft.ifBlank { track.title },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -133,7 +154,7 @@ internal fun SoundTrackPreviewCard(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(12.dp))
-                        Text("Saved", style = MaterialTheme.typography.labelSmall, color = Success, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.studio_track_saved), style = MaterialTheme.typography.labelSmall, color = Success, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -147,7 +168,58 @@ internal fun SoundTrackPreviewCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(Modifier.height(Spacing.md))
+        Spacer(Modifier.height(Spacing.sm))
+
+        OutlinedTextField(
+            value = trackTitleDraft,
+            onValueChange = onTrackTitleChange,
+            singleLine = true,
+            label = { Text(stringResource(R.string.studio_title_input_label)) },
+            placeholder = { Text(stringResource(R.string.studio_title_input_hint)) },
+            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sound_studio_title_input")
+        )
+
+        Spacer(Modifier.height(Spacing.sm))
+
+        Text(
+            text = stringResource(R.string.studio_export_target_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            listOf(
+                AudioSynthesizer.SoundExportTarget.RINGTONES to R.string.studio_target_ringtones,
+                AudioSynthesizer.SoundExportTarget.NOTIFICATIONS to R.string.studio_target_notifications,
+                AudioSynthesizer.SoundExportTarget.MUSIC to R.string.studio_target_music
+            ).forEach { (target, labelRes) ->
+                val selected = exportTarget == target
+                FilterChip(
+                    selected = selected,
+                    onClick = { onExportTargetChange(target) },
+                    label = { Text(stringResource(labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(selected),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("sound_studio_target_${target.name.lowercase()}")
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
 
         InteractiveSynthWaveform(
             isPlaying = isPlaying,
@@ -172,7 +244,7 @@ internal fun SoundTrackPreviewCard(
             ) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    contentDescription = stringResource(if (isPlaying) R.string.compare_pause else R.string.compare_play),
                     tint = MaterialTheme.colorScheme.onPrimary
                 )
             }
@@ -188,22 +260,85 @@ internal fun SoundTrackPreviewCard(
                     Text(durStr, style = MonoMetricStyle.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
 
+        Spacer(Modifier.height(Spacing.xs))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
             OutlinedButton(
                 onClick = onSaveToDevice,
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 enabled = !track.isSavedToDevice,
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("sound_studio_save_wav_btn")
             ) {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = "Save WAV",
+                    text = stringResource(R.string.studio_track_save_wav),
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            OutlinedButton(
+                onClick = onShareTrack,
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("sound_studio_share_wav_btn")
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.studio_share_wav_btn),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = { onSetAsSystemSound(android.media.RingtoneManager.TYPE_RINGTONE) },
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("sound_studio_set_ringtone_btn")
+            ) {
+                Text(
+                    text = stringResource(R.string.studio_set_ringtone_btn),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = { onSetAsSystemSound(android.media.RingtoneManager.TYPE_NOTIFICATION) },
+                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("sound_studio_set_notification_btn")
+            ) {
+                Text(
+                    text = stringResource(R.string.studio_set_notification_btn),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (exportTarget != AudioSynthesizer.SoundExportTarget.MUSIC) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                text = stringResource(R.string.studio_ringtone_tip),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -236,6 +371,9 @@ internal fun InteractiveSynthWaveform(
     val inactiveWaveColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val clampedProgress = progressRatio.coerceIn(0f, 1f)
 
+    val waveformCd = stringResource(R.string.studio_waveform_cd)
+    val waveformState = stringResource(R.string.studio_waveform_state, (clampedProgress * 100).toInt())
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -257,8 +395,8 @@ internal fun InteractiveSynthWaveform(
                 }
             }
             .semantics {
-                contentDescription = "Audio playback waveform scrubber"
-                stateDescription = "${(clampedProgress * 100).toInt()} percent played"
+                contentDescription = waveformCd
+                stateDescription = waveformState
                 setProgress { target ->
                     if (enabled) {
                         onSeek(target.coerceIn(0f, 1f))
@@ -294,6 +432,34 @@ internal fun InteractiveSynthWaveform(
                     topLeft = Offset(x, y),
                     size = Size(barWidth, h),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                )
+            }
+
+            if (clampedProgress > 0.005f || isPlaying) {
+                val headX = (clampedProgress * totalWidth).coerceIn(2.dp.toPx(), (totalWidth - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
+                drawLine(
+                    color = activeWaveColor.copy(alpha = 0.35f),
+                    start = Offset(headX, 2.dp.toPx()),
+                    end = Offset(headX, canvasHeight - 2.dp.toPx()),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.9f),
+                    start = Offset(headX, 4.dp.toPx()),
+                    end = Offset(headX, canvasHeight - 4.dp.toPx()),
+                    strokeWidth = 1.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawCircle(
+                    color = activeWaveColor.copy(alpha = 0.35f),
+                    radius = 5.5.dp.toPx(),
+                    center = Offset(headX, canvasHeight / 2f)
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(headX, canvasHeight / 2f)
                 )
             }
         }

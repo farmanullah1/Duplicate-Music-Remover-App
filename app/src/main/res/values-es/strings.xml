@@ -1,0 +1,679 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Safai</string>
+
+    <!-- Navigation -->
+    <string name="tab_home">Inicio</string>
+    <string name="tab_duplicates">Duplicados</string>
+    <string name="tab_junk">Basura</string>
+    <string name="tab_storage">Almacenamiento</string>
+    <string name="tab_settings">Ajustes</string>
+
+    <!-- Common Actions -->
+    <string name="action_close">Cerrar</string>
+    <string name="action_selected">Seleccionado</string>
+    <string name="action_scan_now">Escanear ahora</string>
+    <string name="home_cancel">Cancelar</string>
+    <string name="home_later">Más tarde</string>
+
+    <!-- Home Hero & Presets -->
+    <string name="home_scan_hero_title">Escaneo de almacenamiento</string>
+    <string name="home_scan_hero_never">Sin escaneos todavía</string>
+    <string name="home_scan_hero_last">Último escaneo %1$s</string>
+    <string name="home_scan_button">Escanear ahora</string>
+    <string name="home_scan_again">Escanear de nuevo</string>
+    <string name="home_scan_completed">Escaneo completado</string>
+    <string name="home_review_duplicates">Revisar duplicados</string>
+    <string name="home_retry_scan">Reintentar escaneo</string>
+    <string name="home_scan_presets_label">Ajustes guardados</string>
+    <string name="home_scan_preset_add">+ Preajuste</string>
+    <string name="home_scan_preset_dialog_title">Guardar preajuste</string>
+    <string name="home_scan_preset_name_label">Nombre del preajuste</string>
+    <string name="home_scan_preset_name_hint">p. ej. Vídeos grandes</string>
+    <string name="home_scan_preset_min_size">Tamaño mín. (KB)</string>
+    <string name="home_scan_preset_eco">Modo Eco de batería</string>
+    <string name="home_scan_preset_save">Guardar</string>
+    <string name="home_scan_preset_saved">Preajuste \'%1$s\' guardado</string>
+    <string name="home_scan_preset_deleted">Preajuste \'%1$s\' eliminado</string>
+    <string name="home_scan_preset_delete_cd">Eliminar preajuste %1$s</string>
+
+    <!-- Explorer & Pinned Folders -->
+    <string name="explorer_search_hint">Buscar: videos &gt; 50mb, pdf older than 30d</string>
+    <string name="explorer_search_clear">Borrar búsqueda</string>
+    <string name="explorer_pinned_folders">Carpetas fijadas</string>
+    <string name="explorer_pin_folder">Fijar carpeta</string>
+    <string name="explorer_unpin_folder">Desfijar carpeta</string>
+    <string name="explorer_pin_color_title">Color de etiqueta</string>
+    <string name="explorer_no_matches">Ningún archivo o carpeta coincide con el filtro.</string>
+    <string name="explorer_pinned_added">%1$s fijada</string>
+    <string name="explorer_pinned_removed">%1$s desfijada</string>
+
+    <!-- Settings & Language -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_section_appearance">Apariencia</string>
+    <string name="settings_theme_mode">Modo de tema</string>
+    <string name="settings_language_title">Idioma de la app</string>
+    <string name="settings_language_subtitle">Se aplica al instante en todo Safai</string>
+    <string name="settings_language_system">Sistema</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_hi">हिन्दी</string>
+    <string name="settings_language_es">Español</string>
+
+    <!-- Vault Backup Health -->
+    <string name="vault_backup_status_healthy">Copia saludable</string>
+    <string name="vault_backup_status_overdue">Copia pendiente</string>
+    <string name="vault_backup_status_new_items">Nuevos elementos sin copia</string>
+
+    <!-- Sound Studio -->
+    <string name="studio_screen_title">Sound Studio</string>
+    <string name="studio_screen_subtitle">Crea tonos y notificaciones personalizados</string>
+    <string name="studio_title_input_label">Nombre de pista / exportación</string>
+    <string name="studio_title_input_hint">p. ej. Brisa Matinal</string>
+    <string name="studio_export_target_label">Destino</string>
+    <string name="studio_target_ringtones">Tonos</string>
+    <string name="studio_target_notifications">Notificaciones</string>
+    <string name="studio_target_music">Música</string>
+    <string name="studio_share_wav_btn">Compartir WAV</string>
+    <string name="studio_share_chooser_title">Compartir clip de Sound Studio</string>
+    <string name="studio_share_failed">No se pudo compartir el clip</string>
+    <string name="studio_saved_to_collection">¡\'%1$s.wav\' guardado en %2$s!</string>
+    <string name="studio_export_failed">No se pudo exportar el clip</string>
+    <string name="studio_ai_suggest_btn">Sugerencia IA</string>
+    <string name="studio_ai_suggest_running">Pensando…</string>
+    <string name="studio_ai_suggest_applied">Ambiente IA aplicado: %1$s (%2$d BPM)</string>
+    <string name="studio_ai_suggest_fallback">Preajustes sin conexión listos — IA no disponible.</string>
+    <string name="studio_set_ringtone_btn">Poner como tono</string>
+    <string name="studio_set_notification_btn">Poner como notificación</string>
+    <string name="studio_ringtone_perm_title">¿Permitir modificar ajustes del sistema?</string>
+    <string name="studio_ringtone_perm_body">Para establecer tu clip directamente como tono o sonido de notificación, Android requiere el permiso opcional \"Modificar ajustes del sistema\". También puedes guardar el WAV y elegirlo manualmente sin permisos extra.</string>
+    <string name="studio_ringtone_perm_open">Abrir ajustes</string>
+    <string name="studio_ringtone_set_ok">¡\'%1$s\' establecido como %2$s predeterminado!</string>
+    <string name="studio_ringtone_set_fail">No se pudo cambiar el sonido predeterminado. El WAV guardado sigue disponible en Ajustes.</string>
+    <string name="studio_sound_type_ringtone">tono</string>
+    <string name="studio_sound_type_notification">notificación</string>
+
+    <!-- Core Tabs & Safety Screens -->
+    <string name="tab_clean">Limpiar</string>
+    <string name="tab_tools">Herramientas</string>
+    <string name="tab_studio">Sound Studio</string>
+    <string name="vault_title">Bóveda privada</string>
+    <string name="recycle_bin_title">Papelera</string>
+    <string name="recycle_bin_restore">Restaurar</string>
+    <string name="recycle_bin_empty_btn">Vaciar papelera</string>
+
+    <!-- Wave 12: Common Actions -->
+    <string name="action_save">Guardar</string>
+    <string name="action_delete">Eliminar</string>
+
+    <!-- Wave 12: Duplicates Swipe-to-Triage Deck -->
+    <string name="dup_mode_list">Vista de lista</string>
+    <string name="dup_mode_deck">Tarjetas deslizables</string>
+    <string name="dup_deck_complete_title">Revisión completada</string>
+    <string name="dup_deck_complete_body">%1$d conjunto(s) de duplicados revisados.</string>
+    <string name="dup_deck_review_again">Revisar de nuevo</string>
+    <string name="dup_deck_progress">Grupo %1$d de %2$d</string>
+    <string name="dup_deck_swipe_hint_cd">Desliza a la derecha para conservar todas las copias o a la izquierda para enviar las extras a la Papelera</string>
+    <string name="dup_deck_stamp_trash">ENVIAR EXTRAS</string>
+    <string name="dup_deck_stamp_keep">CONSERVAR TODO</string>
+    <string name="dup_deck_hint">Izquierda: borrar extras · derecha: conservar todo</string>
+    <string name="dup_deck_trash_extras">Borrar extras</string>
+    <string name="dup_deck_not_dup_cd">Ignorar par — no es duplicado</string>
+    <string name="dup_deck_keep_all">Conservar todo</string>
+    <string name="dup_deck_save_amount">Ahorra %1$s</string>
+    <string name="dup_deck_keeper_badge">ORIGINAL</string>
+    <string name="dup_deck_copy_badge">COPIA %1$d</string>
+    <string name="dup_deck_more_copies">+%1$d copia(s) más en este grupo</string>
+    <string name="dup_deck_open_compare">Comparar</string>
+    <string name="dup_deck_recommended_label">Se conserva la copia recomendada</string>
+
+    <!-- Wave 12: Private Vault Folders, Search & Encrypted Notes -->
+    <string name="vault_search_placeholder">Buscar archivos, carpetas o notas cifradas…</string>
+    <string name="vault_search_clear_cd">Borrar búsqueda de Bóveda</string>
+    <string name="vault_folder_all">Todo</string>
+    <string name="vault_notes_chip">Notas (%1$d)</string>
+    <string name="vault_new_folder_btn">+ Carpeta</string>
+    <string name="vault_new_note_btn">+ Nota</string>
+    <string name="vault_note_delete_cd">Eliminar nota cifrada</string>
+    <string name="vault_create_folder_title">Crear carpeta en Bóveda</string>
+    <string name="vault_folder_name_label">Nombre de la carpeta</string>
+    <string name="vault_folder_color_label">Color de etiqueta</string>
+    <string name="vault_create_btn">Crear</string>
+    <string name="vault_note_new_title">Nueva nota cifrada</string>
+    <string name="vault_note_edit_title">Editar nota cifrada</string>
+    <string name="vault_note_encryption_hint">Cifrada localmente con AES-256-GCM dentro de tu Bóveda privada.</string>
+    <string name="vault_note_title_label">Título de la nota</string>
+    <string name="vault_note_body_label">Contenido secreto</string>
+    <string name="vault_note_folder_label">Carpeta (opcional)</string>
+    <string name="vault_folder_none">Sin carpeta</string>
+    <string name="vault_move_folder_title">Mover a carpeta</string>
+    <string name="vault_move_btn">Mover</string>
+    <string name="vault_notes_empty_title">Sin notas cifradas aún</string>
+    <string name="vault_notes_empty_body">Guarda códigos de recuperación, claves o apuntes privados cifrados sin conexión en tu Bóveda.</string>
+    <string name="vault_notes_section_title">Notas cifradas (%1$d)</string>
+    <string name="vault_note_deleted_snack">Nota cifrada eliminada</string>
+    <string name="vault_note_saved_snack">Nota cifrada guardada</string>
+    <string name="vault_folder_created_snack">Carpeta \'%1$s\' creada</string>
+    <string name="vault_delete_folder_title">¿Eliminar carpeta \'%1$s\'?</string>
+    <string name="vault_delete_folder_body">Los archivos y notas seguirán cifrados en tu Bóveda y quedarán sin carpeta.</string>
+    <string name="vault_folder_deleted_snack">Carpeta \'%1$s\' eliminada</string>
+    <string name="vault_item_moved_snack">Elemento movido a la carpeta</string>
+
+    <!-- Wave 12: Storage Forecast & Category Trends -->
+    <string name="forecast_status_critical">CRÍTICO</string>
+    <string name="forecast_status_warning">AVISO</string>
+    <string name="forecast_status_good">BIEN</string>
+    <string name="forecast_status_excellent">SALUDABLE</string>
+    <string name="forecast_confidence_high">Medido</string>
+    <string name="forecast_confidence_medium">Plazo corto</string>
+    <string name="forecast_confidence_estimate">Estimación</string>
+    <string name="forecast_days_value">~%1$d días</string>
+    <string name="forecast_stable_value">Estable</string>
+    <string name="forecast_full_date_label">Lleno aprox. el %1$s</string>
+    <string name="forecast_chart_cd">Gráfico de proyección de almacenamiento: %1$d%% usado hoy y %2$s proyectado en 30 días</string>
+    <string name="forecast_card_title">Pronóstico de espacio</string>
+    <string name="forecast_metric_days">Hasta llenarse</string>
+    <string name="forecast_metric_velocity">Ritmo diario</string>
+    <string name="forecast_metric_available">Disponible</string>
+    <string name="forecast_current_pct">%1$s (%2$d%%)</string>
+    <string name="forecast_30d_est">+30d: %1$s</string>
+    <string name="forecast_axis_past">-30d</string>
+    <string name="forecast_axis_today">Hoy</string>
+    <string name="forecast_axis_future">+30d</string>
+    <string name="forecast_category_trends_title">Tendencias por categoría</string>
+    <string name="forecast_tip_critical">El almacenamiento está casi lleno. Ejecuta Limpieza Inteligente o comprime vídeos grandes.</string>
+    <string name="forecast_tip_warning">El uso está creciendo rápido. Revisa duplicados y descargas antiguas para liberar margen.</string>
+    <string name="forecast_tip_healthy">Tienes buen margen libre. Los escaneos semanales ayudan a detectar picos a tiempo.</string>
+
+    <!-- Wave 12: Batch Compression Presets & Queue -->
+    <string name="compress_saved_presets_title">Preajustes guardados</string>
+    <string name="compress_delete_preset_cd">Eliminar preajuste %1$s</string>
+    <string name="compress_save_preset_btn">+ Guardar</string>
+    <string name="compress_save_preset_dialog_title">Guardar preajuste de compresión</string>
+    <string name="compress_save_preset_dialog_body">Guarda la configuración actual (WebP %1$d%% · %2$s) para reutilizarla con un toque.</string>
+    <string name="compress_preset_name_label">Nombre del preajuste</string>
+    <string name="compress_queue_title">Cola de compresión (%1$d/%2$d)</string>
+    <string name="compress_queue_saved_summary">%1$s ahorrado hasta ahora</string>
+    <string name="compress_queue_dismiss_cd">Ocultar estado de la cola</string>
+    <string name="compress_status_skipped">Omitido</string>
+    <string name="compress_status_failed">Falló</string>
+    <string name="compress_status_queued">En cola</string>
+    <string name="compress_queue_more_items">+%1$d elemento(s) más en cola</string>
+    <string name="compress_queue_retry_btn">Reintentar %1$d fallido(s)</string>
+
+    <!-- Wave 13: Recycle Bin Search, Sort & Expiry Alerts -->
+    <string name="recycle_summary_line">%1$d archivos · %2$s</string>
+    <string name="recycle_action_timeline">Historial de limpieza</string>
+    <string name="recycle_action_export_zip">Exportar archivo ZIP</string>
+    <string name="recycle_action_exporting">Exportando ZIP…</string>
+    <string name="recycle_filter_all">Todo</string>
+    <string name="recycle_expiring_banner_title">%1$d elemento(s) vencen en %2$d días</string>
+    <string name="recycle_expiring_banner_body">%1$s se eliminará automáticamente si no se restaura.</string>
+    <string name="recycle_expiring_review_btn">Revisar</string>
+    <string name="recycle_search_placeholder">Buscar archivo o carpeta eliminada…</string>
+    <string name="recycle_search_clear_cd">Borrar búsqueda de Papelera</string>
+    <string name="recycle_sort_expiring">Próximos a vencer</string>
+    <string name="recycle_sort_newest">Más recientes</string>
+    <string name="recycle_sort_largest">Más grandes</string>
+    <string name="recycle_sort_name">Nombre</string>
+    <string name="recycle_tip_zip_title">Respaldo seguro · Exportar ZIP</string>
+    <string name="recycle_tip_zip_body">Usa el menú superior para guardar archivos en ZIP antes de liberar espacio permanentemente.</string>
+    <string name="recycle_selected_count">%1$d seleccionado(s)</string>
+    <string name="recycle_no_matches_title">Sin coincidencias</string>
+    <string name="recycle_no_matches_body">Ningún archivo eliminado coincide con tu búsqueda o filtro.</string>
+    <string name="recycle_confirm_delete_title">¿Eliminar archivos permanentemente?</string>
+    <string name="recycle_confirm_delete_body">¿Eliminar definitivamente %1$d archivo(s)? No se puede deshacer.</string>
+    <string name="recycle_confirm_empty_title">¿Vaciar papelera?</string>
+    <string name="recycle_confirm_empty_body">¿Eliminar definitivamente los %1$d archivos (%2$s)? No se puede deshacer.</string>
+    <string name="recycle_days_left_short">%1$dd rest.</string>
+    <string name="recycle_expiring_badge">POR VENCER</string>
+
+    <!-- Wave 13: Cleanup History Analytics -->
+    <string name="history_timeline_title">Tendencia de ahorro (6 semanas)</string>
+    <string name="history_timeline_chart_cd">Gráfico de barras mostrando %1$s liberados en las últimas 6 semanas</string>
+    <string name="history_impact_title">Impacto por herramienta</string>
+    <string name="history_search_placeholder">Buscar limpiezas o archivos…</string>
+    <string name="history_search_clear_cd">Borrar búsqueda de historial</string>
+
+    <!-- Wave 13: Corrupt Media & Broken File Detector -->
+    <string name="corrupt_screen_title">Detector de archivos dañados</string>
+    <string name="corrupt_screen_subtitle">%1$d problema(s) encontrados</string>
+    <string name="corrupt_hub_subtitle">Detecta archivos vacíos, encabezados rotos e imágenes dañadas</string>
+    <string name="corrupt_hub_metric">Solo lectura</string>
+    <string name="corrupt_hero_title">Chequeo offline de archivos</string>
+    <string name="corrupt_hero_body">Inspecciona multimedia, PDF, ZIP y descargas en busca de archivos vacíos o dañados sin modificar nada.</string>
+    <string name="corrupt_scan_btn">Revisar archivos</string>
+    <string name="corrupt_scanning_title">Inspeccionando archivos…</string>
+    <string name="corrupt_scanning_body">%1$d archivo(s) revisados localmente</string>
+    <string name="corrupt_empty_title">Todo se ve saludable</string>
+    <string name="corrupt_empty_body">No se encontraron archivos dañados ni vacíos entre %1$d archivo(s).</string>
+    <string name="corrupt_filter_zero">0 bytes</string>
+    <string name="corrupt_filter_header">Encabezado roto</string>
+    <string name="corrupt_filter_image">Imagen rota</string>
+    <string name="corrupt_filter_stub">Incompleto</string>
+    <string name="corrupt_toggle_select_all">Alternar todos</string>
+    <string name="corrupt_move_trash_btn">Papelera (%1$d)</string>
+
+    <!-- Wave 13: Safe Folder Organizer -->
+    <string name="organizer_screen_title">Organizador seguro</string>
+    <string name="organizer_screen_subtitle">Vista previa en seco con deshacer</string>
+    <string name="organizer_hub_subtitle">Ordena Descargas y Capturas por tipo o mes</string>
+    <string name="organizer_hub_metric">Seguro</string>
+    <string name="organizer_last_batch_label">%1$d archivo(s) organizados</string>
+    <string name="organizer_target_label">Carpeta a ordenar</string>
+    <string name="organizer_rule_label">Regla de organización</string>
+    <string name="organizer_rule_type">Por tipo</string>
+    <string name="organizer_rule_month">Por mes</string>
+    <string name="organizer_rule_mixed">Tipo / Mes</string>
+    <string name="organizer_planning_title">Generando vista previa…</string>
+    <string name="organizer_planning_body">Calculando movimientos seguros sin sobrescribir.</string>
+    <string name="organizer_empty_title">Ya está ordenado</string>
+    <string name="organizer_empty_body">No hay archivos sueltos para organizar en esta carpeta.</string>
+    <string name="organizer_preview_header">Vista previa: %1$d movimiento(s)</string>
+    <string name="organizer_apply_btn">Aplicar plan</string>
+
+    <!-- Wave 13: Glance Widgets -->
+    <string name="widget_reclaimable_summary">%1$s recuperable · %2$d sets</string>
+    <string name="widget_trash_line">%1$d en Papelera · %2$s</string>
+
+    <!-- Wave 14: Tools Hub Search, Categories & Favorites -->
+    <string name="tools_filter_all">Todos</string>
+    <string name="tools_cat_privacy">Privacidad</string>
+    <string name="tools_cat_cleanup">Limpieza</string>
+    <string name="tools_cat_organize">Organizar</string>
+    <string name="tools_cat_media">Multimedia</string>
+    <string name="tools_search_placeholder">Buscar herramientas…</string>
+    <string name="tools_favorites_title">Favoritos fijados</string>
+    <string name="tools_pin_cd">Fijar %1$s en favoritos</string>
+    <string name="tools_unpin_cd">Quitar %1$s de favoritos</string>
+    <string name="tools_empty_search_title">Sin herramientas coincidentes</string>
+    <string name="tools_empty_search_body">Prueba otra palabra o restablece el filtro de categoría.</string>
+
+    <!-- Wave 14: Batch EXIF Privacy Cleaner -->
+    <string name="exif_screen_title">Limpiador EXIF</string>
+    <string name="exif_screen_subtitle">%1$d foto(s) con datos ocultos</string>
+    <string name="exif_hub_subtitle">Elimina GPS, cámara y fecha antes de compartir</string>
+    <string name="exif_hub_metric">Con respaldo</string>
+    <string name="exif_hero_title">Protege la privacidad offline</string>
+    <string name="exif_hero_body">Analiza tus fotos localmente en busca de coordenadas GPS, modelo de cámara y fechas para limpiarlas antes de compartir.</string>
+    <string name="exif_scan_btn">Analizar metadatos</string>
+    <string name="exif_scanning_title">Inspeccionando metadatos…</string>
+    <string name="exif_scanning_body">Leyendo encabezados EXIF localmente en tu dispositivo</string>
+    <string name="exif_empty_title">Todas las fotos son privadas</string>
+    <string name="exif_empty_body">No se encontraron etiquetas GPS ni de cámara sensibles en %1$d foto(s).</string>
+    <string name="exif_report_title">Resumen de exposición</string>
+    <string name="exif_stat_gps">Fotos GPS</string>
+    <string name="exif_stat_camera">Cámara</string>
+    <string name="exif_stat_tags">Total etiquetas</string>
+    <string name="exif_backup_switch_label">Guardar copias originales en la Papelera (30 días)</string>
+    <string name="exif_filter_gps">GPS</string>
+    <string name="exif_filter_camera">Cámara</string>
+    <string name="exif_filter_time">Fechas</string>
+    <string name="exif_strip_btn">Limpiar (%1$d)</string>
+
+    <!-- Wave 14: Persistent Folder Organizer History -->
+    <string name="organizer_history_title">Historial y deshacer</string>
+    <string name="organizer_saved_batches_count">%1$d lote(s) guardado(s) para deshacer</string>
+
+    <!-- Wave 15: Junk Safety Presets & Breakdown -->
+    <string name="junk_preset_ultra_safe">Ultraseguro</string>
+    <string name="junk_preset_standard">Estándar</string>
+    <string name="junk_preset_all">Todo</string>
+    <string name="junk_preset_none">Limpiar</string>
+    <string name="junk_breakdown_recycle">Papelera: %1$s</string>
+    <string name="junk_breakdown_permanent">Permanente: %1$s</string>
+
+    <!-- Wave 15: Privacy & Safety Health Checklist -->
+    <string name="privacy_health_title">Puntuación de privacidad y seguridad</string>
+    <string name="privacy_health_score">%1$d de %2$d protecciones activas</string>
+    <string name="privacy_check_offline_title">Modo 100% sin conexión</string>
+    <string name="privacy_check_offline_ok">La IA en la nube está desactivada; tus datos no salen del dispositivo</string>
+    <string name="privacy_check_offline_tip">Desactiva la IA en la nube arriba para uso estrictamente local</string>
+    <string name="privacy_check_retention_title">Protección de Papelera</string>
+    <string name="privacy_check_retention_ok">Retención de 14+ días para restauraciones seguras</string>
+    <string name="privacy_check_retention_tip">Ajusta la retención de la Papelera a 14 días o más</string>
+    <string name="privacy_check_autolock_title">Bloqueo automático de Bóveda</string>
+    <string name="privacy_check_autolock_ok">La Bóveda se bloquea automáticamente en 5 minutos</string>
+    <string name="privacy_check_autolock_tip">Activa un temporizador breve de bloqueo para mayor privacidad</string>
+    <string name="privacy_check_protected_title">Carpetas protegidas</string>
+    <string name="privacy_check_protected_ok">Una o más carpetas importantes están blindadas</string>
+    <string name="privacy_check_protected_tip">Añade carpetas clave para evitar limpiezas accidentales</string>
+    <string name="privacy_check_confirm_title">Confirmación por lotes</string>
+    <string name="privacy_check_confirm_ok">Safai solicita confirmación antes de eliminar lotes</string>
+    <string name="privacy_check_confirm_tip">Activa los avisos de confirmación para borrados masivos</string>
+
+    <!-- Wave 15 Expansion: Clean Hub -->
+    <string name="clean_hub_apk_metric">%1$d APK</string>
+    <string name="clean_hub_apk_metric_empty">Inspeccionar APK</string>
+    <string name="clean_hub_apk_subtitle">Instaladores antiguos y descargas viejas</string>
+    <string name="clean_hub_audit_metric">%1$d fotos</string>
+    <string name="clean_hub_audit_metric_empty">Clasificar fotos</string>
+    <string name="clean_hub_audit_subtitle">Desliza fotos borrosas, oscuras y ráfagas</string>
+    <string name="clean_hub_duplicates_metric">%1$d grupos · %2$s</string>
+    <string name="clean_hub_duplicates_metric_empty">Revisar grupos</string>
+    <string name="clean_hub_duplicates_subtitle">Exactos, fotos similares y coincidencias de audio</string>
+    <string name="clean_hub_duplicates_title">Buscador de duplicados</string>
+    <string name="clean_hub_folders_metric">Explorar carpetas</string>
+    <string name="clean_hub_folders_subtitle">Descargas, capturas y carpetas multimedia</string>
+    <string name="clean_hub_folders_title">Limpiador rápido de carpetas</string>
+    <string name="clean_hub_junk_metric">Revisar basura</string>
+    <string name="clean_hub_junk_subtitle">Registros sobrantes, carpetas vacías y archivos grandes</string>
+    <string name="clean_hub_junk_title">Limpiador de basura y temporales</string>
+    <string name="clean_hub_recycle_safe_badge">Papelera segura</string>
+    <string name="clean_hub_scanning_btn">Escaneando…</string>
+    <string name="clean_hub_section_title">Limpiadores y triaje</string>
+    <string name="clean_hub_social_metric">Limpiar chats</string>
+    <string name="clean_hub_social_subtitle">Archivos enviados, estados, notas de voz y GIF</string>
+    <string name="clean_hub_social_title">WhatsApp y redes</string>
+    <string name="clean_hub_subtitle_scanned">Limpieza inteligente y limpiadores especializados</string>
+    <string name="clean_hub_subtitle_unscanned">Ejecuta un escaneo para métricas reales de duplicados</string>
+
+    <!-- Wave 15 Expansion: Tools Hub -->
+    <string name="tools_hub_compressor_metric">Ahorra hasta 75%</string>
+    <string name="tools_hub_compressor_subtitle">Reduce fotos y videos con vista previa lado a lado</string>
+    <string name="tools_hub_compressor_title">Compresor multimedia</string>
+    <string name="tools_hub_history_metric">%1$s liberados</string>
+    <string name="tools_hub_history_subtitle">Audita espacio liberado, deshaz cambios y exporta informes</string>
+    <string name="tools_hub_history_title">Historial e informes</string>
+    <string name="tools_hub_privacy_cloud_on">Privacidad · IA en la nube activa</string>
+    <string name="tools_hub_privacy_offline">Privacidad · 100% sin conexión</string>
+    <string name="tools_hub_privacy_open_cd">Abrir Ajustes y Centro de privacidad</string>
+    <string name="tools_hub_privacy_subtitle">Gestiona permisos SAF, IA en la nube, registros y apariencia</string>
+    <string name="tools_hub_recycle_metric">%1$d elem. · %2$s</string>
+    <string name="tools_hub_recycle_metric_empty">Vacía</string>
+    <string name="tools_hub_recycle_subtitle">Restaura elementos limpiados o exporta un respaldo ZIP</string>
+    <string name="tools_hub_rules_metric">%1$d reglas activas</string>
+    <string name="tools_hub_rules_subtitle">Automatiza reglas seguras por edad, carpeta y tamaño</string>
+    <string name="tools_hub_rules_title">Reglas inteligentes</string>
+    <string name="tools_hub_section_title">Utilidades y automatización</string>
+    <string name="tools_hub_studio_metric">DSP sin conexión</string>
+    <string name="tools_hub_studio_subtitle">Tonos interactivos, ajustes predefinidos y WAV</string>
+    <string name="tools_hub_studio_title">Estudio de tonos y sonido</string>
+    <string name="tools_hub_subtitle">Bóveda, Estudio, Compresión y Automatización</string>
+    <string name="tools_hub_vault_metric">%1$d protegidos</string>
+    <string name="tools_hub_vault_metric_empty">Bloqueo biométrico</string>
+    <string name="tools_hub_vault_subtitle">Caja fuerte local cifrada con AES-256 y biometría</string>
+
+    <!-- Wave 15 Expansion: Home Screen Widgets -->
+    <string name="widget_action_clean_junk">Limpiar basura</string>
+    <string name="widget_action_duplicates">Duplicados</string>
+    <string name="widget_action_junk">Basura</string>
+    <string name="widget_action_scan">Escanear</string>
+    <string name="widget_action_vault">Bóveda</string>
+    <string name="widget_cleaned_desc">Espacio total liberado y escaneo rápido</string>
+    <string name="widget_days_ago">Hace %1$d días</string>
+    <string name="widget_duplicates_line">%1$d grupos duplicados · %2$s</string>
+    <string name="widget_free">%1$s libres</string>
+    <string name="widget_free_upper">%1$s Libres</string>
+    <string name="widget_freed_so_far">Liberado hasta ahora</string>
+    <string name="widget_goal_compact_streak">Meta %1$d%% · %2$ds</string>
+    <string name="widget_goal_only">Meta %1$d%%</string>
+    <string name="widget_goal_progress">Meta %1$d%% · %2$s</string>
+    <string name="widget_goal_streak">Meta %1$d%% · %2$s · %3$ds</string>
+    <string name="widget_last_scan">Último escaneo: %1$s</string>
+    <string name="widget_never_scanned">Nunca escaneado</string>
+    <string name="widget_percent_used">%1$d%% usado</string>
+    <string name="widget_quick_actions_desc">Accesos rápidos para escanear, ver duplicados y limpiar basura</string>
+    <string name="widget_safai_storage">Almacenamiento Safai</string>
+    <string name="widget_storage_desc">Uso de almacenamiento y espacio recuperable</string>
+    <string name="widget_storage_title">Almacenamiento</string>
+    <string name="widget_tap_to_scan">Toca para escanear</string>
+    <string name="widget_today">Hoy</string>
+    <string name="widget_used">usado</string>
+    <string name="widget_yesterday">Ayer</string>
+
+    <!-- Wave 15 Expansion: Onboarding -->
+    <string name="onboarding_benefit_bin_desc">Ventana de protección de 30 días. Restaura archivos en cualquier momento.</string>
+    <string name="onboarding_benefit_bin_title">Papelera segura</string>
+    <string name="onboarding_benefit_dup_desc">Encuentra música, fotos, videos y documentos idénticos sin conexión ni pérdidas.</string>
+    <string name="onboarding_benefit_dup_title">Eliminación inteligente de duplicados</string>
+    <string name="onboarding_benefit_vault_desc">Mantén archivos privados cifrados localmente con biometría o teclado oculto.</string>
+    <string name="onboarding_benefit_vault_title">Bóveda biométrica privada</string>
+    <string name="onboarding_demo_apks_desc">Instaladores APK antiguos y descargas</string>
+    <string name="onboarding_demo_apks_title">Instaladores obsoletos</string>
+    <string name="onboarding_demo_bursts_desc">Desorden detectado automáticamente y casi duplicados</string>
+    <string name="onboarding_demo_bursts_title">Ráfagas borrosas y recibos</string>
+    <string name="onboarding_demo_caches_desc">Miniaturas residuales y registros antiguos</string>
+    <string name="onboarding_demo_caches_title">Temporales y cachés huérfanos</string>
+    <string name="onboarding_finish">Finalizar y empezar</string>
+    <string name="onboarding_full_access_desc">Opcionalmente escanea documentos, archivos comprimidos, APK y temporales en todas las carpetas.</string>
+    <string name="onboarding_full_access_title">Acceso a todos los archivos (Opcional)</string>
+    <string name="onboarding_get_started">Empezar</string>
+    <string name="onboarding_go_home">Ir al inicio</string>
+    <string name="onboarding_granted_cd">Concedido</string>
+    <string name="onboarding_icon_cd">Organizador de almacenamiento Safai</string>
+    <string name="onboarding_media_only_desc">Comienza con fotos, videos y música usando los permisos de medios de Android.</string>
+    <string name="onboarding_media_only_title">Acceso a medios (Recomendado)</string>
+    <string name="onboarding_monthly_reminder_desc">Recibe un aviso mensual suave para limpiar duplicados y basura acumulada.</string>
+    <string name="onboarding_monthly_reminder_title">Recordatorio mensual de limpieza</string>
+    <string name="onboarding_preview_demo_badge">Demo ilustrativa</string>
+    <string name="onboarding_preview_desc">Activa categorías para ver cómo Safai envía archivos de forma segura a la Papelera antes de borrar.</string>
+    <string name="onboarding_preview_estimate">Estimación de muestra</string>
+    <string name="onboarding_preview_title">Probar vista previa inteligente</string>
+    <string name="onboarding_ready_desc">Safai está listo para mantener tu teléfono ordenado, seguir tu racha y avisarte si crece la basura.</string>
+    <string name="onboarding_ready_title">¡Todo listo!</string>
+    <string name="onboarding_saf_folder_desc">Concede acceso persistente a carpetas individuales o a una tarjeta SD sin dar acceso total.</string>
+    <string name="onboarding_saf_folder_failed">Acceso a carpeta no guardado</string>
+    <string name="onboarding_saf_folder_failed_desc">No se pudo guardar el permiso para la carpeta seleccionada. Inténtalo de nuevo.</string>
+    <string name="onboarding_saf_folder_title">Elegir carpetas específicas (SAF)</string>
+    <string name="onboarding_saf_grants_badge">%1$d concedidas</string>
+    <string name="onboarding_settings_unavailable">Ajustes no disponibles</string>
+    <string name="onboarding_skip_for_now">Omitir por ahora</string>
+    <string name="onboarding_step_of">Paso %1$d de 4</string>
+    <string name="onboarding_storage_access_desc">Safai funciona localmente en tu dispositivo. Elige cuánto acceso conceder para auditar duplicados y basura.</string>
+    <string name="onboarding_storage_access_title">Acceso al almacenamiento</string>
+    <string name="onboarding_storage_intent_err">No se pudieron abrir los ajustes de almacenamiento</string>
+    <string name="onboarding_weekly_digest_desc">Recibe un resumen semanal del espacio recuperable y mantén tu racha activa.</string>
+    <string name="onboarding_weekly_digest_title">Resumen semanal de limpieza</string>
+    <string name="onboarding_welcome_subtitle">Limpia, organiza y protege tu almacenamiento con seguridad.</string>
+    <string name="onboarding_welcome_title">Safai</string>
+
+    <!-- Wave 15 Expansion: Preview Sheet -->
+    <string name="preview_action_open">Abrir</string>
+    <string name="preview_action_rename">Renombrar</string>
+    <string name="preview_action_share">Compartir</string>
+    <string name="preview_action_shred">Destruir para siempre (2 pasadas)</string>
+    <string name="preview_action_trash">Papelera</string>
+    <string name="preview_action_vault">Guardar en Bóveda</string>
+    <string name="preview_audio_label">Vista previa de audio</string>
+    <string name="preview_exif_gps_badge">Contiene ubicación GPS EXIF</string>
+    <string name="preview_location_label">Ubicación</string>
+    <string name="preview_modified_at">Modificado %1$s</string>
+    <string name="preview_ocr_title">Índice OCR sin conexión</string>
+    <string name="preview_pause_cd">Pausar vista previa</string>
+    <string name="preview_play_cd">Reproducir vista previa</string>
+    <string name="preview_rename_empty_err">El nombre del archivo no puede estar vacío</string>
+    <string name="preview_rename_invalid_err">Caracteres no válidos en el nombre</string>
+    <string name="preview_rename_label">Nuevo nombre de archivo</string>
+    <string name="preview_rename_save">Guardar nombre</string>
+    <string name="preview_shred_confirm">Destruir para siempre</string>
+    <string name="preview_shred_dialog_body">\"%1$s\" (%2$s) se sobrescribirá con bytes aleatorios criptográficos + ceros y se eliminará.\n\nEsto omite la Papelera y no se puede deshacer.\n\n%3$s</string>
+    <string name="preview_shred_dialog_title">¿Destruir archivo permanentemente?</string>
+    <string name="preview_video_label">Vista previa de video</string>
+
+    <!-- Wave 15 Expansion: Sound Studio -->
+    <string name="studio_active_params_label">Parámetros activos del sinte</string>
+    <string name="studio_controls_title">Controles de estilo y sintetizador</string>
+    <string name="studio_duration_chip">%1$ds</string>
+    <string name="studio_duration_label">Duración</string>
+    <string name="studio_hero_body">Sintetizador DSP 100% sin conexión. Las palabras definen escala, onda, arpegio, batería y profundidad estéreo para exportar WAV sin pérdida.</string>
+    <string name="studio_hero_title">Estudio de tonos y sonido</string>
+    <string name="studio_prompt_card_title">Descripción sonora y mapeo en vivo</string>
+    <string name="studio_prompt_hint">Describe estado de ánimo, forma de onda, sin batería, 128 bpm...</string>
+    <string name="studio_quick_presets_label">Ajustes rápidos de sonido</string>
+    <string name="studio_ringtone_tip">Después de guardar en Tonos o Notificaciones, elígelo en Ajustes de Android > Sonido y vibración sin permisos extra.</string>
+    <string name="studio_synthesize_btn">Sintetizar bucle de audio</string>
+    <string name="studio_synthesize_running">Sintetizando audio...</string>
+    <string name="studio_tempo_fast">Alta energía</string>
+    <string name="studio_tempo_label">Tempo: %1$d BPM</string>
+    <string name="studio_tempo_moderate">Ritmo moderado</string>
+    <string name="studio_tempo_slow">Lento / Relajado</string>
+    <string name="studio_track_save_wav">Guardar WAV</string>
+    <string name="studio_track_saved">Guardado</string>
+    <string name="studio_use_bpm_chip">Usar %1$d BPM</string>
+    <string name="studio_waveform_cd">Control deslizante de forma de onda</string>
+    <string name="studio_waveform_state">%1$d por ciento reproducido</string>
+
+    <!-- Wave 16: Privacy Score Actions & Quick Folder Search/Sort -->
+    <string name="privacy_check_fix_btn">Corregir</string>
+    <string name="privacy_check_add_btn">Añadir</string>
+    <string name="privacy_check_fixed_snack">Protección actualizada</string>
+    <string name="quick_folders_search_hint">Buscar archivos o carpetas…</string>
+    <string name="quick_folders_sort_largest">Más grande</string>
+    <string name="quick_folders_sort_oldest">Más antiguo</string>
+    <string name="quick_folders_sort_newest">Más reciente</string>
+    <string name="quick_folders_sort_name">Nombre</string>
+
+    <!-- Wave 16 Expansion: Junk Cleaner -->
+    <string name="junk_all_files_desc">Para encontrar y limpiar documentos basura, temporales, caché y carpetas vacías se requiere acceso a todos los archivos.</string>
+    <string name="junk_analyzing_storage">Analizando el almacenamiento en busca de basura…</string>
+    <string name="junk_apk_inspector_sub">Detecta versiones obsoletas e instaladores dañados</string>
+    <string name="junk_apk_inspector_title">Inspeccionar APK y descargas</string>
+    <string name="junk_apk_short_sub">Detecta instaladores antiguos</string>
+    <string name="junk_apk_short_title">APK y descargas viejas</string>
+    <string name="junk_bar_clean">Limpiar</string>
+    <string name="junk_bar_to_trash">A la Papelera</string>
+    <string name="junk_cat_apk">Instaladores APK antiguos</string>
+    <string name="junk_cat_app_cache">Caché de apps</string>
+    <string name="junk_cat_empty_file">Archivos vacíos de 0 bytes</string>
+    <string name="junk_cat_empty_folder">Carpetas vacías</string>
+    <string name="junk_cat_incomplete_dl">Descargas incompletas (&gt;24 h)</string>
+    <string name="junk_cat_messaging">Medios antiguos de WhatsApp (&gt;30 días)</string>
+    <string name="junk_cat_old_dl">Descargas antiguas (&gt;90 días)</string>
+    <string name="junk_cat_orphaned">Carpetas huérfanas de apps (&gt;14 días)</string>
+    <string name="junk_cat_screenshots">Capturas antiguas (&gt;30 días)</string>
+    <string name="junk_cat_temp_log">Documentos basura y registros temp</string>
+    <string name="junk_cat_thumbnails">Miniaturas en caché</string>
+    <string name="junk_clean_btn">Limpiar %1$s</string>
+    <string name="junk_clean_confirm_btn">Limpiar ahora</string>
+    <string name="junk_confirm_clean_msg">Estás a punto de liberar aproximadamente %1$s.\n\nLos temporales, cachés y carpetas vacías se eliminarán permanentemente. Los APK, capturas, descargas antiguas y archivos de mensajería irán de forma segura a tu Papelera.</string>
+    <string name="junk_confirm_clean_title">¿Limpiar la basura seleccionada?</string>
+    <string name="junk_confirm_large_msg">¿Mover %1$d archivo(s) seleccionado(s) (%2$s) a la Papelera? Podrás restaurarlos en 30 días.</string>
+    <string name="junk_confirm_large_title">¿Mover archivos grandes a la Papelera?</string>
+    <string name="junk_detected_title">Basura y caché detectados</string>
+    <string name="junk_empty_file_hint">Archivos residuales de cero bytes (.nomedia / .keep protegidos)</string>
+    <string name="junk_empty_folder_hint">Seguro de eliminar sin borrar archivos</string>
+    <string name="junk_honest_footer">Safai solo limpia archivos a los que puede acceder con seguridad. Las cachés privadas de apps están protegidas por Android.</string>
+    <string name="junk_more_items">…y %1$d más</string>
+    <string name="junk_move_to_trash">Mover a la Papelera</string>
+    <string name="junk_purge_files">Purgar archivos</string>
+    <string name="junk_purge_folders">Purgar carpetas</string>
+    <string name="junk_quick_folders_sub">WhatsApp, Descargas y Capturas</string>
+    <string name="junk_quick_folders_title">Limpiador rápido de carpetas</string>
+    <string name="junk_review_before_desc">Nada aquí está marcado automáticamente; lo seleccionado va a la Papelera por 30 días.</string>
+    <string name="junk_review_before_title">Revisar antes de limpiar</string>
+    <string name="junk_safe_badge">Seguro de limpiar · Datos de apps intactos</string>
+    <string name="junk_scan_button">Escanear basura</string>
+    <string name="junk_scan_desc">Detecta instaladores residuales, carpetas vacías, registros temporales y cachés antiguas.</string>
+    <string name="junk_scan_title">Limpia desorden y temporales</string>
+    <string name="junk_tab_cleanup">Limpieza</string>
+    <string name="junk_tab_large">Archivos grandes</string>
+
+    <!-- Wave 16 Expansion: Private Vault -->
+    <string name="vault_backup_banner_never">Los archivos de la Bóveda son estrictamente locales y se excluyen de las copias de Android. Exporta una copia cifrada .safai-vault para no perderlos.</string>
+    <string name="vault_backup_banner_new_items">Se añadieron nuevos elementos desde tu último respaldo.</string>
+    <string name="vault_backup_banner_overdue">El último respaldo fue el %1$s. Exporta una nueva copia cifrada .safai-vault para proteger tus archivos.</string>
+    <string name="vault_backup_banner_title">Respalda tu Bóveda cifrada</string>
+    <string name="vault_backup_cadence_days">%1$d d</string>
+    <string name="vault_backup_cadence_off">Desact.</string>
+    <string name="vault_backup_cadence_sub">Estado: %1$s · Solo almacenamiento local</string>
+    <string name="vault_backup_cadence_title">Recordatorio de respaldo de Bóveda</string>
+    <string name="vault_backup_export_btn">Exportar respaldo</string>
+    <string name="vault_backup_last_date">Último respaldo: %1$s</string>
+    <string name="vault_backup_never_short">Nunca respaldada</string>
+    <string name="vault_backup_notif_body">Exporta una copia cifrada .safai-vault para proteger tus archivos antes de desinstalar o restablecer el dispositivo.</string>
+    <string name="vault_backup_notif_discreet_body">Revisa los ajustes de respaldo local para mantener tus archivos protegidos.</string>
+    <string name="vault_backup_notif_discreet_title">Recordatorio de almacenamiento Safai</string>
+    <string name="vault_backup_notif_title">Respalda la Bóveda privada</string>
+    <string name="vault_backup_snooze_btn">Posponer 7 d</string>
+    <string name="vault_backup_snoozed_snack">Recordatorio de respaldo pospuesto 7 días</string>
+    <string name="vault_locked_desc">Cifrada localmente con Android Keystore. Desbloquea con huella, rostro o PIN del dispositivo.</string>
+    <string name="vault_locked_title">Protegida con biometría</string>
+    <string name="vault_pin_ack_text">Entiendo que Safai guarda solo un hash con sal sin conexión, no puede recuperar un PIN olvidado y excluye la Bóveda de las copias de Android.</string>
+    <string name="vault_pin_confirm_decoy_label">Vuelve a introducir el PIN señuelo</string>
+    <string name="vault_pin_confirm_desc">Vuelve a escribir tu nuevo PIN para evitar errores antes de guardar.</string>
+    <string name="vault_pin_confirm_real_label">Vuelve a introducir el PIN real</string>
+    <string name="vault_pin_confirm_title">Confirma y prueba tu PIN</string>
+    <string name="vault_pin_create_desc">Introduce 4–10 dígitos numéricos. Pulsa \'=\' en la calculadora oculta para desbloquear.</string>
+    <string name="vault_pin_create_title">Crear PIN de Bóveda calculadora</string>
+    <string name="vault_pin_current_label">PIN real actual</string>
+    <string name="vault_pin_current_wrong">El PIN actual no coincide.</string>
+    <string name="vault_pin_decoy_label">PIN señuelo (opcional, muestra bóveda vacía)</string>
+    <string name="vault_pin_err_ack">Confirma que entiendes cómo funciona la recuperación del PIN.</string>
+    <string name="vault_pin_err_decoy_mismatch">La confirmación del PIN señuelo no coincide.</string>
+    <string name="vault_pin_err_decoy_short">El PIN señuelo debe tener al menos 4 dígitos (0–9).</string>
+    <string name="vault_pin_err_real_mismatch">La confirmación del PIN real no coincide.</string>
+    <string name="vault_pin_err_real_short">El PIN real debe tener al menos 4 dígitos (0–9).</string>
+    <string name="vault_pin_err_same">El PIN señuelo debe ser distinto al PIN real.</string>
+    <string name="vault_pin_hide_cd">Ocultar PIN</string>
+    <string name="vault_pin_real_label">PIN real de Bóveda (4–10 dígitos)</string>
+    <string name="vault_pin_save_btn">Guardar PIN</string>
+    <string name="vault_pin_show_cd">Mostrar PIN</string>
+    <string name="vault_pin_step_indicator">Paso %1$d de %2$d</string>
+    <string name="vault_pin_step_verify_desc">Introduce tu PIN real actual antes de cambiar los PIN de la Bóveda calculadora.</string>
+    <string name="vault_pin_step_verify_title">Verificar PIN actual</string>
+    <string name="vault_pin_summary_decoy">PIN señuelo: %1$s (%2$d dígitos)</string>
+    <string name="vault_pin_summary_real">PIN real: %1$s (%2$d dígitos)</string>
+    <string name="vault_pin_verify_btn">Verificar</string>
+    <string name="vault_unlock_btn">Desbloquear Bóveda</string>
+    <string name="vault_viewer_image_decrypt_failed">No se pudo descifrar la imagen</string>
+    <string name="vault_viewer_image_too_large">La imagen es demasiado grande para vista previa en RAM (máx. 24 MB).</string>
+
+    <!-- Wave 16 Expansion: App Cache Watcher -->
+    <string name="cache_watch_badge_size_only">%1$d apps · %2$s</string>
+    <string name="cache_watch_badge_with_cache">%1$d apps · %2$s caché</string>
+    <string name="cache_watch_banner_clear">Ninguna app supera %1$d MB de caché</string>
+    <string name="cache_watch_banner_clear_sub">Caché total observada: %1$s en %2$d apps.</string>
+    <string name="cache_watch_banner_summary">%1$s limpiables en Info de la app · Caché total %2$s</string>
+    <string name="cache_watch_banner_title">%1$d app(s) superan %2$d MB de caché</string>
+    <string name="cache_watch_breakdown_apk">APK %1$s</string>
+    <string name="cache_watch_breakdown_usage">App %1$s · Datos %2$s</string>
+    <string name="cache_watch_cache_pill">Caché %1$s</string>
+    <string name="cache_watch_card_title">Monitor de caché de apps</string>
+    <string name="cache_watch_clear_btn">Info de app</string>
+    <string name="cache_watch_clear_search_cd">Limpiar búsqueda de apps</string>
+    <string name="cache_watch_empty_filter">Ninguna app coincide con el filtro actual.</string>
+    <string name="cache_watch_empty_high_only">Ninguna app supera actualmente %1$d MB de caché.</string>
+    <string name="cache_watch_empty_none">No se encontraron aplicaciones.</string>
+    <string name="cache_watch_filter_high_only">Caché alta (%1$d)</string>
+    <string name="cache_watch_footprint_title">Inspector de almacenamiento y caché</string>
+    <string name="cache_watch_high_badge">Caché alta</string>
+    <string name="cache_watch_inspector_show_less">Ver Top 3</string>
+    <string name="cache_watch_inspector_show_more">Ver todas (%1$d)</string>
+    <string name="cache_watch_inspector_subtitle_denied">Opcional: activa Acceso de uso para resaltar cachés grandes</string>
+    <string name="cache_watch_inspector_subtitle_granted">Apps con más de %1$d MB de caché · toca para abrir Info</string>
+    <string name="cache_watch_inspector_top_empty">Concede Acceso de uso para detectar apps con cachés temporales grandes.</string>
+    <string name="cache_watch_loading">Comprobando cachés de apps…</string>
+    <string name="cache_watch_open_app_info_cd">Gestionar almacenamiento de %1$s en Info de app</string>
+    <string name="cache_watch_open_app_info_error">No se pudieron abrir los ajustes de %1$s</string>
+    <string name="cache_watch_search_placeholder">Filtrar apps instaladas…</string>
+    <string name="cache_watch_show_all">Mostrar todas (%1$d apps)</string>
+    <string name="cache_watch_show_top_5">Mostrar solo Top 5</string>
+    <string name="cache_watch_sort_prefix">Orden: %1$s</string>
+    <string name="cache_watch_threshold_chip">%1$d MB+</string>
+    <string name="cache_watch_usage_enabled_desc">Android no permite borrar la caché de otras apps directamente. Toca cualquier app para abrir su pantalla Info de app.</string>
+    <string name="cache_watch_usage_grant_btn">Conceder Acceso de uso</string>
+    <string name="cache_watch_usage_optional_body">Mostrando solo tamaño APK. Concede Acceso de uso opcional para detectar cachés excesivas e ir directo a Info de app.</string>
+    <string name="cache_watch_usage_optional_title">Acceso de uso opcional</string>
+
+    <!-- Wave 17: Minimal Hero & Storage Glance -->
+    <string name="home_scan_options_toggle">%1$s · Opciones</string>
+    <string name="home_scan_options_expand_cd">Mostrar modos de escaneo y ajustes guardados</string>
+    <string name="home_scan_options_collapse_cd">Ocultar modos de escaneo y ajustes guardados</string>
+    <string name="home_scan_storage_free">%1$s libres de %2$s</string>
+    <string name="home_scan_storage_used_pct">%1$d%% usado</string>
+    <!-- Wave 19: Detailed Liquid Glass Metrics & Pills -->
+    <string name="home_hero_dup_sets_pill">%1$d grupos</string>
+    <string name="home_hero_reclaimable_pill">%1$s liberables</string>
+    <string name="home_hero_files_pill">%1$d archivos</string>
+    <string name="clean_hub_stat_files">%1$d escaneados</string>
+    <string name="clean_hub_stat_sets">%1$d duplicados</string>
+    <string name="clean_hub_stat_apks">%1$d APK</string>
+    <string name="tools_hub_stat_tools">%1$d herramientas</string>
+    <string name="tools_hub_stat_pinned">%1$d fijadas</string>
+    <string name="tools_hub_stat_rules">%1$d reglas</string>
+    <string name="home_tool_photos_count">%1$d fotos indexadas</string>
+    <string name="home_tool_apks_count">%1$d instaladores</string>
+    <string name="home_tool_storage_indexed">%1$d archivos</string>
+    <string name="home_tool_bin_detail">%1$d en papelera · %2$s</string>
+    <string name="home_tool_dups_detail">%1$d grupos · %2$s</string>
+</resources>

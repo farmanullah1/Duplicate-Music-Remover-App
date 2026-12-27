@@ -3,10 +3,10 @@ package com.example.ui.recyclebin
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,7 +41,6 @@ import com.example.domain.model.MediaFile
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -99,16 +96,26 @@ fun RecycleBinScreen(
 
     BackHandler(onBack = onNavigateBack)
 
+    val subtitleText = if (uiState.totalCount > 0) {
+        stringResource(R.string.recycle_summary_line, uiState.totalCount, Formatters.formatBytes(uiState.totalBytes))
+    } else null
+
+    val emptyBinLabel = stringResource(R.string.recycle_bin_empty_btn)
+    val timelineLabel = stringResource(R.string.recycle_action_timeline)
+    val exportLabel = stringResource(
+        if (uiState.isExporting) R.string.recycle_action_exporting else R.string.recycle_action_export_zip
+    )
+
     SafaiScreenScaffold(
         title = stringResource(R.string.recycle_bin_title),
-        subtitle = if (uiState.totalCount > 0) "${uiState.totalCount} files · ${Formatters.formatBytes(uiState.totalBytes)}" else null,
+        subtitle = subtitleText,
         onNavigateBack = onNavigateBack,
         overflowActions = buildList {
             if (onOpenHistory != null) {
                 add(
                     TopBarOverflowAction(
                         id = "recycle_bin_history",
-                        label = "Cleanup Timeline",
+                        label = timelineLabel,
                         icon = Icons.Rounded.History,
                         onClick = onOpenHistory
                     )
@@ -118,15 +125,13 @@ fun RecycleBinScreen(
                 add(
                     TopBarOverflowAction(
                         id = "export_recycle_zip",
-                        label = if (uiState.isExporting) "Exporting ZIP…" else "Export ZIP Archive",
+                        label = exportLabel,
                         icon = Icons.Rounded.FolderZip,
                         enabled = !uiState.isExporting,
                         onClick = {
                             pendingExportIdsCsv = if (uiState.isSelectionMode) {
                                 uiState.selectedIds.joinToString(",")
-                            } else {
-                                null
-                            }
+                            } else null
                             zipExportLauncher.launch("safai_recycle_bin_${System.currentTimeMillis()}.zip")
                         }
                     )
@@ -134,7 +139,7 @@ fun RecycleBinScreen(
                 add(
                     TopBarOverflowAction(
                         id = "empty_recycle_bin",
-                        label = "Empty Recycle Bin",
+                        label = emptyBinLabel,
                         icon = Icons.Rounded.DeleteForever,
                         isDestructive = true,
                         onClick = { showEmptyConfirm = true }
@@ -162,17 +167,18 @@ fun RecycleBinScreen(
             if (uiState.items.isEmpty()) {
                 EmptyState(
                     icon = Icons.Rounded.DeleteOutline,
-                    illustrationRes = R.drawable.img_empty_clean,
+                    illustrationRes = R.drawable.img_empty_recycle,
                     title = stringResource(R.string.recycle_bin_empty_title),
                     message = stringResource(R.string.recycle_bin_empty_desc),
-                    actionLabel = "Back to Home",
+                    actionLabel = stringResource(R.string.action_back),
                     onAction = onNavigateBack,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                val catOptions = remember(uiState.items) {
+                val allLabel = stringResource(R.string.recycle_filter_all)
+                val catOptions = remember(uiState.items, uiState.selectedCategory, allLabel) {
                     buildList<QuickFilterOption<MediaCategory?>> {
-                        add(QuickFilterOption(null, "All", uiState.items.size))
+                        add(QuickFilterOption(null, allLabel, uiState.items.size))
                         listOf(
                             MediaCategory.IMAGE to "Photos",
                             MediaCategory.AUDIO to "Audio",
@@ -187,6 +193,9 @@ fun RecycleBinScreen(
                         }
                     }
                 }
+                val hasActiveFilters = uiState.selectedCategory != null ||
+                    uiState.searchQuery.isNotBlank() ||
+                    uiState.expiringOnly
 
                 val controlsPaneContent: @Composable () -> Unit = {
                     SafaiCard(tonal = true) {
@@ -197,13 +206,17 @@ fun RecycleBinScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${uiState.totalCount} files · ${Formatters.formatBytes(uiState.totalBytes)}",
+                                    text = stringResource(
+                                        R.string.recycle_summary_line,
+                                        uiState.totalCount,
+                                        Formatters.formatBytes(uiState.totalBytes)
+                                    ),
                                     style = MonoMetricStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Auto-deleted after ${uiState.retentionDays} days",
+                                    text = stringResource(R.string.recycle_bin_retention, uiState.retentionDays),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -218,18 +231,135 @@ fun RecycleBinScreen(
                         }
                     }
 
+                    if (uiState.expiringCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                            color = Warning.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, Warning.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("recycle_expiring_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = Warning,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.recycle_expiring_banner_title,
+                                            uiState.expiringCount,
+                                            RECYCLE_EXPIRING_SOON_DAYS
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.recycle_expiring_banner_body,
+                                            Formatters.formatBytes(uiState.expiringBytes)
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { viewModel.setExpiringOnly(!uiState.expiringOnly) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("recycle_expiring_toggle_btn")
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (uiState.expiringOnly) R.string.recycle_filter_all
+                                            else R.string.recycle_expiring_review_btn
+                                        ),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = { viewModel.setSearchQuery(it) },
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.recycle_search_placeholder),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { viewModel.setSearchQuery("") },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.recycle_search_clear_cd)
+                                    )
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("recycle_search_input")
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val sorts = listOf(
+                            RecycleBinSort.EXPIRING_SOON to R.string.recycle_sort_expiring,
+                            RecycleBinSort.NEWEST to R.string.recycle_sort_newest,
+                            RecycleBinSort.LARGEST to R.string.recycle_sort_largest,
+                            RecycleBinSort.NAME to R.string.recycle_sort_name
+                        )
+                        sorts.forEach { (sortOption, labelRes) ->
+                            FilterChip(
+                                selected = uiState.sort == sortOption,
+                                onClick = { viewModel.setSort(sortOption) },
+                                label = { Text(stringResource(labelRes), maxLines = 1) },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("recycle_sort_${sortOption.name.lowercase()}")
+                            )
+                        }
+                    }
+
                     UnifiedFilterBar(
                         options = catOptions,
                         selectedId = uiState.selectedCategory,
                         onSelect = { viewModel.setCategoryFilter(it) },
-                        showReset = uiState.selectedCategory != null,
+                        showReset = hasActiveFilters,
                         onReset = { viewModel.resetFilters() }
                     )
 
                     SmartTipBanner(
                         visible = "tip_recycle_zip" !in settings.dismissedTips,
-                        title = "Safety Backup · Export ZIP",
-                        message = "Tap the ZIP folder icon above to archive trashed files before permanently freeing space.",
+                        title = stringResource(R.string.recycle_tip_zip_title),
+                        message = stringResource(R.string.recycle_tip_zip_body),
                         onDismiss = {
                             coroutineScope.launch {
                                 appContainer.settingsRepository.update {
@@ -246,7 +376,7 @@ fun RecycleBinScreen(
                             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
                             Text(
-                                text = "${uiState.selectedIds.size} selected",
+                                text = stringResource(R.string.recycle_selected_count, uiState.selectedIds.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -273,7 +403,7 @@ fun RecycleBinScreen(
                                 ) {
                                     Icon(Icons.Rounded.RestoreFromTrash, contentDescription = null, modifier = Modifier.size(Sizes.iconSm))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Restore", maxLines = 1)
+                                    Text(stringResource(R.string.recycle_bin_restore), maxLines = 1)
                                 }
 
                                 val deleteSelectedCd = stringResource(
@@ -281,10 +411,8 @@ fun RecycleBinScreen(
                                     uiState.selectedIds.size
                                 )
                                 DangerButton(
-                                    text = "Delete Forever",
-                                    onClick = {
-                                        showDeleteForeverConfirm = true
-                                    },
+                                    text = stringResource(R.string.recycle_bin_delete_perm),
+                                    onClick = { showDeleteForeverConfirm = true },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .semantics { contentDescription = deleteSelectedCd }
@@ -299,9 +427,9 @@ fun RecycleBinScreen(
                     if (uiState.filteredItems.isEmpty()) {
                         EmptyState(
                             icon = Icons.Rounded.FilterListOff,
-                            title = "No Items in Category",
-                            message = "No trashed files match this category filter.",
-                            actionLabel = "Reset Filter",
+                            title = stringResource(R.string.recycle_no_matches_title),
+                            message = stringResource(R.string.recycle_no_matches_body),
+                            actionLabel = stringResource(R.string.dup_reset_filters),
                             onAction = { viewModel.resetFilters() },
                             modifier = Modifier.fillMaxSize()
                         )
@@ -334,8 +462,8 @@ fun RecycleBinScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = Spacing.md),
-                    primaryWeight = 0.38f,
-                    secondaryWeight = 0.62f,
+                    primaryWeight = 0.40f,
+                    secondaryWeight = 0.60f,
                     primaryPane = {
                         Column(
                             modifier = Modifier
@@ -370,11 +498,9 @@ fun RecycleBinScreen(
         GlassDialog(
             onDismissRequest = { showDeleteForeverConfirm = false },
             icon = Icons.Rounded.DeleteForever,
-            title = "Delete Files Permanently?",
+            title = stringResource(R.string.recycle_confirm_delete_title),
             text = {
-                Text(
-                    "Are you sure you want to permanently delete ${uiState.selectedIds.size} selected file(s)? This action cannot be undone."
-                )
+                Text(stringResource(R.string.recycle_confirm_delete_body, uiState.selectedIds.size))
             },
             confirmButton = {
                 Button(
@@ -393,7 +519,7 @@ fun RecycleBinScreen(
                         .heightIn(min = 48.dp)
                         .testTag("recycle_bin_confirm_delete_btn")
                 ) {
-                    Text("Delete Permanently")
+                    Text(stringResource(R.string.recycle_bin_delete_perm))
                 }
             },
             dismissButton = {
@@ -402,7 +528,7 @@ fun RecycleBinScreen(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -412,10 +538,14 @@ fun RecycleBinScreen(
         GlassDialog(
             onDismissRequest = { showEmptyConfirm = false },
             icon = Icons.Rounded.DeleteForever,
-            title = "Empty Recycle Bin?",
+            title = stringResource(R.string.recycle_confirm_empty_title),
             text = {
                 Text(
-                    "Permanently delete all ${uiState.totalCount} files (${Formatters.formatBytes(uiState.totalBytes)})? This action cannot be undone."
+                    stringResource(
+                        R.string.recycle_confirm_empty_body,
+                        uiState.totalCount,
+                        Formatters.formatBytes(uiState.totalBytes)
+                    )
                 )
             },
             confirmButton = {
@@ -435,7 +565,7 @@ fun RecycleBinScreen(
                         .heightIn(min = 48.dp)
                         .testTag("recycle_bin_confirm_empty_btn")
                 ) {
-                    Text("Empty Bin Permanently")
+                    Text(stringResource(R.string.recycle_bin_empty_btn))
                 }
             },
             dismissButton = {
@@ -444,7 +574,7 @@ fun RecycleBinScreen(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -461,13 +591,20 @@ private fun RecycleBinItemRow(
     onSelect: () -> Unit,
     onRestore: () -> Unit
 ) {
-    val daysAgo = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - item.deletedAt).toInt()
-    val daysLeft = (retentionDays - daysAgo).coerceAtLeast(0)
+    val daysLeft = computeRecycleDaysLeft(item.deletedAt, retentionDays)
+    val isUrgent = daysLeft <= RECYCLE_EXPIRING_SOON_DAYS
 
     Surface(
         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            1.dp,
+            when {
+                isSelected -> MaterialTheme.colorScheme.primary
+                isUrgent -> Warning.copy(alpha = 0.65f)
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
@@ -503,7 +640,7 @@ private fun RecycleBinItemRow(
 
             ThumbnailImage(file = mockMediaFile, size = 52.dp)
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.bodyMedium,
@@ -518,11 +655,30 @@ private fun RecycleBinItemRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${Formatters.formatBytes(item.sizeBytes)} · $daysLeft days left",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (daysLeft <= 3) Warning else MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Text(
+                        text = "${Formatters.formatBytes(item.sizeBytes)} · ${stringResource(R.string.recycle_days_left_short, daysLeft)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isUrgent) Warning else MaterialTheme.colorScheme.primary
+                    )
+                    if (isUrgent) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Warning.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.recycle_expiring_badge),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Warning,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             if (!isSelectionMode) {

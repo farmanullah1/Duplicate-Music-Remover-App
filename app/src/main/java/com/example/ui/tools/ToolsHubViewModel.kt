@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @Immutable
 data class ToolsHubUiState(
@@ -26,7 +27,7 @@ data class ToolsHubUiState(
 
 class ToolsHubViewModel(
     statsRepository: StatsRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     vaultRepository: VaultRepository,
     smartRulesRepository: SmartRulesRepository
 ) : ViewModel() {
@@ -50,4 +51,10 @@ class ToolsHubViewModel(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = ToolsHubUiState()
     )
+
+    fun toggleFavoriteTool(toolId: String) {
+        viewModelScope.launch {
+            settingsRepository.toggleFavoriteTool(toolId)
+        }
+    }
 }

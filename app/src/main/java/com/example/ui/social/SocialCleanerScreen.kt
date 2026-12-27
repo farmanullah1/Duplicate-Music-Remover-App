@@ -214,14 +214,26 @@ fun SocialCleanerScreen(
                 val filterOptions = remember {
                     SocialAppFilter.entries.map { QuickFilterOption(it, it.label) }
                 }
-                UnifiedFilterBar(
-                    options = filterOptions,
-                    selectedId = uiState.appFilter,
-                    onSelect = { viewModel.setAppFilter(it) },
-                    showReset = uiState.appFilter != SocialAppFilter.ALL,
-                    onReset = { viewModel.resetFilters() },
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                )
+                val ageOptions = remember {
+                    SocialAgeFilter.entries.map { QuickFilterOption(it, it.label) }
+                }
+                Column(modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)) {
+                    UnifiedFilterBar(
+                        options = filterOptions,
+                        selectedId = uiState.appFilter,
+                        onSelect = { viewModel.setAppFilter(it) },
+                        showReset = uiState.appFilter != SocialAppFilter.ALL || uiState.ageFilter != SocialAgeFilter.ALL,
+                        onReset = { viewModel.resetFilters() }
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    UnifiedFilterBar(
+                        options = ageOptions,
+                        selectedId = uiState.ageFilter,
+                        onSelect = { viewModel.setAgeFilter(it) },
+                        showReset = false,
+                        onReset = { viewModel.setAgeFilter(SocialAgeFilter.ALL) }
+                    )
+                }
             }
         },
         modifier = modifier
@@ -251,16 +263,16 @@ fun SocialCleanerScreen(
         } else if (totalCount == 0 && !uiState.isScanning) {
             EmptyState(
                 icon = Icons.Rounded.CheckCircle,
-                illustrationRes = R.drawable.img_empty_clean,
+                illustrationRes = R.drawable.img_empty_junk,
                 title = if (uiState.appFilter == SocialAppFilter.ALL) "No Social Junk Found" else "No ${uiState.appFilter.label} Junk Found",
                 message = if (uiState.appFilter == SocialAppFilter.ALL) {
                     "Your WhatsApp and Telegram media, voice notes, and status caches are already tidy."
                 } else {
                     "No junk files matched ${uiState.appFilter.label}. Reset filter or scan again."
                 },
-                actionLabel = if (uiState.appFilter != SocialAppFilter.ALL) "Reset Filter" else "Scan Again",
+                actionLabel = if (uiState.appFilter != SocialAppFilter.ALL || uiState.ageFilter != SocialAgeFilter.ALL) "Reset Filter" else "Scan Again",
                 onAction = {
-                    if (uiState.appFilter != SocialAppFilter.ALL) viewModel.resetFilters()
+                    if (uiState.appFilter != SocialAppFilter.ALL || uiState.ageFilter != SocialAgeFilter.ALL) viewModel.resetFilters()
                     else requestScan()
                 },
                 modifier = contentModifier

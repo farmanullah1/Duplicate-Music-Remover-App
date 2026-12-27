@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.Formatters
 import com.example.data.db.VaultItemEntity
+import com.example.data.vault.VaultFolder
+import com.example.data.vault.VaultNote
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassProgressIndicator
 import com.example.ui.components.IconBadge
@@ -101,7 +103,20 @@ internal fun VaultGalleryPane(
     onRestoreItem: (VaultItemEntity) -> Unit,
     onShredItem: (VaultItemEntity) -> Unit,
     loadThumb: suspend (VaultItemEntity) -> ByteArray?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchQuery: String = "",
+    folders: List<VaultFolder> = emptyList(),
+    selectedFolderId: String? = null,
+    notes: List<VaultNote> = emptyList(),
+    totalNoteCount: Int = 0,
+    onSearchQueryChange: (String) -> Unit = {},
+    onSelectFolder: (String?) -> Unit = {},
+    onNewFolderClick: () -> Unit = {},
+    onNewNoteClick: () -> Unit = {},
+    onOpenNote: (VaultNote) -> Unit = {},
+    onDeleteNote: (String) -> Unit = {},
+    onLongPressFolder: (VaultFolder) -> Unit = {},
+    onMoveItemToFolder: (VaultItemEntity) -> Unit = {}
 ) {
     Column(
         modifier = modifier.padding(horizontal = Spacing.md),
@@ -355,7 +370,24 @@ internal fun VaultGalleryPane(
             )
         }
 
-        if (items.isNotEmpty()) {
+        if (!isDecoyMode) {
+            VaultSearchAndFolderBar(
+                searchQuery = searchQuery,
+                folders = folders,
+                selectedFolderId = selectedFolderId,
+                noteCount = totalNoteCount,
+                onSearchQueryChange = onSearchQueryChange,
+                onSelectFolder = onSelectFolder,
+                onNewFolderClick = onNewFolderClick,
+                onNewNoteClick = onNewNoteClick,
+                onLongPressFolder = onLongPressFolder
+            )
+        }
+
+        val showNotesOnly = selectedFolderId == PrivateVaultViewModel.NOTES_ONLY_FILTER_ID
+        val folderNamesById = remember(folders) { folders.associate { it.id to it.name } }
+
+        if (items.isNotEmpty() && !showNotesOnly) {
             val options = remember(items) {
                 listOf(
                     QuickFilterOption(VaultCategoryFilter.ALL, VaultCategoryFilter.ALL.label, items.size),
@@ -368,24 +400,50 @@ internal fun VaultGalleryPane(
                 options = options,
                 selectedId = filter,
                 onSelect = onSelectFilter,
-                showReset = filter != VaultCategoryFilter.ALL,
+                showReset = filter != VaultCategoryFilter.ALL || selectedFolderId != null || searchQuery.isNotEmpty(),
                 onReset = onResetFilter
             )
         }
 
-        if (items.isEmpty()) {
+        if (showNotesOnly) {
+            if (notes.isEmpty()) {
+                EmptyState(
+                    icon = Icons.Rounded.Description,
+                    title = stringResource(R.string.vault_notes_empty_title),
+                    message = stringResource(R.string.vault_notes_empty_body),
+                    actionLabel = stringResource(R.string.vault_new_note_btn),
+                    onAction = onNewNoteClick,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    contentPadding = PaddingValues(bottom = Spacing.xxl)
+                ) {
+                    items(notes, key = { "note_${it.id}" }) { note ->
+                        VaultNoteCard(
+                            note = note,
+                            folderName = note.folderId?.let { folderNamesById[it] },
+                            onOpen = { onOpenNote(note) },
+                            onDelete = { onDeleteNote(note.id) }
+                        )
+                    }
+                }
+            }
+        } else if (items.isEmpty() && notes.isEmpty()) {
             EmptyState(
                 icon = Icons.Rounded.Shield,
                 title = "Your Private Vault is Empty",
-                message = "Add sensitive photos, videos, or documents above. Files are encrypted locally with Android Keystore.",
+                message = "Add sensitive photos, videos, documents, or encrypted notes above. Everything is encrypted locally with Android Keystore.",
                 illustrationRes = R.drawable.img_vault_shield,
                 modifier = Modifier.weight(1f)
             )
-        } else if (filteredItems.isEmpty()) {
+        } else if (filteredItems.isEmpty() && notes.isEmpty()) {
             EmptyState(
                 icon = Icons.Rounded.FilterListOff,
                 title = "No Items Match Filter",
-                message = "Switch category or tap Reset to see all encrypted files.",
+                message = "Switch category, folder, or clear your search to see all encrypted files.",
                 actionLabel = "Reset Filter",
                 onAction = onResetFilter,
                 modifier = Modifier.weight(1f)
@@ -437,6 +495,25 @@ internal fun VaultGalleryPane(
                     bottom = if (selectedIds.isNotEmpty() && !isDecoyMode) 112.dp else Spacing.xxl
                 )
             ) {
+                if (notes.isNotEmpty() && !isDecoyMode) {
+                    item(key = "vault_notes_header") {
+                        Text(
+                            text = stringResource(R.string.vault_notes_section_title, notes.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = Spacing.xs, bottom = 2.dp)
+                        )
+                    }
+                    items(notes, key = { "inline_note_${it.id}" }) { note ->
+                        VaultNoteCard(
+                            note = note,
+                            folderName = note.folderId?.let { folderNamesById[it] },
+                            onOpen = { onOpenNote(note) },
+                            onDelete = { onDeleteNote(note.id) }
+                        )
+                    }
+                }
                 groupedByFolder.forEach { (folderName, folderItems) ->
                     val folderIds = folderItems.map { it.id }
                     val folderSelected = folderIds.count { it in selectedIds }

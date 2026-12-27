@@ -2,198 +2,336 @@ package com.example.data.quality
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.example.core.ProtectedPathMatcher
 import com.example.domain.model.MediaCategory
 import com.example.domain.model.MediaFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
-import java.io.FileInputStream
-import java.io.InputStream
 
 enum class CorruptReason(val label: String) {
-    ZERO_BYTES("0-byte empty file"),
-    CORRUPT_IMAGE("Unreadable or truncated image"),
-    CORRUPT_MEDIA("Unplayable audio/video container"),
-    TRUNCATED_ARCHIVE("Invalid or empty archive header")
+    ZERO_BYTES("Zero-Byte File"),
+    CORRUPT_IMAGE("Corrupt / Unreadable Image"),
+    TRUNCATED_ARCHIVE("Truncated / Invalid Archive"),
+    CORRUPT_MEDIA("Unplayable Media")
+}
+
+data class CorruptFinding(
+    val file: MediaFile,
+    val reason: CorruptReason,
+    val detail: String
+)
+
+enum class CorruptIssueType {
+    ZERO_BYTE,
+    BAD_HEADER,
+    BROKEN_IMAGE,
+    TRUNCATED_STUB
 }
 
 data class CorruptMediaFinding(
-    val file: MediaFile,
-    val reason: CorruptReason
+    val path: String,
+    val name: String,
+    val sizeBytes: Long,
+    val modifiedMs: Long,
+    val extension: String,
+    val issueType: CorruptIssueType,
+    val reason: String
 )
 
 /**
- * Lightweight structural detector for zero-byte files, broken/truncated images,
- * invalid archives, and unplayable audio/video files. Runs purely locally with minimal I/O.
+ * Strictly offline, read-only detector for zero-byte media, corrupt/mismatched file headers,
+ * unreadable image dimensions, and leftover download stubs.
  */
 object CorruptMediaDetector {
+    private val mediaAndDocExtensions = setOf(
+        "jpg", "jpeg", "png", "webp", "gif",
+        "mp4", "mkv", "mov", "avi",
+        "mp3", "m4a", "wav", "flac", "ogg",
+        "pdf", "zip", "apk", "docx", "xlsx"
+    )
+    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif")
+    private val archiveExtensions = setOf("zip", "apk", "docx", "xlsx")
+    private val stubExtensions = setOf("part", "crdownload", "tmp")
+    private val protectedMarkerNames = setOf(".nomedia", ".keep")
 
-    fun inspectFile(file: MediaFile, context: Context? = null): CorruptMediaFinding? {
-        val diskFile = File(file.path)
-        val hasDirectFile = diskFile.exists() && diskFile.isFile
-        val contentUri = if (!hasDirectFile && context != null) {
-            parseContentUri(file.uri) ?: parseContentUri(file.path)
-        } else null
-        if (!hasDirectFile && contentUri == null) return null
+    /**
+     * Legacy / MediaFile inspection overload used by ScanUseCase and PhotoAuditViewModel.
+     * Supports both file paths and content:// URIs safely when context is provided.
+     */
+    fun inspectFile(media: MediaFile, context: Context? = null): CorruptFinding? {
+        val path = media.path
+        val uriStr = media.uri ?: if (path.startsWith("content://")) path else null
+        val diskFile = if (!path.startsWith("content://")) File(path) else null
+        val diskExists = diskFile != null && diskFile.exists() && diskFile.isFile
 
-        val len = if (hasDirectFile) {
-            diskFile.length()
-        } else {
-            val safeCtx = context ?: return null
-            val safeUri = contentUri ?: return null
-            resolveContentLength(safeCtx, safeUri, file.sizeBytes) ?: return null
+        if (!diskExists && (uriStr == null || context == null)) {
+            return null
         }
-        if (len == 0L) {
-            return CorruptMediaFinding(file = file, reason = CorruptReason.ZERO_BYTES)
+
+        val actualSize = if (diskExists) diskFile.length() else media.sizeBytes
+        val ext = media.extension.ifEmpty {
+            media.name.substringAfterLast('.', "")
+        }.lowercase()
+
+        if (actualSize == 0L) {
+            return CorruptFinding(
+                file = media,
+                reason = CorruptReason.ZERO_BYTES,
+                detail = "0-byte empty file"
+            )
         }
 
-        val openStream: () -> InputStream? = {
-            if (hasDirectFile) {
-                runCatching { FileInputStream(diskFile) }.getOrNull()
-            } else if (context != null && contentUri != null) {
-                runCatching { context.contentResolver.openInputStream(contentUri) }.getOrNull()
-            } else {
-                null
+        val header = readHeader(diskFile.takeIf { diskExists }, uriStr, context, 16) ?: return null
+
+        if (media.category == MediaCategory.IMAGE || ext in imageExtensions) {
+            val validHeader = if (ext in imageExtensions) hasValidHeader(ext, header) else true
+            if (!validHeader) {
+                return CorruptFinding(
+                    file = media,
+                    reason = CorruptReason.CORRUPT_IMAGE,
+                    detail = "Invalid .$ext header signature"
+                )
             }
-        }
-
-        return when (file.category) {
-            MediaCategory.IMAGE -> {
-                if (len < 64L || !canDecodeImageBounds(hasDirectFile, diskFile, context, contentUri, openStream)) {
-                    CorruptMediaFinding(file = file, reason = CorruptReason.CORRUPT_IMAGE)
-                } else {
-                    null
+            val readable = try {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                if (diskExists) {
+                    BitmapFactory.decodeFile(diskFile.absolutePath, opts)
+                } else if (uriStr != null && context != null) {
+                    context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, opts)
+                    }
                 }
+                opts.outWidth > 0 && opts.outHeight > 0
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
             }
-            MediaCategory.AUDIO, MediaCategory.VIDEO -> {
-                val invalidDimsOrDuration = (file.durationMs != null && file.durationMs <= 0L) &&
-                    (file.category == MediaCategory.AUDIO || (file.width == null || file.width <= 0))
-                if (len < 128L || (invalidDimsOrDuration && !canReadMediaContainer(hasDirectFile, diskFile, context, contentUri))) {
-                    CorruptMediaFinding(file = file, reason = CorruptReason.CORRUPT_MEDIA)
-                } else {
-                    null
-                }
+            if (!readable) {
+                return CorruptFinding(
+                    file = media,
+                    reason = CorruptReason.CORRUPT_IMAGE,
+                    detail = "Unreadable image dimensions"
+                )
             }
-            MediaCategory.ARCHIVE -> {
-                if (len < 22L || (file.extension.equals("zip", ignoreCase = true) && !hasZipMagic(openStream))) {
-                    CorruptMediaFinding(file = file, reason = CorruptReason.TRUNCATED_ARCHIVE)
-                } else {
-                    null
-                }
-            }
-            else -> null
+            return null
         }
+
+        if (media.category == MediaCategory.ARCHIVE || ext in archiveExtensions) {
+            if (!hasValidHeader(ext.ifEmpty { "zip" }, header)) {
+                return CorruptFinding(
+                    file = media,
+                    reason = CorruptReason.TRUNCATED_ARCHIVE,
+                    detail = "Invalid or truncated archive signature"
+                )
+            }
+            return null
+        }
+
+        if (media.category == MediaCategory.AUDIO || media.category == MediaCategory.VIDEO) {
+            if (actualSize < 256L && (media.durationMs ?: 0L) <= 0L) {
+                return CorruptFinding(
+                    file = media,
+                    reason = CorruptReason.CORRUPT_MEDIA,
+                    detail = "Undersized unplayable media file"
+                )
+            }
+            if (!hasValidHeader(ext, header)) {
+                return CorruptFinding(
+                    file = media,
+                    reason = CorruptReason.CORRUPT_MEDIA,
+                    detail = "Invalid .$ext header signature"
+                )
+            }
+        }
+
+        return null
     }
 
-    fun scanAll(files: List<MediaFile>, context: Context? = null): List<CorruptMediaFinding> {
-        val findings = ArrayList<CorruptMediaFinding>()
-        for (item in files) {
-            inspectFile(item, context)?.let { findings.add(it) }
-        }
-        return findings
-    }
+    suspend fun scanDirectories(
+        roots: List<File>,
+        protectedFolders: Set<String> = emptySet(),
+        maxFilesToInspect: Int = 5_000,
+        maxDepth: Int = 6,
+        onProgress: ((inspected: Int, found: Int) -> Unit)? = null
+    ): List<CorruptMediaFinding> {
+        val findings = mutableListOf<CorruptMediaFinding>()
+        val seenPaths = HashSet<String>()
+        var inspected = 0
 
-    private fun resolveContentLength(context: Context, uri: Uri, fallbackSize: Long): Long? {
-        return runCatching {
-            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                val len = afd.length
-                if (len >= 0L) len else fallbackSize.coerceAtLeast(0L)
+        suspend fun walk(dir: File, depth: Int) {
+            currentCoroutineContext().ensureActive()
+            if (depth > maxDepth || inspected >= maxFilesToInspect) return
+            if (!dir.exists() || !dir.isDirectory || !dir.canRead()) return
+            if (dir.name.startsWith(".")) return
+            val canonical = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            if (ProtectedPathMatcher.isProtected(canonical, protectedFolders)) return
+
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                currentCoroutineContext().ensureActive()
+                if (inspected >= maxFilesToInspect) break
+                val childPath = child.absolutePath
+                if (child.isDirectory) {
+                    if (child.name.startsWith(".") || child.name.equals("Android", ignoreCase = true)) continue
+                    val childCanon = runCatching { child.canonicalPath }.getOrDefault(childPath)
+                    if (childCanon != childPath) continue // skip symlinks
+                    walk(child, depth + 1)
+                } else if (child.isFile) {
+                    if (!seenPaths.add(childPath)) continue
+                    if (ProtectedPathMatcher.isProtected(childPath, protectedFolders)) continue
+                    inspected++
+                    val finding = inspectFile(child, checkBitmapBounds = true)
+                    if (finding != null) {
+                        findings.add(finding)
+                    }
+                    if (inspected % 100 == 0) {
+                        onProgress?.invoke(inspected, findings.size)
+                    }
+                }
             }
-        }.getOrNull()
+        }
+
+        for (root in roots) {
+            walk(root, 0)
+        }
+        onProgress?.invoke(inspected, findings.size)
+        return findings.sortedWith(
+            compareBy<CorruptMediaFinding> { it.issueType.ordinal }
+                .thenByDescending { it.sizeBytes }
+        )
     }
 
-    private fun canDecodeImageBounds(
-        hasDirectFile: Boolean,
-        file: File,
-        context: Context?,
-        contentUri: Uri?,
-        openStream: () -> InputStream?
-    ): Boolean {
-        if (!hasPlausibleImageHeader(openStream)) return false
-        return runCatching {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            if (hasDirectFile) {
+    /**
+     * Inspects a single file read-only. Returns null when the file appears healthy or irrelevant.
+     */
+    fun inspectFile(file: File, checkBitmapBounds: Boolean = true): CorruptMediaFinding? {
+        if (!file.exists() || !file.isFile) return null
+        val name = file.name
+        if (name.lowercase() in protectedMarkerNames) return null
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext.isEmpty()) return null
+        val size = file.length()
+        val modified = file.lastModified()
+
+        if (ext in stubExtensions) {
+            return CorruptMediaFinding(
+                path = file.absolutePath,
+                name = name,
+                sizeBytes = size,
+                modifiedMs = modified,
+                extension = ext,
+                issueType = CorruptIssueType.TRUNCATED_STUB,
+                reason = "Incomplete .$ext download stub"
+            )
+        }
+
+        if (ext !in mediaAndDocExtensions) return null
+
+        if (size == 0L) {
+            return CorruptMediaFinding(
+                path = file.absolutePath,
+                name = name,
+                sizeBytes = 0L,
+                modifiedMs = modified,
+                extension = ext,
+                issueType = CorruptIssueType.ZERO_BYTE,
+                reason = "Zero-byte empty .$ext file"
+            )
+        }
+
+        val header = readHeader(file, 16) ?: return null
+        if (!hasValidHeader(ext, header)) {
+            return CorruptMediaFinding(
+                path = file.absolutePath,
+                name = name,
+                sizeBytes = size,
+                modifiedMs = modified,
+                extension = ext,
+                issueType = CorruptIssueType.BAD_HEADER,
+                reason = "Invalid or truncated .$ext header signature"
+            )
+        }
+
+        if (checkBitmapBounds && ext in imageExtensions) {
+            val readable = try {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.absolutePath, opts)
-            } else if (context != null && contentUri != null) {
-                context.contentResolver.openInputStream(contentUri)?.use { inp ->
-                    BitmapFactory.decodeStream(inp, null, opts)
-                }
+                opts.outWidth > 0 && opts.outHeight > 0
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
             }
-            opts.outWidth > 0 && opts.outHeight > 0
-        }.getOrDefault(false)
+            if (!readable) {
+                return CorruptMediaFinding(
+                    path = file.absolutePath,
+                    name = name,
+                    sizeBytes = size,
+                    modifiedMs = modified,
+                    extension = ext,
+                    issueType = CorruptIssueType.BROKEN_IMAGE,
+                    reason = "Unreadable image dimensions (corrupt stream)"
+                )
+            }
+        }
+        return null
     }
 
-    private fun hasPlausibleImageHeader(openStream: () -> InputStream?): Boolean {
-        return runCatching {
-            val stream = openStream() ?: return false
-            stream.use { inp ->
-                val hdr = ByteArray(16)
-                val read = inp.read(hdr)
-                if (read < 8) return false
-                val isJpeg = hdr[0] == 0xFF.toByte() && hdr[1] == 0xD8.toByte()
-                val isPng = hdr[0] == 0x89.toByte() && hdr[1] == 0x50.toByte() &&
-                    hdr[2] == 0x4E.toByte() && hdr[3] == 0x47.toByte()
-                val isGif = hdr[0] == 0x47.toByte() && hdr[1] == 0x49.toByte() &&
-                    hdr[2] == 0x46.toByte() && hdr[3] == 0x38.toByte()
-                val isBmp = hdr[0] == 0x42.toByte() && hdr[1] == 0x4D.toByte()
-                val isWebp = read >= 12 &&
-                    hdr[0] == 0x52.toByte() && hdr[1] == 0x49.toByte() &&
-                    hdr[2] == 0x46.toByte() && hdr[3] == 0x46.toByte() &&
-                    hdr[8] == 0x57.toByte() && hdr[9] == 0x45.toByte() &&
-                    hdr[10] == 0x42.toByte() && hdr[11] == 0x50.toByte()
-                val isIsoBmff = read >= 12 &&
-                    hdr[4] == 0x66.toByte() && hdr[5] == 0x74.toByte() &&
-                    hdr[6] == 0x79.toByte() && hdr[7] == 0x70.toByte()
-                val isTiff = (hdr[0] == 0x49.toByte() && hdr[1] == 0x49.toByte() &&
-                    hdr[2] == 0x2A.toByte() && hdr[3] == 0x00.toByte()) ||
-                    (hdr[0] == 0x4D.toByte() && hdr[1] == 0x4D.toByte() &&
-                        hdr[2] == 0x00.toByte() && hdr[3] == 0x2A.toByte())
-                isJpeg || isPng || isGif || isBmp || isWebp || isIsoBmff || isTiff
+    internal fun hasValidHeader(ext: String, header: ByteArray): Boolean {
+        fun u(idx: Int): Int = if (idx < header.size) header[idx].toInt() and 0xFF else -1
+        fun ascii(offset: Int, value: String): Boolean {
+            if (offset + value.length > header.size) return false
+            for (i in value.indices) {
+                if (header[offset + i].toInt().toChar() != value[i]) return false
             }
-        }.getOrDefault(false)
-    }
-
-    private fun canReadMediaContainer(
-        hasDirectFile: Boolean,
-        file: File,
-        context: Context?,
-        contentUri: Uri?
-    ): Boolean {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            if (hasDirectFile) {
-                retriever.setDataSource(file.absolutePath)
-            } else {
-                val safeCtx = context ?: return false
-                val safeUri = contentUri ?: return false
-                retriever.setDataSource(safeCtx, safeUri)
-            }
-            val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            val hasAudio = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null
-            val hasVideo = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != null
-            dur > 0L || hasAudio || hasVideo
-        } catch (_: Throwable) {
-            false
-        } finally {
-            runCatching { retriever.release() }
+            return true
+        }
+        return when (ext.lowercase()) {
+            "jpg", "jpeg" -> header.size >= 3 && u(0) == 0xFF && u(1) == 0xD8 && u(2) == 0xFF
+            "png" -> header.size >= 8 &&
+                u(0) == 0x89 && u(1) == 0x50 && u(2) == 0x4E && u(3) == 0x47 &&
+                u(4) == 0x0D && u(5) == 0x0A && u(6) == 0x1A && u(7) == 0x0A
+            "gif" -> header.size >= 6 && (ascii(0, "GIF87a") || ascii(0, "GIF89a"))
+            "webp" -> header.size >= 12 && ascii(0, "RIFF") && ascii(8, "WEBP")
+            "pdf" -> header.size >= 5 && ascii(0, "%PDF-")
+            "zip", "apk", "docx", "xlsx" -> header.size >= 4 &&
+                u(0) == 0x50 && u(1) == 0x4B &&
+                (u(2) == 0x03 || u(2) == 0x05 || u(2) == 0x07)
+            "wav" -> header.size >= 12 && ascii(0, "RIFF") && ascii(8, "WAVE")
+            "flac" -> header.size >= 4 && ascii(0, "fLaC")
+            "ogg" -> header.size >= 4 && ascii(0, "OggS")
+            "mp4", "m4a", "mov" -> header.size >= 12 && ascii(4, "ftyp")
+            else -> true // don't false-positive on loosely framed formats (mp3/mkv/avi)
         }
     }
 
-    private fun hasZipMagic(openStream: () -> InputStream?): Boolean {
-        return runCatching {
-            val stream = openStream() ?: return false
-            stream.use { inp ->
-                val hdr = ByteArray(4)
-                val read = inp.read(hdr)
-                read >= 2 && hdr[0] == 0x50.toByte() && hdr[1] == 0x4B.toByte()
-            }
-        }.getOrDefault(false)
-    }
+    private fun readHeader(file: File, maxBytes: Int): ByteArray? = runCatching {
+        file.inputStream().use { input ->
+            val buf = ByteArray(maxBytes)
+            val read = input.read(buf)
+            if (read <= 0) ByteArray(0) else buf.copyOf(read)
+        }
+    }.getOrNull()
 
-    private fun parseContentUri(raw: String?): Uri? {
-        if (raw.isNullOrBlank()) return null
-        val trimmed = raw.trim()
-        if (!trimmed.startsWith("content://", ignoreCase = true)) return null
-        return runCatching { Uri.parse(trimmed) }.getOrNull()
-    }
+    private fun readHeader(
+        diskFile: File?,
+        uriStr: String?,
+        context: Context?,
+        maxBytes: Int
+    ): ByteArray? = runCatching {
+        val stream = when {
+            diskFile != null -> diskFile.inputStream()
+            uriStr != null && context != null -> context.contentResolver.openInputStream(Uri.parse(uriStr))
+            else -> null
+        } ?: return null
+        stream.use { input ->
+            val buf = ByteArray(maxBytes)
+            val read = input.read(buf)
+            if (read <= 0) ByteArray(0) else buf.copyOf(read)
+        }
+    }.getOrNull()
 }

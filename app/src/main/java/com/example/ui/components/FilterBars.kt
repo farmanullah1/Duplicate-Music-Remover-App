@@ -117,8 +117,8 @@ fun <T> FloatingFilterChipsBar(
                         ),
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
                             .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
                             .testTag("filter_reset_chip")
                     )
                 }
@@ -143,8 +143,8 @@ fun <T> FloatingFilterChipsBar(
                     border = safaiFilterChipBorder(isSelected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
                         .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
                 )
             }
             if (trailingContent != null) {

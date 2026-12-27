@@ -35,9 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.Formatters
 import com.example.data.db.SmartRuleEntity
 import com.example.data.rules.RuleActionType
@@ -112,7 +114,7 @@ fun SmartRuleBuilderContent(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         Text(
-            text = if (initialRule == null) "New Smart Clean Rule" else "Edit Smart Rule",
+            text = stringResource(if (initialRule == null) R.string.rules_builder_title_new else R.string.rules_builder_title_edit),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
@@ -120,14 +122,14 @@ fun SmartRuleBuilderContent(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Rule Name") },
+            label = { Text(stringResource(R.string.rules_builder_name_label)) },
             placeholder = { Text("${sourceType.label} > ${minAgeDays}d") },
             singleLine = true,
             shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             modifier = Modifier.fillMaxWidth().testTag("rule_name_input")
         )
 
-        Text("Target Source", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.rules_builder_source_label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -142,19 +144,20 @@ fun SmartRuleBuilderContent(
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 40.dp).testTag("rule_source_${src.name}")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("rule_source_${src.name}")
                 )
             }
         }
 
-        Text("Minimum Age", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.rules_builder_age_label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            listOf(0 to "Any", 7 to "7d+", 14 to "14d+", 30 to "30d+", 60 to "60d+", 90 to "90d+").forEach { (days, label) ->
+            listOf(0, 7, 14, 30, 60, 90).forEach { days ->
                 val selected = minAgeDays == days
+                val label = if (days == 0) stringResource(R.string.rules_builder_any) else stringResource(R.string.rules_builder_days_plus, days)
                 FilterChip(
                     selected = selected,
                     onClick = { minAgeDays = days },
@@ -162,19 +165,20 @@ fun SmartRuleBuilderContent(
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
 
-        Text("Minimum File Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.rules_builder_size_label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            listOf(0 to "Any", 5 to "5 MB+", 25 to "25 MB+", 100 to "100 MB+").forEach { (mb, label) ->
+            listOf(0, 5, 25, 100).forEach { mb ->
                 val selected = minSizeMb == mb
+                val label = if (mb == 0) stringResource(R.string.rules_builder_any) else stringResource(R.string.rules_builder_mb_plus, mb)
                 FilterChip(
                     selected = selected,
                     onClick = { minSizeMb = mb },
@@ -182,7 +186,7 @@ fun SmartRuleBuilderContent(
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -190,14 +194,14 @@ fun SmartRuleBuilderContent(
         OutlinedTextField(
             value = keyword,
             onValueChange = { keyword = it },
-            label = { Text("Filename or path contains (optional)") },
-            placeholder = { Text("e.g. backup, invoice, temp") },
+            label = { Text(stringResource(R.string.rules_builder_keyword_label)) },
+            placeholder = { Text(stringResource(R.string.rules_builder_keyword_hint)) },
             singleLine = true,
             shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
             modifier = Modifier.fillMaxWidth().testTag("rule_keyword_input")
         )
 
-        Text("Cleanup Action", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.rules_builder_action_label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -212,7 +216,7 @@ fun SmartRuleBuilderContent(
                     colors = safaiFilterChipColors(),
                     border = safaiFilterChipBorder(selected),
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -232,7 +236,7 @@ fun SmartRuleBuilderContent(
                 val count = previewResult?.matchedFiles?.size ?: 0
                 val bytes = previewResult?.totalBytes ?: 0L
                 Text(
-                    text = "Dry-run preview: Matches $count file(s) · ${Formatters.formatBytes(bytes)}",
+                    text = stringResource(R.string.rules_builder_preview_badge, count, Formatters.formatBytes(bytes)),
                     style = MonoMetricStyle.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -248,14 +252,14 @@ fun SmartRuleBuilderContent(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
             ) {
-                Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.action_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Button(
                 onClick = { onSave(draftRule) },
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("rule_save_btn")
             ) {
-                Text("Save Rule", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.rules_builder_save_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

@@ -1,30 +1,35 @@
 package com.example.ui.tools
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,17 +49,42 @@ import com.example.di.LocalAppContainer
 import com.example.ui.components.*
 import com.example.ui.theme.*
 
-private data class ToolsHubItem(
+enum class ToolsHubCategory(val labelRes: Int) {
+    ALL(R.string.tools_filter_all),
+    PRIVACY(R.string.tools_cat_privacy),
+    CLEANUP(R.string.tools_cat_cleanup),
+    ORGANIZE(R.string.tools_cat_organize),
+    MEDIA(R.string.tools_cat_media)
+}
+
+data class ToolsHubItem(
     val id: String,
     val testTag: String,
     val title: String,
     val subtitle: String,
     val metric: String,
+    val category: ToolsHubCategory,
     val icon: ImageVector,
     val tint: Color,
     val artworkRes: Int? = null,
     val onClick: () -> Unit
 )
+
+internal fun filterToolsHubItems(
+    items: List<ToolsHubItem>,
+    query: String,
+    category: ToolsHubCategory
+): List<ToolsHubItem> {
+    val q = query.trim().lowercase()
+    return items.filter { item ->
+        val matchesCategory = category == ToolsHubCategory.ALL || item.category == category
+        val matchesQuery = q.isEmpty() ||
+            item.title.lowercase().contains(q) ||
+            item.subtitle.lowercase().contains(q) ||
+            item.id.lowercase().contains(q)
+        matchesCategory && matchesQuery
+    }
+}
 
 @Composable
 fun ToolsHubScreen(
@@ -65,7 +95,10 @@ fun ToolsHubScreen(
     onNavigateToSmartRules: () -> Unit,
     onNavigateToCleanupHistory: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onNavigateToCorruptMedia: () -> Unit = {},
+    onNavigateToFolderOrganizer: () -> Unit = {},
+    onNavigateToExifCleaner: () -> Unit = {}
 ) {
     val container = LocalAppContainer.current
     val vm: ToolsHubViewModel = viewModel(
@@ -96,6 +129,10 @@ fun ToolsHubScreen(
         onNavigateToSmartRules = onNavigateToSmartRules,
         onNavigateToCleanupHistory = onNavigateToCleanupHistory,
         onNavigateToSettings = onNavigateToSettings,
+        onNavigateToCorruptMedia = onNavigateToCorruptMedia,
+        onNavigateToFolderOrganizer = onNavigateToFolderOrganizer,
+        onNavigateToExifCleaner = onNavigateToExifCleaner,
+        onToggleFavorite = { vm.toggleFavoriteTool(it) },
         modifier = modifier
     )
 }
@@ -113,11 +150,20 @@ fun ToolsHubContent(
     onNavigateToSmartRules: () -> Unit,
     onNavigateToCleanupHistory: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onNavigateToCorruptMedia: () -> Unit = {},
+    onNavigateToFolderOrganizer: () -> Unit = {},
+    onNavigateToExifCleaner: () -> Unit = {},
+    onToggleFavorite: (String) -> Unit = {}
 ) {
     val trashCount = stats?.trashCount ?: 0
     val trashBytes = stats?.trashBytes ?: 0L
     val totalSaved = stats?.totalFreedBytes ?: 0L
+    val favoriteIds = settings.favoriteToolIds
+
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(ToolsHubCategory.ALL) }
+    var collapsedCategories by remember { mutableStateOf(setOf<ToolsHubCategory>()) }
 
     val utilities = listOf(
         ToolsHubItem(
@@ -130,10 +176,22 @@ fun ToolsHubContent(
             } else {
                 stringResource(R.string.tools_hub_vault_metric_empty)
             },
+            category = ToolsHubCategory.PRIVACY,
             icon = Icons.Rounded.Lock,
             tint = Violet400,
             artworkRes = R.drawable.img_vault_shield,
             onClick = onNavigateToPrivateVault
+        ),
+        ToolsHubItem(
+            id = "exif_cleaner",
+            testTag = "tools_hub_exif_card",
+            title = stringResource(R.string.exif_screen_title),
+            subtitle = stringResource(R.string.exif_hub_subtitle),
+            metric = stringResource(R.string.exif_hub_metric),
+            category = ToolsHubCategory.PRIVACY,
+            icon = Icons.Rounded.LocationOff,
+            tint = Teal400,
+            onClick = onNavigateToExifCleaner
         ),
         ToolsHubItem(
             id = "compressor",
@@ -141,6 +199,7 @@ fun ToolsHubContent(
             title = stringResource(R.string.tools_hub_compressor_title),
             subtitle = stringResource(R.string.tools_hub_compressor_subtitle),
             metric = stringResource(R.string.tools_hub_compressor_metric),
+            category = ToolsHubCategory.MEDIA,
             icon = Icons.Rounded.Compress,
             tint = CatImage,
             onClick = onNavigateToCompressor
@@ -151,6 +210,7 @@ fun ToolsHubContent(
             title = stringResource(R.string.tools_hub_studio_title),
             subtitle = stringResource(R.string.tools_hub_studio_subtitle),
             metric = stringResource(R.string.tools_hub_studio_metric),
+            category = ToolsHubCategory.MEDIA,
             icon = Icons.Rounded.MusicNote,
             tint = CatAudio,
             artworkRes = R.drawable.img_sound_studio,
@@ -166,9 +226,21 @@ fun ToolsHubContent(
             } else {
                 stringResource(R.string.tools_hub_recycle_metric_empty)
             },
+            category = ToolsHubCategory.CLEANUP,
             icon = Icons.Rounded.DeleteOutline,
             tint = Warning,
             onClick = onNavigateToRecycleBin
+        ),
+        ToolsHubItem(
+            id = "corrupt_media",
+            testTag = "tools_hub_corrupt_card",
+            title = stringResource(R.string.corrupt_screen_title),
+            subtitle = stringResource(R.string.corrupt_hub_subtitle),
+            metric = stringResource(R.string.corrupt_hub_metric),
+            category = ToolsHubCategory.CLEANUP,
+            icon = Icons.Rounded.BrokenImage,
+            tint = Danger,
+            onClick = onNavigateToCorruptMedia
         ),
         ToolsHubItem(
             id = "smart_rules",
@@ -176,9 +248,21 @@ fun ToolsHubContent(
             title = stringResource(R.string.tools_hub_rules_title),
             subtitle = stringResource(R.string.tools_hub_rules_subtitle),
             metric = stringResource(R.string.tools_hub_rules_metric, activeRulesCount),
+            category = ToolsHubCategory.ORGANIZE,
             icon = Icons.Rounded.AutoFixHigh,
             tint = Teal400,
             onClick = onNavigateToSmartRules
+        ),
+        ToolsHubItem(
+            id = "folder_organizer",
+            testTag = "tools_hub_organizer_card",
+            title = stringResource(R.string.organizer_screen_title),
+            subtitle = stringResource(R.string.organizer_hub_subtitle),
+            metric = stringResource(R.string.organizer_hub_metric),
+            category = ToolsHubCategory.ORGANIZE,
+            icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+            tint = CatDocument,
+            onClick = onNavigateToFolderOrganizer
         ),
         ToolsHubItem(
             id = "cleanup_history",
@@ -186,11 +270,20 @@ fun ToolsHubContent(
             title = stringResource(R.string.tools_hub_history_title),
             subtitle = stringResource(R.string.tools_hub_history_subtitle),
             metric = stringResource(R.string.tools_hub_history_metric, Formatters.formatBytes(totalSaved)),
+            category = ToolsHubCategory.ORGANIZE,
             icon = Icons.Rounded.History,
             tint = Success,
             onClick = onNavigateToCleanupHistory
         )
     )
+
+    val filteredItems = remember(utilities, searchQuery, selectedCategory) {
+        filterToolsHubItems(utilities, searchQuery, selectedCategory)
+    }
+    val favoriteItems = remember(filteredItems, favoriteIds) {
+        filteredItems.filter { it.id in favoriteIds }
+    }
+    val groupedMode = selectedCategory == ToolsHubCategory.ALL && searchQuery.isBlank()
 
     SafaiScreenScaffold(
         title = stringResource(R.string.tab_tools),
@@ -213,145 +306,374 @@ fun ToolsHubContent(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    val cardContext = LocalContext.current
+                    val cardDensity = LocalDensity.current
+                    val previewPainter = if (LocalInspectionMode.current) {
+                        painterResource(R.drawable.img_tools_hero_minimal)
+                    } else null
+                    val toolsHeroReq = remember(cardContext, cardDensity.density) {
+                        val wPx = with(cardDensity) { 420.dp.roundToPx().coerceAtLeast(480) }
+                        val hPx = with(cardDensity) { 128.dp.roundToPx().coerceAtLeast(160) }
+                        ImageRequest.Builder(cardContext)
+                            .data(R.drawable.img_tools_hero_minimal)
+                            .size(wPx, hPx)
+                            .crossfade(true)
+                            .build()
+                    }
                     GlassCard(
                         onClick = onNavigateToSettings,
                         level = GlassSurfaceLevel.Card,
+                        contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.testTag("tools_hub_privacy_card")
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 104.dp)
                         ) {
-                            val cardContext = LocalContext.current
-                            val cardDensity = LocalDensity.current
-                            val privacyThumbReq = remember(cardContext, cardDensity.density) {
-                                val px = with(cardDensity) { 52.dp.roundToPx().coerceAtLeast(72) }
-                                ImageRequest.Builder(cardContext)
-                                    .data(R.drawable.img_onboarding_privacy)
-                                    .size(px)
-                                    .crossfade(true)
-                                    .build()
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.size(52.dp)
-                            ) {
-                                AsyncImage(
-                                    model = privacyThumbReq,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (settings.cloudAiEnabled) {
-                                        stringResource(R.string.tools_hub_privacy_cloud_on)
-                                    } else {
-                                        stringResource(R.string.tools_hub_privacy_offline)
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = stringResource(R.string.tools_hub_privacy_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = stringResource(R.string.tools_hub_privacy_open_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            AsyncImage(
+                                model = toolsHeroReq,
+                                contentDescription = null,
+                                placeholder = previewPainter,
+                                error = previewPainter,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize()
                             )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(0xFF1E1708).copy(alpha = 0.78f),
+                                                Color(0xFF281E0B).copy(alpha = 0.46f),
+                                                Color(0xFF1C1508).copy(alpha = 0.16f)
+                                            )
+                                        )
+                                    )
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(Spacing.md)
+                                    .align(Alignment.CenterStart),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    SafetyBadgeChip(
+                                        text = if (settings.cloudAiEnabled) {
+                                            stringResource(R.string.tools_hub_privacy_cloud_on)
+                                        } else {
+                                            stringResource(R.string.tools_hub_privacy_offline)
+                                        },
+                                        icon = Icons.Rounded.VerifiedUser,
+                                        tint = Color.White
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.tools_hub_privacy_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.90f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        listOf(
+                                            stringResource(R.string.tools_hub_stat_tools, utilities.size),
+                                            stringResource(R.string.tools_hub_stat_pinned, favoriteIds.size),
+                                            stringResource(R.string.tools_hub_stat_rules, activeRulesCount)
+                                        ).forEach { chip ->
+                                            Surface(
+                                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                                color = Color.White.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+                                            ) {
+                                                Text(
+                                                    text = chip,
+                                                    style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = stringResource(R.string.tools_hub_privacy_open_cd),
+                                    tint = Color.White.copy(alpha = 0.90f)
+                                )
+                            }
                         }
                     }
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionHeader(title = stringResource(R.string.tools_hub_section_title))
-                }
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.tools_search_placeholder),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            trailingIcon = if (searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.history_search_clear_cd)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tools_hub_search_input")
+                        )
 
-                items(utilities, key = { it.id }) { tool ->
-                    GlassCard(
-                        onClick = tool.onClick,
-                        level = GlassSurfaceLevel.Card,
-                        modifier = Modifier.testTag(tool.testTag)
-                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                         ) {
-                            val artRes = tool.artworkRes
-                            if (artRes != null) {
-                                val toolContext = LocalContext.current
-                                val toolDensity = LocalDensity.current
-                                val artReq = remember(toolContext, toolDensity.density, artRes) {
-                                    val px = with(toolDensity) { 46.dp.roundToPx().coerceAtLeast(64) }
-                                    ImageRequest.Builder(toolContext)
-                                        .data(artRes)
-                                        .size(px)
-                                        .crossfade(true)
-                                        .build()
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.size(46.dp)
-                                ) {
-                                    AsyncImage(
-                                        model = artReq,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            } else {
-                                IconBadge(icon = tool.icon, tint = tool.tint, size = 46.dp)
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tool.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = tool.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = tool.metric,
-                                    style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                                    color = tool.tint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            ToolsHubCategory.entries.forEach { category ->
+                                FilterChip(
+                                    selected = selectedCategory == category,
+                                    onClick = { selectedCategory = category },
+                                    label = { Text(stringResource(category.labelRes), maxLines = 1) },
+                                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("tools_cat_chip_${category.name.lowercase()}")
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = stringResource(R.string.hub_open_item_cd, tool.title),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
                         }
                     }
                 }
+
+                if (favoriteItems.isNotEmpty()) {
+                    item(key = "header_favorites", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionHeader(title = stringResource(R.string.tools_favorites_title))
+                    }
+                    items(favoriteItems, key = { "fav_${it.id}" }) { tool ->
+                        ToolHubCard(
+                            tool = tool,
+                            isFavorite = true,
+                            onToggleFavorite = { onToggleFavorite(tool.id) }
+                        )
+                    }
+                }
+
+                if (filteredItems.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        EmptyState(
+                            icon = Icons.Rounded.SearchOff,
+                            title = stringResource(R.string.tools_empty_search_title),
+                            message = stringResource(R.string.tools_empty_search_body),
+                            actionLabel = stringResource(R.string.tools_filter_all),
+                            onAction = {
+                                searchQuery = ""
+                                selectedCategory = ToolsHubCategory.ALL
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Spacing.lg)
+                        )
+                    }
+                } else if (groupedMode) {
+                    val orderedGroups = listOf(
+                        ToolsHubCategory.PRIVACY,
+                        ToolsHubCategory.CLEANUP,
+                        ToolsHubCategory.ORGANIZE,
+                        ToolsHubCategory.MEDIA
+                    )
+                    orderedGroups.forEach { cat ->
+                        val catItems = filteredItems.filter { it.category == cat }
+                        if (catItems.isNotEmpty()) {
+                            val isCollapsed = cat in collapsedCategories
+                            item(key = "group_hdr_${cat.name}", span = { GridItemSpan(maxLineSpan) }) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable {
+                                            collapsedCategories = if (isCollapsed) {
+                                                collapsedCategories - cat
+                                            } else {
+                                                collapsedCategories + cat
+                                            }
+                                        }
+                                        .padding(top = Spacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${stringResource(cat.labelRes)} (${catItems.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = if (isCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                                        contentDescription = stringResource(cat.labelRes),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (!isCollapsed) {
+                                items(catItems, key = { it.id }) { tool ->
+                                    ToolHubCard(
+                                        tool = tool,
+                                        isFavorite = tool.id in favoriteIds,
+                                        onToggleFavorite = { onToggleFavorite(tool.id) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        SectionHeader(title = stringResource(R.string.tools_hub_section_title))
+                    }
+                    items(filteredItems, key = { it.id }) { tool ->
+                        ToolHubCard(
+                            tool = tool,
+                            isFavorite = tool.id in favoriteIds,
+                            onToggleFavorite = { onToggleFavorite(tool.id) }
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun ToolHubCard(
+    tool: ToolsHubItem,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit
+) {
+    GlassCard(
+        onClick = tool.onClick,
+        level = GlassSurfaceLevel.Card,
+        modifier = Modifier.testTag(tool.testTag)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            val artRes = tool.artworkRes
+            if (artRes != null) {
+                val toolContext = LocalContext.current
+                val toolDensity = LocalDensity.current
+                val artReq = remember(toolContext, toolDensity.density, artRes) {
+                    val px = with(toolDensity) { 46.dp.roundToPx().coerceAtLeast(64) }
+                    ImageRequest.Builder(toolContext)
+                        .data(artRes)
+                        .size(px)
+                        .crossfade(true)
+                        .build()
+                }
+                Surface(
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .size(46.dp)
+                        .glassSpecularRim(
+                            cornerRadius = GlassTokens.RecessedCornerRadius,
+                            topColor = Color.White.copy(alpha = 0.45f),
+                            bottomColor = Color.Transparent,
+                            topSheenAlpha = 0.14f
+                        )
+                ) {
+                    AsyncImage(
+                        model = artReq,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else {
+                IconBadge(icon = tool.icon, tint = tool.tint, size = 46.dp)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tool.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tool.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(tool.tint)
+                    )
+                    Text(
+                        text = tool.metric,
+                        style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                        color = tool.tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("tools_fav_btn_${tool.id}")
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = if (isFavorite) {
+                        stringResource(R.string.tools_unpin_cd, tool.title)
+                    } else {
+                        stringResource(R.string.tools_pin_cd, tool.title)
+                    },
+                    tint = if (isFavorite) Gold400 else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = stringResource(R.string.hub_open_item_cd, tool.title),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

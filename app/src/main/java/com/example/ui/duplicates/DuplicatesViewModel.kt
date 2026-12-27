@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.DiagnosticsLogger
 import com.example.core.DiagnosticsSubsystem
+import com.example.core.NaturalFileQueryParser
 import com.example.core.ProtectedPathMatcher
 import com.example.core.UiError
 import com.example.data.repository.FileRepository
@@ -87,6 +88,19 @@ class DuplicatesViewModel(
     private val _errorState = MutableStateFlow<UiError?>(null)
     val errorState: StateFlow<UiError?> = _errorState.asStateFlow()
 
+    init {
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                val savedSort = runCatching {
+                    DupSort.valueOf(repo.flow.first().screenSortMemory.duplicatesSort)
+                }.getOrNull()
+                if (savedSort != null) {
+                    _sort.value = savedSort
+                }
+            }
+        }
+    }
+
     private fun commitOverridesWithUndo(nextOverrides: Map<String, Boolean>) {
         val previous = _fileKeepOverrides.value
         if (previous != nextOverrides) {
@@ -154,16 +168,23 @@ class DuplicatesViewModel(
             .filter { it.category == MediaCategory.AUDIO }
             .distinctBy { it.path }
 
+        val parsedQuery = NaturalFileQueryParser.parse(query)
         val filtered = groups.filter { group ->
             val matchCat = category == null || group.category == category
             val matchFormat = formatFilter.isNullOrBlank() || group.files.any {
                 it.file.extension.equals(formatFilter, ignoreCase = true)
             }
-            val matchQuery = query.isBlank() || group.files.any {
-                it.file.name.contains(query, ignoreCase = true) ||
-                it.file.folder.contains(query, ignoreCase = true) ||
-                (it.file.artist?.contains(query, ignoreCase = true) == true) ||
-                (it.file.title?.contains(query, ignoreCase = true) == true)
+            val matchQuery = parsedQuery.isEmpty || group.files.any { m ->
+                parsedQuery.matches(
+                    name = m.file.name,
+                    path = m.file.path,
+                    sizeBytes = m.file.sizeBytes,
+                    modifiedMs = m.file.modifiedMs,
+                    categoryHint = m.file.category
+                ) || (query.isNotBlank() && !parsedQuery.hasStructuredFilters && (
+                    m.file.artist?.contains(query, ignoreCase = true) == true ||
+                    m.file.title?.contains(query, ignoreCase = true) == true
+                ))
             }
             val confLabel = when {
                 group.score >= 0.95f -> "Certain"
@@ -374,6 +395,19 @@ class DuplicatesViewModel(
 
     fun setSort(s: DupSort) {
         _sort.value = s
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updateScreenSortMemory { it.copy(duplicatesSort = s.name) }
+            }
+        }
+    }
+
+    fun setGroupByFolderRemembered(enabled: Boolean) {
+        settingsRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updateScreenSortMemory { it.copy(duplicatesGroupByFolder = enabled) }
+            }
+        }
     }
 
     fun toggleConfidence(conf: String) {

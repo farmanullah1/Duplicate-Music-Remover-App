@@ -49,6 +49,37 @@ enum class QuickFolderAgeFilter(val label: String, val minDays: Int) {
     OLDER_90D("> 90d", 90)
 }
 
+enum class QuickFolderSort {
+    LARGEST,
+    OLDEST,
+    NEWEST,
+    NAME
+}
+
+fun filterAndSortQuickFolderItems(
+    all: List<QuickFolderItem>,
+    sourceFilter: QuickFolderSourceFilter,
+    ageFilter: QuickFolderAgeFilter,
+    searchQuery: String = "",
+    sort: QuickFolderSort = QuickFolderSort.LARGEST
+): List<QuickFolderItem> {
+    val q = searchQuery.trim().lowercase()
+    val filtered = all.filter { item ->
+        val srcMatch = sourceFilter.source == null || item.source == sourceFilter.source
+        val ageMatch = item.ageDays >= ageFilter.minDays
+        val queryMatch = q.isEmpty() ||
+            item.file.name.lowercase().contains(q) ||
+            item.file.path.lowercase().contains(q)
+        srcMatch && ageMatch && queryMatch
+    }
+    return when (sort) {
+        QuickFolderSort.LARGEST -> filtered.sortedByDescending { it.file.sizeBytes }
+        QuickFolderSort.OLDEST -> filtered.sortedByDescending { it.ageDays }
+        QuickFolderSort.NEWEST -> filtered.sortedByDescending { it.file.modifiedMs }
+        QuickFolderSort.NAME -> filtered.sortedBy { it.file.name.lowercase() }
+    }
+}
+
 data class QuickFolderTrashSummary(
     val trashedIds: List<Long>,
     val count: Int,
@@ -64,6 +95,8 @@ data class QuickFolderUiState(
     val countsBySource: Map<QuickFolderSource, Int> = emptyMap(),
     val sourceFilter: QuickFolderSourceFilter = QuickFolderSourceFilter.ALL,
     val ageFilter: QuickFolderAgeFilter = QuickFolderAgeFilter.ALL,
+    val searchQuery: String = "",
+    val sort: QuickFolderSort = QuickFolderSort.LARGEST,
     val selectedPaths: Set<String> = emptySet(),
     val hasScanned: Boolean = false
 )
@@ -105,7 +138,7 @@ class QuickFolderCleanerViewModel(
                 val counts = allowedItems.groupingBy { it.source }.eachCount()
                 val deletablePaths = allowedItems.filter { it.canDelete }.map { it.file.path }.toSet()
                 _uiState.update { curr ->
-                    val filtered = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter)
+                    val filtered = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter, curr.searchQuery, curr.sort)
                     curr.copy(
                         isScanning = false,
                         hasScanned = true,
@@ -128,7 +161,7 @@ class QuickFolderCleanerViewModel(
         _uiState.update { curr ->
             curr.copy(
                 sourceFilter = filter,
-                visibleItems = applyFilters(curr.allItems, filter, curr.ageFilter)
+                visibleItems = applyFilters(curr.allItems, filter, curr.ageFilter, curr.searchQuery, curr.sort)
             )
         }
     }
@@ -137,7 +170,25 @@ class QuickFolderCleanerViewModel(
         _uiState.update { curr ->
             curr.copy(
                 ageFilter = filter,
-                visibleItems = applyFilters(curr.allItems, curr.sourceFilter, filter)
+                visibleItems = applyFilters(curr.allItems, curr.sourceFilter, filter, curr.searchQuery, curr.sort)
+            )
+        }
+    }
+
+    fun setSearchQuery(query: String) {
+        _uiState.update { curr ->
+            curr.copy(
+                searchQuery = query,
+                visibleItems = applyFilters(curr.allItems, curr.sourceFilter, curr.ageFilter, query, curr.sort)
+            )
+        }
+    }
+
+    fun setSort(sort: QuickFolderSort) {
+        _uiState.update { curr ->
+            curr.copy(
+                sort = sort,
+                visibleItems = applyFilters(curr.allItems, curr.sourceFilter, curr.ageFilter, curr.searchQuery, sort)
             )
         }
     }
@@ -147,7 +198,9 @@ class QuickFolderCleanerViewModel(
             curr.copy(
                 sourceFilter = QuickFolderSourceFilter.ALL,
                 ageFilter = QuickFolderAgeFilter.ALL,
-                visibleItems = applyFilters(curr.allItems, QuickFolderSourceFilter.ALL, QuickFolderAgeFilter.ALL)
+                searchQuery = "",
+                sort = QuickFolderSort.LARGEST,
+                visibleItems = applyFilters(curr.allItems, QuickFolderSourceFilter.ALL, QuickFolderAgeFilter.ALL, "", QuickFolderSort.LARGEST)
             )
         }
     }
@@ -190,7 +243,7 @@ class QuickFolderCleanerViewModel(
             val protectedNow = settingsRepository?.flow?.first()?.protectedFolders ?: setOf(folderPath)
             _uiState.update { curr ->
                 val remaining = filterProtected(curr.allItems, protectedNow)
-                val visible = applyFilters(remaining, curr.sourceFilter, curr.ageFilter)
+                val visible = applyFilters(remaining, curr.sourceFilter, curr.ageFilter, curr.searchQuery, curr.sort)
                 curr.copy(
                     allItems = remaining,
                     visibleItems = visible,
@@ -279,7 +332,7 @@ class QuickFolderCleanerViewModel(
                     curr.copy(
                         isCleaning = false,
                         allItems = allowedItems,
-                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter, curr.searchQuery, curr.sort),
                         countsBySource = allowedItems.groupingBy { it.source }.eachCount(),
                         selectedPaths = emptySet()
                     )
@@ -316,7 +369,7 @@ class QuickFolderCleanerViewModel(
                 _uiState.update { curr ->
                     curr.copy(
                         allItems = allowedItems,
-                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter, curr.searchQuery, curr.sort),
                         countsBySource = allowedItems.groupingBy { it.source }.eachCount()
                     )
                 }
@@ -388,7 +441,7 @@ class QuickFolderCleanerViewModel(
                     curr.copy(
                         isCleaning = false,
                         allItems = allowedItems,
-                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter, curr.searchQuery, curr.sort),
                         countsBySource = allowedItems.groupingBy { it.source }.eachCount(),
                         selectedPaths = emptySet()
                     )
@@ -428,7 +481,7 @@ class QuickFolderCleanerViewModel(
                     curr.copy(
                         isCleaning = false,
                         allItems = allowedItems,
-                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter),
+                        visibleItems = applyFilters(allowedItems, curr.sourceFilter, curr.ageFilter, curr.searchQuery, curr.sort),
                         countsBySource = allowedItems.groupingBy { it.source }.eachCount(),
                         selectedPaths = curr.selectedPaths - item.file.path
                     )
@@ -456,12 +509,8 @@ class QuickFolderCleanerViewModel(
     private fun applyFilters(
         all: List<QuickFolderItem>,
         sourceFilter: QuickFolderSourceFilter,
-        ageFilter: QuickFolderAgeFilter
-    ): List<QuickFolderItem> {
-        return all.filter { item ->
-            val srcMatch = sourceFilter.source == null || item.source == sourceFilter.source
-            val ageMatch = item.ageDays >= ageFilter.minDays
-            srcMatch && ageMatch
-        }
-    }
+        ageFilter: QuickFolderAgeFilter,
+        searchQuery: String,
+        sort: QuickFolderSort
+    ): List<QuickFolderItem> = filterAndSortQuickFolderItems(all, sourceFilter, ageFilter, searchQuery, sort)
 }

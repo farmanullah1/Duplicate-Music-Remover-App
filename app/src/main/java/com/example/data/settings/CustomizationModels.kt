@@ -52,6 +52,11 @@ object CustomizationDefaults {
         CARD_INSIGHTS
     )
 
+    val DEFAULT_HIDDEN_HOME_CARDS: Set<String> = setOf(
+        CARD_CATEGORIES,
+        CARD_INSIGHTS
+    )
+
     val START_TAB_OPTIONS: List<Pair<String, String>> = listOf(
         "home" to "Home",
         "clean_hub" to "Clean Hub",

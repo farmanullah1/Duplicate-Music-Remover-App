@@ -235,6 +235,7 @@ fun JunkScreen(
                 onRequestJunkScan = ::requestJunkScan,
                 onAddSafFolder = { safTreeLauncher.launch(null) },
                 onToggleCategory = viewModel::toggleCategory,
+                onApplyPreset = viewModel::applySelectionPreset,
                 onCleanSingleCategory = { kind, onDone -> viewModel.cleanSingleCategory(kind, onDone) },
                 onNavigateToQuickFolders = onNavigateToQuickFolders,
                 onNavigateToApkInspector = onNavigateToApkInspector,

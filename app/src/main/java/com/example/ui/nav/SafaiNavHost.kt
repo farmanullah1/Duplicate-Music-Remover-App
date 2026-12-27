@@ -24,9 +24,12 @@ import com.example.ui.clean.CleanHubScreen
 import com.example.ui.duplicates.CompareScreen
 import com.example.ui.duplicates.DuplicatesScreen
 import com.example.ui.folders.QuickFolderCleanerScreen
+import com.example.ui.folders.SafeFolderOrganizerScreen
 import com.example.ui.history.CleanupHistoryScreen
 import com.example.ui.home.HomeScreen
 import com.example.ui.inspector.ApkInspectorScreen
+import com.example.ui.inspector.CorruptMediaScreen
+import com.example.ui.privacy.ExifPrivacyCleanerScreen
 import com.example.ui.junk.JunkScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.recyclebin.RecycleBinScreen
@@ -212,6 +215,9 @@ fun SafaiNavHost(
                 onNavigateToRecycleBin = { navController.navigateSafely(Route.RecycleBin.path) },
                 onNavigateToSmartRules = { navController.navigateSafely(Route.SmartRules.path) },
                 onNavigateToCleanupHistory = { navController.navigateSafely(Route.CleanupHistory.path) },
+                onNavigateToCorruptMedia = { navController.navigateSafely(Route.CorruptMedia.path) },
+                onNavigateToFolderOrganizer = { navController.navigateSafely(Route.FolderOrganizer.path) },
+                onNavigateToExifCleaner = { navController.navigateSafely(Route.ExifCleaner.path) },
                 onNavigateToSettings = { navigateToSettings() }
             )
         }
@@ -410,6 +416,43 @@ fun SafaiNavHost(
                         navController.navigateSafely(Route.Home.path, popToHomeIfPresent = true)
                     }
                 },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
+            )
+        }
+
+        composable(Route.CorruptMedia.path) {
+            CorruptMediaScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigateSafely(Route.Tools.path, popToHomeIfPresent = true)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
+            )
+        }
+
+        composable(Route.FolderOrganizer.path) {
+            SafeFolderOrganizerScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigateSafely(Route.Tools.path, popToHomeIfPresent = true)
+                    }
+                },
+                onShowSnackbar = { showSnackbar(it) }
+            )
+        }
+
+        composable(Route.ExifCleaner.path) {
+            ExifPrivacyCleanerScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigateSafely(Route.Tools.path, popToHomeIfPresent = true)
+                    }
+                },
+                onOpenDiagnostics = { navigateToSettings() },
                 onShowSnackbar = { showSnackbar(it) },
                 onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
             )

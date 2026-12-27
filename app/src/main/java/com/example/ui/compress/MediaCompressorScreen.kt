@@ -104,6 +104,7 @@ fun MediaCompressorScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
     var showConfirmCompressDialog by remember { mutableStateOf(false) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
     var guardReport by remember { mutableStateOf<HealthGuardReport?>(null) }
     val isWide = rememberIsWideLayout()
 
@@ -194,11 +195,28 @@ fun MediaCompressorScreen(
         )
     ) { contentModifier ->
         val summaryAndPresetsBlock: @Composable () -> Unit = {
-            MediaCompressorSummaryHero(
-                uiState = uiState,
-                onSelectImageQuality = { viewModel.setQuality(it) },
-                onSelectVideoPreset = { viewModel.setVideoPreset(it) }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                MediaCompressorSummaryHero(
+                    uiState = uiState,
+                    onSelectImageQuality = { viewModel.setQuality(it) },
+                    onSelectVideoPreset = { viewModel.setVideoPreset(it) },
+                    onApplyPreset = { viewModel.applyCompressionPreset(it) },
+                    onDeletePreset = { viewModel.deleteCustomPreset(it) },
+                    onOpenSavePresetDialog = { showSavePresetDialog = true }
+                )
+                if (uiState.queueEntries.isNotEmpty()) {
+                    CompressionQueueStatusCard(
+                        queue = uiState.queueEntries,
+                        isCompressing = uiState.isCompressing,
+                        onRetryFailed = {
+                            viewModel.retryFailedQueue { count, freed ->
+                                onShowSnackbar("Compressed $count retried file(s), freed ${Formatters.formatBytes(freed)}")
+                            }
+                        },
+                        onDismissQueue = { viewModel.dismissQueue() }
+                    )
+                }
+            }
         }
 
         val itemsListPane: @Composable (includeHeaderInList: Boolean) -> Unit = { includeHeader ->
@@ -415,6 +433,19 @@ fun MediaCompressorScreen(
                 viewModel.loadCandidates()
             },
             onDismiss = { guardReport = null }
+        )
+    }
+
+    if (showSavePresetDialog) {
+        SaveCompressionPresetDialog(
+            imageQuality = uiState.quality,
+            videoPresetLabel = uiState.videoPreset.label,
+            onConfirm = { name ->
+                showSavePresetDialog = false
+                viewModel.saveCurrentAsPreset(name)
+                onShowSnackbar("Saved compression preset \"$name\"")
+            },
+            onDismiss = { showSavePresetDialog = false }
         )
     }
 }

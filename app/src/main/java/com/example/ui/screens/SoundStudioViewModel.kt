@@ -60,7 +60,12 @@ data class SoundStudioUiState(
         userBpm = 100
     ),
     val isGenerating: Boolean = false,
+    val isSuggestingAiMood: Boolean = false,
     val generatedTrack: SynthesizedTrack? = null,
+    val trackTitleDraft: String = "",
+    val exportTarget: AudioSynthesizer.SoundExportTarget = AudioSynthesizer.SoundExportTarget.RINGTONES,
+    val lastSavedTarget: AudioSynthesizer.SoundExportTarget? = null,
+    val lastExportedUri: Uri? = null,
     val errorState: UiError? = null
 )
 
@@ -102,6 +107,115 @@ class SoundStudioViewModel(
         }
     }
 
+    fun applyAiSynthPreset(preset: com.example.data.ai.AiSynthPreset) {
+        val clampedBpm = preset.bpm.coerceIn(60, 160)
+        _uiState.update { state ->
+            state.copy(
+                promptText = preset.promptDescription,
+                selectedGenre = preset.genre,
+                bpm = clampedBpm,
+                trackTitleDraft = preset.title,
+                liveSynthParams = PromptSynthInterpreter.interpret(
+                    prompt = preset.promptDescription,
+                    selectedGenre = preset.genre,
+                    userBpm = clampedBpm
+                )
+            )
+        }
+    }
+
+    fun suggestAiMood(
+        geminiAdvisorService: com.example.data.ai.GeminiAdvisorService?,
+        onShowSnackbar: (String) -> Unit
+    ) {
+        val current = _uiState.value
+        if (current.isSuggestingAiMood) return
+        if (geminiAdvisorService == null) {
+            onShowSnackbar(context.getString(com.example.R.string.studio_ai_suggest_fallback))
+            return
+        }
+        _uiState.update { it.copy(isSuggestingAiMood = true) }
+        viewModelScope.launch {
+            val result = geminiAdvisorService.suggestSynthPreset(current.promptText)
+            _uiState.update { it.copy(isSuggestingAiMood = false) }
+            result.onSuccess { preset ->
+                applyAiSynthPreset(preset)
+                onShowSnackbar(
+                    context.getString(
+                        com.example.R.string.studio_ai_suggest_applied,
+                        preset.title,
+                        preset.bpm
+                    )
+                )
+            }.onFailure { err ->
+                diagnostics?.logWarning(
+                    DiagnosticsSubsystem.STORAGE,
+                    "Sound Studio AI mood suggestion unavailable",
+                    err.localizedMessage
+                )
+                onShowSnackbar(
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: context.getString(com.example.R.string.studio_ai_suggest_fallback)
+                )
+            }
+        }
+    }
+
+    fun setAsSystemSound(ringtoneType: Int, onShowSnackbar: (String) -> Unit) {
+        val state = _uiState.value
+        val track = state.generatedTrack ?: return
+        val target = if (ringtoneType == android.media.RingtoneManager.TYPE_NOTIFICATION) {
+            AudioSynthesizer.SoundExportTarget.NOTIFICATIONS
+        } else {
+            AudioSynthesizer.SoundExportTarget.RINGTONES
+        }
+        val exportTitle = AudioSynthesizer.sanitizeTitleForFileName(
+            state.trackTitleDraft.ifBlank { track.title }
+        )
+        viewModelScope.launch {
+            val ok = runCatching {
+                val uri = if (state.lastSavedTarget == target && state.lastExportedUri != null) {
+                    state.lastExportedUri
+                } else {
+                    AudioSynthesizer.exportToCollection(
+                        context = context,
+                        wavFile = track.wavFile,
+                        title = exportTitle,
+                        artist = track.artist,
+                        target = target
+                    )
+                } ?: return@runCatching false
+
+                android.media.RingtoneManager.setActualDefaultRingtoneUri(context, ringtoneType, uri)
+                _uiState.update {
+                    it.copy(
+                        generatedTrack = track.copy(title = exportTitle, isSavedToDevice = true),
+                        trackTitleDraft = exportTitle,
+                        exportTarget = target,
+                        lastSavedTarget = target,
+                        lastExportedUri = uri
+                    )
+                }
+                true
+            }.getOrElse { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
+                diagnostics?.logWarning(DiagnosticsSubsystem.STORAGE, "Failed setting default ringtone", err.localizedMessage)
+                false
+            }
+            val typeLabel = context.getString(
+                if (ringtoneType == android.media.RingtoneManager.TYPE_NOTIFICATION) {
+                    com.example.R.string.studio_sound_type_notification
+                } else {
+                    com.example.R.string.studio_sound_type_ringtone
+                }
+            )
+            onShowSnackbar(
+                if (ok) context.getString(com.example.R.string.studio_ringtone_set_ok, exportTitle, typeLabel)
+                else context.getString(com.example.R.string.studio_ringtone_set_fail)
+            )
+        }
+    }
+
     fun selectGenre(genre: String) {
         _uiState.update { state ->
             state.copy(
@@ -133,6 +247,26 @@ class SoundStudioViewModel(
         _uiState.update { it.copy(durationSeconds = seconds.coerceIn(5, 60)) }
     }
 
+    fun setTrackTitleDraft(title: String) {
+        val clamped = title.take(64)
+        _uiState.update { state ->
+            val updatedTrack = state.generatedTrack?.copy(
+                isSavedToDevice = if (state.lastSavedTarget == state.exportTarget && state.trackTitleDraft == clamped) state.generatedTrack.isSavedToDevice else false
+            )
+            state.copy(trackTitleDraft = clamped, generatedTrack = updatedTrack)
+        }
+    }
+
+    fun setExportTarget(target: AudioSynthesizer.SoundExportTarget) {
+        _uiState.update { state ->
+            val alreadySavedHere = state.lastSavedTarget == target && state.generatedTrack?.isSavedToDevice == true
+            state.copy(
+                exportTarget = target,
+                generatedTrack = state.generatedTrack?.copy(isSavedToDevice = alreadySavedHere)
+            )
+        }
+    }
+
     fun clearError() {
         _uiState.update { it.copy(errorState = null) }
     }
@@ -155,11 +289,12 @@ class SoundStudioViewModel(
                 val effectiveBpm = interpreted.explicitPromptBpm ?: current.bpm
                 val adjectives = listOf("Midnight", "Cosmic", "Neon", "Velvet", "Golden", "Subtle", "Electric", "Atmospheric")
                 val nouns = listOf("Echoes", "Pulse", "Drift", "Horizon", "Symphony", "Groove", "Waves", "Serenade")
-                val trackTitle = "${adjectives.random()} ${nouns.random()}"
+                val generatedName = "${adjectives.random()} ${nouns.random()}"
+                val trackTitle = current.trackTitleDraft.trim().ifBlank { generatedName }
 
                 val wavFile = AudioSynthesizer.generateMusicWav(
                     context = context,
-                    fileName = "${trackTitle.lowercase().replace(" ", "_")}_${System.currentTimeMillis() % 10000}",
+                    fileName = "${AudioSynthesizer.sanitizeTitleForFileName(trackTitle).lowercase().replace(" ", "_")}_${System.currentTimeMillis() % 10000}",
                     durationSeconds = current.durationSeconds,
                     bpm = effectiveBpm,
                     genre = current.selectedGenre,
@@ -179,7 +314,15 @@ class SoundStudioViewModel(
                     durationSeconds = current.durationSeconds
                 )
 
-                _uiState.update { it.copy(generatedTrack = track, isGenerating = false) }
+                _uiState.update {
+                    it.copy(
+                        generatedTrack = track,
+                        trackTitleDraft = trackTitle,
+                        lastSavedTarget = null,
+                        lastExportedUri = null,
+                        isGenerating = false
+                    )
+                }
                 onTrackReady(track)
                 onShowSnackbar("Synthesized '$trackTitle' (${interpreted.waveform.label})")
             } catch (e: Exception) {
@@ -196,20 +339,39 @@ class SoundStudioViewModel(
     }
 
     fun saveToDeviceLibrary(onShowSnackbar: (String) -> Unit) {
-        val track = _uiState.value.generatedTrack ?: return
+        val state = _uiState.value
+        val track = state.generatedTrack ?: return
+        val target = state.exportTarget
+        val exportTitle = AudioSynthesizer.sanitizeTitleForFileName(
+            state.trackTitleDraft.ifBlank { track.title }
+        )
         viewModelScope.launch {
             try {
-                val savedUri = AudioSynthesizer.exportToDeviceMusicFolder(
+                val savedUri = AudioSynthesizer.exportToCollection(
                     context = context,
                     wavFile = track.wavFile,
-                    title = track.title,
-                    artist = track.artist
+                    title = exportTitle,
+                    artist = track.artist,
+                    target = target
                 )
                 if (savedUri != null) {
-                    _uiState.update { it.copy(generatedTrack = track.copy(isSavedToDevice = true)) }
-                    onShowSnackbar("Saved '${track.title}.wav' to Music/Safai Sound Studio!")
+                    _uiState.update {
+                        it.copy(
+                            generatedTrack = track.copy(title = exportTitle, isSavedToDevice = true),
+                            trackTitleDraft = exportTitle,
+                            lastSavedTarget = target,
+                            lastExportedUri = savedUri
+                        )
+                    }
+                    onShowSnackbar(
+                        context.getString(
+                            com.example.R.string.studio_saved_to_collection,
+                            exportTitle,
+                            target.displayFolder
+                        )
+                    )
                 } else {
-                    onShowSnackbar("Could not export to Music folder")
+                    onShowSnackbar(context.getString(com.example.R.string.studio_export_failed))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
