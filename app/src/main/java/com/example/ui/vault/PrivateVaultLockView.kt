@@ -49,7 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -156,9 +158,14 @@ internal fun VaultLockedView(
             shape = RoundedCornerShape(32.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
+            val shieldPreviewPainter = if (LocalInspectionMode.current) {
+                painterResource(R.drawable.img_vault_shield)
+            } else null
             AsyncImage(
                 model = shieldRequest,
                 contentDescription = stringResource(R.string.vault_locked_title),
+                placeholder = shieldPreviewPainter,
+                error = shieldPreviewPainter,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )

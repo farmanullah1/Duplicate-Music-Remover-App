@@ -606,9 +606,14 @@ private fun ToolHubCard(
                             topSheenAlpha = 0.14f
                         )
                 ) {
+                    val artPreviewPainter = if (LocalInspectionMode.current) {
+                        painterResource(artRes)
+                    } else null
                     AsyncImage(
                         model = artReq,
                         contentDescription = null,
+                        placeholder = artPreviewPainter,
+                        error = artPreviewPainter,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
