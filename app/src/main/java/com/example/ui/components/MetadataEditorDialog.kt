@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,7 +129,7 @@ fun MetadataEditorDialog(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Edit Track Metadata",
+                                text = stringResource(R.string.w22_edit_track_metadata_57ac7),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -166,7 +168,7 @@ fun MetadataEditorDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Auto-Fill Tags from Filename",
+                        text = stringResource(R.string.w22_auto_fill_tags_from_filename_20b89),
                         color = Violet400,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
@@ -179,7 +181,7 @@ fun MetadataEditorDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Track Title") },
+                    label = { Text(stringResource(R.string.w22_track_title_12d0c)) },
                     leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -193,7 +195,7 @@ fun MetadataEditorDialog(
                 OutlinedTextField(
                     value = artist,
                     onValueChange = { artist = it },
-                    label = { Text("Artist") },
+                    label = { Text(stringResource(R.string.w22_artist_4047c)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -206,7 +208,7 @@ fun MetadataEditorDialog(
                 OutlinedTextField(
                     value = album,
                     onValueChange = { album = it },
-                    label = { Text("Album") },
+                    label = { Text(stringResource(R.string.w22_album_c4f83)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -228,7 +230,7 @@ fun MetadataEditorDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
-                        Text("Cancel", maxLines = 1)
+                        Text(stringResource(R.string.w22_cancel_ea478), maxLines = 1)
                     }
 
                     Button(
@@ -249,7 +251,7 @@ fun MetadataEditorDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Save Tags",
+                            text = stringResource(R.string.w22_save_tags_094ae),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
                             maxLines = 1

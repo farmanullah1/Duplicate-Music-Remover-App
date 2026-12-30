@@ -1,5 +1,7 @@
 package com.example.ui.home
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -74,13 +76,13 @@ fun HomeToolCustomizerSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Customize Home Tools",
+                        text = stringResource(R.string.w22_customize_home_tools_c2fea),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Reorder cards or hide tools you rarely use",
+                        text = stringResource(R.string.w22_reorder_cards_or_hide_tools_9cd8b),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -95,7 +97,7 @@ fun HomeToolCustomizerSheet(
                         .heightIn(min = 48.dp)
                         .testTag("customize_tools_reset_btn")
                 ) {
-                    Text("Reset", maxLines = 1)
+                    Text(stringResource(R.string.w22_reset_526d6), maxLines = 1)
                 }
             }
 
@@ -207,7 +209,7 @@ fun HomeToolCustomizerSheet(
                     .heightIn(min = 48.dp)
                     .testTag("customize_tools_done_btn")
             ) {
-                Text("Done")
+                Text(stringResource(R.string.w22_done_f9296))
             }
         }
     }

@@ -164,7 +164,7 @@ private fun MiniThemeSurfaceTile(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Safe to clean",
+                            text = stringResource(R.string.w22_safe_to_clean_39784),
                             fontSize = (9f * fontFactor).sp,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
@@ -176,7 +176,7 @@ private fun MiniThemeSurfaceTile(
                         color = scheme.primaryContainer
                     ) {
                         Text(
-                            text = "Go",
+                            text = stringResource(R.string.w22_go_5f075),
                             fontSize = (10f * fontFactor).sp,
                             fontWeight = FontWeight.Bold,
                             color = scheme.onPrimaryContainer,

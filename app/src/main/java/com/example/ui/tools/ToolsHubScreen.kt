@@ -98,7 +98,10 @@ fun ToolsHubScreen(
     modifier: Modifier = Modifier,
     onNavigateToCorruptMedia: () -> Unit = {},
     onNavigateToFolderOrganizer: () -> Unit = {},
-    onNavigateToExifCleaner: () -> Unit = {}
+    onNavigateToExifCleaner: () -> Unit = {},
+    onNavigateToScreenshotHub: () -> Unit = {},
+    onNavigateToMediaAnalyzer: () -> Unit = {},
+    onNavigateToRoute: (com.example.ui.nav.Route) -> Unit = {}
 ) {
     val container = LocalAppContainer.current
     val vm: ToolsHubViewModel = viewModel(
@@ -132,6 +135,9 @@ fun ToolsHubScreen(
         onNavigateToCorruptMedia = onNavigateToCorruptMedia,
         onNavigateToFolderOrganizer = onNavigateToFolderOrganizer,
         onNavigateToExifCleaner = onNavigateToExifCleaner,
+        onNavigateToScreenshotHub = onNavigateToScreenshotHub,
+        onNavigateToMediaAnalyzer = onNavigateToMediaAnalyzer,
+        onNavigateToRoute = onNavigateToRoute,
         onToggleFavorite = { vm.toggleFavoriteTool(it) },
         modifier = modifier
     )
@@ -154,6 +160,9 @@ fun ToolsHubContent(
     onNavigateToCorruptMedia: () -> Unit = {},
     onNavigateToFolderOrganizer: () -> Unit = {},
     onNavigateToExifCleaner: () -> Unit = {},
+    onNavigateToScreenshotHub: () -> Unit = {},
+    onNavigateToMediaAnalyzer: () -> Unit = {},
+    onNavigateToRoute: (com.example.ui.nav.Route) -> Unit = {},
     onToggleFavorite: (String) -> Unit = {}
 ) {
     val trashCount = stats?.trashCount ?: 0
@@ -164,118 +173,183 @@ fun ToolsHubContent(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(ToolsHubCategory.ALL) }
     var collapsedCategories by remember { mutableStateOf(setOf<ToolsHubCategory>()) }
+    var showSpotlightSheet by remember { mutableStateOf(false) }
 
-    val utilities = listOf(
-        ToolsHubItem(
-            id = "vault",
-            testTag = "tools_hub_vault_card",
-            title = stringResource(R.string.vault_title),
-            subtitle = stringResource(R.string.tools_hub_vault_subtitle),
-            metric = if (vaultCount > 0) {
-                stringResource(R.string.tools_hub_vault_metric, vaultCount)
-            } else {
-                stringResource(R.string.tools_hub_vault_metric_empty)
-            },
-            category = ToolsHubCategory.PRIVACY,
-            icon = Icons.Rounded.Lock,
-            tint = Violet400,
-            artworkRes = R.drawable.img_vault_shield,
-            onClick = onNavigateToPrivateVault
-        ),
-        ToolsHubItem(
-            id = "exif_cleaner",
-            testTag = "tools_hub_exif_card",
-            title = stringResource(R.string.exif_screen_title),
-            subtitle = stringResource(R.string.exif_hub_subtitle),
-            metric = stringResource(R.string.exif_hub_metric),
-            category = ToolsHubCategory.PRIVACY,
-            icon = Icons.Rounded.LocationOff,
-            tint = Teal400,
-            onClick = onNavigateToExifCleaner
-        ),
-        ToolsHubItem(
-            id = "compressor",
-            testTag = "tools_hub_compressor_card",
-            title = stringResource(R.string.tools_hub_compressor_title),
-            subtitle = stringResource(R.string.tools_hub_compressor_subtitle),
-            metric = stringResource(R.string.tools_hub_compressor_metric),
-            category = ToolsHubCategory.MEDIA,
-            icon = Icons.Rounded.Compress,
-            tint = CatImage,
-            onClick = onNavigateToCompressor
-        ),
-        ToolsHubItem(
-            id = "studio",
-            testTag = "tools_hub_studio_card",
-            title = stringResource(R.string.tools_hub_studio_title),
-            subtitle = stringResource(R.string.tools_hub_studio_subtitle),
-            metric = stringResource(R.string.tools_hub_studio_metric),
-            category = ToolsHubCategory.MEDIA,
-            icon = Icons.Rounded.MusicNote,
-            tint = CatAudio,
-            artworkRes = R.drawable.img_sound_studio,
-            onClick = onNavigateToStudio
-        ),
-        ToolsHubItem(
-            id = "recycle_bin",
-            testTag = "tools_hub_recycle_card",
-            title = stringResource(R.string.recycle_bin_title),
-            subtitle = stringResource(R.string.tools_hub_recycle_subtitle),
-            metric = if (trashCount > 0) {
-                stringResource(R.string.tools_hub_recycle_metric, trashCount, Formatters.formatBytes(trashBytes))
-            } else {
-                stringResource(R.string.tools_hub_recycle_metric_empty)
-            },
-            category = ToolsHubCategory.CLEANUP,
-            icon = Icons.Rounded.DeleteOutline,
-            tint = Warning,
-            onClick = onNavigateToRecycleBin
-        ),
-        ToolsHubItem(
-            id = "corrupt_media",
-            testTag = "tools_hub_corrupt_card",
-            title = stringResource(R.string.corrupt_screen_title),
-            subtitle = stringResource(R.string.corrupt_hub_subtitle),
-            metric = stringResource(R.string.corrupt_hub_metric),
-            category = ToolsHubCategory.CLEANUP,
-            icon = Icons.Rounded.BrokenImage,
-            tint = Danger,
-            onClick = onNavigateToCorruptMedia
-        ),
-        ToolsHubItem(
-            id = "smart_rules",
-            testTag = "tools_hub_rules_card",
-            title = stringResource(R.string.tools_hub_rules_title),
-            subtitle = stringResource(R.string.tools_hub_rules_subtitle),
-            metric = stringResource(R.string.tools_hub_rules_metric, activeRulesCount),
-            category = ToolsHubCategory.ORGANIZE,
-            icon = Icons.Rounded.AutoFixHigh,
-            tint = Teal400,
-            onClick = onNavigateToSmartRules
-        ),
-        ToolsHubItem(
-            id = "folder_organizer",
-            testTag = "tools_hub_organizer_card",
-            title = stringResource(R.string.organizer_screen_title),
-            subtitle = stringResource(R.string.organizer_hub_subtitle),
-            metric = stringResource(R.string.organizer_hub_metric),
-            category = ToolsHubCategory.ORGANIZE,
-            icon = Icons.AutoMirrored.Rounded.DriveFileMove,
-            tint = CatDocument,
-            onClick = onNavigateToFolderOrganizer
-        ),
-        ToolsHubItem(
-            id = "cleanup_history",
-            testTag = "tools_hub_history_card",
-            title = stringResource(R.string.tools_hub_history_title),
-            subtitle = stringResource(R.string.tools_hub_history_subtitle),
-            metric = stringResource(R.string.tools_hub_history_metric, Formatters.formatBytes(totalSaved)),
-            category = ToolsHubCategory.ORGANIZE,
-            icon = Icons.Rounded.History,
-            tint = Success,
-            onClick = onNavigateToCleanupHistory
+    val vaultTitle = stringResource(R.string.vault_title)
+    val vaultSub = stringResource(R.string.tools_hub_vault_subtitle)
+    val vaultMetric = if (vaultCount > 0) stringResource(R.string.tools_hub_vault_metric, vaultCount) else stringResource(R.string.tools_hub_vault_metric_empty)
+    val exifTitle = stringResource(R.string.exif_screen_title)
+    val exifSub = stringResource(R.string.exif_hub_subtitle)
+    val exifMetric = stringResource(R.string.exif_hub_metric)
+    val compTitle = stringResource(R.string.tools_hub_compressor_title)
+    val compSub = stringResource(R.string.tools_hub_compressor_subtitle)
+    val compMetric = stringResource(R.string.tools_hub_compressor_metric)
+    val studioTitle = stringResource(R.string.tools_hub_studio_title)
+    val studioSub = stringResource(R.string.tools_hub_studio_subtitle)
+    val studioMetric = stringResource(R.string.tools_hub_studio_metric)
+    val binTitle = stringResource(R.string.recycle_bin_title)
+    val binSub = stringResource(R.string.tools_hub_recycle_subtitle)
+    val binMetric = if (trashCount > 0) stringResource(R.string.tools_hub_recycle_metric, trashCount, Formatters.formatBytes(trashBytes)) else stringResource(R.string.tools_hub_recycle_metric_empty)
+    val corruptTitle = stringResource(R.string.corrupt_screen_title)
+    val corruptSub = stringResource(R.string.corrupt_hub_subtitle)
+    val corruptMetric = stringResource(R.string.corrupt_hub_metric)
+    val rulesTitle = stringResource(R.string.tools_hub_rules_title)
+    val rulesSub = stringResource(R.string.tools_hub_rules_subtitle)
+    val rulesMetric = stringResource(R.string.tools_hub_rules_metric, activeRulesCount)
+    val orgTitle = stringResource(R.string.organizer_screen_title)
+    val orgSub = stringResource(R.string.organizer_hub_subtitle)
+    val orgMetric = stringResource(R.string.organizer_hub_metric)
+    val histTitle = stringResource(R.string.tools_hub_history_title)
+    val histSub = stringResource(R.string.tools_hub_history_subtitle)
+    val histMetric = stringResource(R.string.tools_hub_history_metric, Formatters.formatBytes(totalSaved))
+    val shotTitle = stringResource(R.string.w23_shot_hub_title)
+    val shotSub = stringResource(R.string.w23_shot_hub_subtitle)
+    val shotMetric = stringResource(R.string.w23_shot_hub_hub_metric)
+    val analyzerTitle = stringResource(R.string.w23_analyzer_title)
+    val analyzerSub = stringResource(R.string.w23_analyzer_subtitle)
+    val analyzerMetric = stringResource(R.string.w23_analyzer_hub_metric)
+
+    val utilities = remember(
+        vaultTitle, vaultSub, vaultMetric,
+        exifTitle, exifSub, exifMetric,
+        compTitle, compSub, compMetric,
+        studioTitle, studioSub, studioMetric,
+        binTitle, binSub, binMetric,
+        corruptTitle, corruptSub, corruptMetric,
+        rulesTitle, rulesSub, rulesMetric,
+        orgTitle, orgSub, orgMetric,
+        histTitle, histSub, histMetric, shotTitle, shotSub, shotMetric, analyzerTitle, analyzerSub, analyzerMetric,
+        onNavigateToPrivateVault, onNavigateToExifCleaner, onNavigateToCompressor,
+        onNavigateToStudio, onNavigateToRecycleBin, onNavigateToCorruptMedia,
+        onNavigateToSmartRules, onNavigateToFolderOrganizer, onNavigateToCleanupHistory,
+        onNavigateToScreenshotHub, onNavigateToMediaAnalyzer
+    ) {
+        listOf(
+            ToolsHubItem(
+                id = "vault",
+                testTag = "tools_hub_vault_card",
+                title = vaultTitle,
+                subtitle = vaultSub,
+                metric = vaultMetric,
+                category = ToolsHubCategory.PRIVACY,
+                icon = Icons.Rounded.Lock,
+                tint = Violet400,
+                artworkRes = R.drawable.img_vault_shield,
+                onClick = onNavigateToPrivateVault
+            ),
+            ToolsHubItem(
+                id = "exif_cleaner",
+                testTag = "tools_hub_exif_card",
+                title = exifTitle,
+                subtitle = exifSub,
+                metric = exifMetric,
+                category = ToolsHubCategory.PRIVACY,
+                icon = Icons.Rounded.LocationOff,
+                tint = Teal400,
+                onClick = onNavigateToExifCleaner
+            ),
+            ToolsHubItem(
+                id = "compressor",
+                testTag = "tools_hub_compressor_card",
+                title = compTitle,
+                subtitle = compSub,
+                metric = compMetric,
+                category = ToolsHubCategory.MEDIA,
+                icon = Icons.Rounded.Compress,
+                tint = CatImage,
+                onClick = onNavigateToCompressor
+            ),
+            ToolsHubItem(
+                id = "studio",
+                testTag = "tools_hub_studio_card",
+                title = studioTitle,
+                subtitle = studioSub,
+                metric = studioMetric,
+                category = ToolsHubCategory.MEDIA,
+                icon = Icons.Rounded.MusicNote,
+                tint = CatAudio,
+                artworkRes = R.drawable.img_sound_studio,
+                onClick = onNavigateToStudio
+            ),
+            ToolsHubItem(
+                id = "recycle_bin",
+                testTag = "tools_hub_recycle_card",
+                title = binTitle,
+                subtitle = binSub,
+                metric = binMetric,
+                category = ToolsHubCategory.CLEANUP,
+                icon = Icons.Rounded.DeleteOutline,
+                tint = Warning,
+                onClick = onNavigateToRecycleBin
+            ),
+            ToolsHubItem(
+                id = "corrupt_media",
+                testTag = "tools_hub_corrupt_card",
+                title = corruptTitle,
+                subtitle = corruptSub,
+                metric = corruptMetric,
+                category = ToolsHubCategory.CLEANUP,
+                icon = Icons.Rounded.BrokenImage,
+                tint = Danger,
+                onClick = onNavigateToCorruptMedia
+            ),
+            ToolsHubItem(
+                id = "smart_rules",
+                testTag = "tools_hub_rules_card",
+                title = rulesTitle,
+                subtitle = rulesSub,
+                metric = rulesMetric,
+                category = ToolsHubCategory.ORGANIZE,
+                icon = Icons.Rounded.AutoFixHigh,
+                tint = Teal400,
+                onClick = onNavigateToSmartRules
+            ),
+            ToolsHubItem(
+                id = "folder_organizer",
+                testTag = "tools_hub_organizer_card",
+                title = orgTitle,
+                subtitle = orgSub,
+                metric = orgMetric,
+                category = ToolsHubCategory.ORGANIZE,
+                icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                tint = CatDocument,
+                onClick = onNavigateToFolderOrganizer
+            ),
+            ToolsHubItem(
+                id = "cleanup_history",
+                testTag = "tools_hub_history_card",
+                title = histTitle,
+                subtitle = histSub,
+                metric = histMetric,
+                category = ToolsHubCategory.ORGANIZE,
+                icon = Icons.Rounded.History,
+                tint = Success,
+                onClick = onNavigateToCleanupHistory
+            ),
+            ToolsHubItem(
+                id = "screenshot_hub",
+                testTag = "tools_hub_screenshot_card",
+                title = shotTitle,
+                subtitle = shotSub,
+                metric = shotMetric,
+                category = ToolsHubCategory.CLEANUP,
+                icon = Icons.Rounded.DocumentScanner,
+                tint = Teal400,
+                onClick = onNavigateToScreenshotHub
+            ),
+            ToolsHubItem(
+                id = "media_analyzer",
+                testTag = "tools_hub_analyzer_card",
+                title = analyzerTitle,
+                subtitle = analyzerSub,
+                metric = analyzerMetric,
+                category = ToolsHubCategory.MEDIA,
+                icon = Icons.Rounded.GraphicEq,
+                tint = CatVideo,
+                onClick = onNavigateToMediaAnalyzer
+            )
         )
-    )
+    }
 
     val filteredItems = remember(utilities, searchQuery, selectedCategory) {
         filterToolsHubItems(utilities, searchQuery, selectedCategory)
@@ -288,8 +362,25 @@ fun ToolsHubContent(
     SafaiScreenScaffold(
         title = stringResource(R.string.tab_tools),
         subtitle = stringResource(R.string.tools_hub_subtitle),
+        actions = {
+            IconButton(
+                onClick = { showSpotlightSheet = true },
+                modifier = Modifier.size(48.dp).testTag("tools_open_spotlight_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.w23_spotlight_open_cd)
+                )
+            }
+        },
         modifier = modifier
     ) { contentModifier ->
+        if (showSpotlightSheet) {
+            com.example.ui.search.SpotlightSearchSheet(
+                onDismiss = { showSpotlightSheet = false },
+                onNavigateToRoute = onNavigateToRoute
+            )
+        }
         Box(
             modifier = contentModifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -506,7 +597,7 @@ fun ToolsHubContent(
                         ToolsHubCategory.MEDIA
                     )
                     orderedGroups.forEach { cat ->
-                        val catItems = filteredItems.filter { it.category == cat }
+                        val catItems = filteredItems.filter { it.category == cat && it.id !in favoriteIds }
                         if (catItems.isNotEmpty()) {
                             val isCollapsed = cat in collapsedCategories
                             item(key = "group_hdr_${cat.name}", span = { GridItemSpan(maxLineSpan) }) {

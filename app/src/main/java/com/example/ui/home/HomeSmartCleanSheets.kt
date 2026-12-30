@@ -1,12 +1,17 @@
 package com.example.ui.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -23,9 +28,11 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -38,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,13 +60,16 @@ import com.example.ui.components.GlassBottomSheet
 import com.example.ui.components.IconBadge
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SafetyBadgeChip
+import com.example.ui.components.safaiFilterChipBorder
+import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.Motion
 import com.example.ui.theme.Spacing
 import com.example.ui.theme.Success
 import com.example.ui.theme.Warning
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SmartCleanPlanSheet(
     plan: SmartPlan,
@@ -90,6 +101,28 @@ fun SmartCleanPlanSheet(
         (if (includeApks) apkBytes else 0L) +
         (if (includeQuickFolders) quickBytes else 0L) +
         (if (includeSocial) socialBytes else 0L)
+
+    val selectionFraction = if (plan.totalBytes > 0L) {
+        (selectedBytes.toFloat() / plan.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val animSelectionFraction by animateFloatAsState(
+        targetValue = selectionFraction,
+        animationSpec = tween(durationMillis = 280, easing = Motion.Emphasized),
+        label = "smart_plan_savings_meter"
+    )
+    val allAvailableSelected =
+        (plan.exactDuplicateFiles.isEmpty() || includeDuplicates) &&
+            (plan.junk.isEmpty() || includeJunk) &&
+            (plan.oldApks.isEmpty() || includeApks) &&
+            (plan.staleQuickFolderItems.isEmpty() || includeQuickFolders) &&
+            (plan.socialCacheItems.isEmpty() || includeSocial)
+    val reversibleOnlySelected =
+        (plan.exactDuplicateFiles.isEmpty() || includeDuplicates) &&
+            (plan.oldApks.isEmpty() || includeApks) &&
+            (plan.staleQuickFolderItems.isEmpty() || includeQuickFolders) &&
+            !includeJunk && !includeSocial &&
+            (plan.exactDuplicateFiles.isNotEmpty() || plan.oldApks.isNotEmpty() || plan.staleQuickFolderItems.isNotEmpty())
+    val noneSelected = !includeDuplicates && !includeJunk && !includeApks && !includeQuickFolders && !includeSocial
 
     val selectedPaths = remember(
         plan,
@@ -124,7 +157,7 @@ fun SmartCleanPlanSheet(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 IconBadge(Icons.Rounded.AutoAwesome, MaterialTheme.colorScheme.primary)
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.home_smart_plan_title),
                         style = MaterialTheme.typography.headlineSmall,
@@ -135,6 +168,52 @@ fun SmartCleanPlanSheet(
                         style = MonoMetricStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+                if (plan.totalBytes > 0L) {
+                    Surface(
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    ) {
+                        Text(
+                            text = "${(selectionFraction * 100f).toInt()}%",
+                            style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (plan.totalBytes > 0L) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("smart_plan_savings_meter")
+                ) {
+                    LinearProgressIndicator(
+                        progress = { animSelectionFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(GlassTokens.PillCornerRadius)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.smart_plan_items_count, Formatters.formatCount(selectedPaths.size)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = stringResource(R.string.smart_plan_of_total, Formatters.formatBytes(plan.totalBytes)),
+                            style = MonoMetricStyle.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -152,6 +231,66 @@ fun SmartCleanPlanSheet(
             }
 
             if (plan.totalBytes > 0) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_plan_quick_select_row")
+                ) {
+                    FilterChip(
+                        selected = allAvailableSelected,
+                        onClick = {
+                            includeDuplicates = plan.exactDuplicateFiles.isNotEmpty()
+                            includeJunk = plan.junk.isNotEmpty()
+                            includeApks = plan.oldApks.isNotEmpty()
+                            includeQuickFolders = plan.staleQuickFolderItems.isNotEmpty()
+                            includeSocial = plan.socialCacheItems.isNotEmpty()
+                        },
+                        label = { Text(stringResource(R.string.smart_plan_preset_all), maxLines = 1) },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(allAvailableSelected),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_plan_preset_all")
+                    )
+                    FilterChip(
+                        selected = reversibleOnlySelected,
+                        onClick = {
+                            includeDuplicates = plan.exactDuplicateFiles.isNotEmpty()
+                            includeApks = plan.oldApks.isNotEmpty()
+                            includeQuickFolders = plan.staleQuickFolderItems.isNotEmpty()
+                            includeJunk = false
+                            includeSocial = false
+                        },
+                        label = { Text(stringResource(R.string.smart_plan_preset_safe), maxLines = 1) },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(reversibleOnlySelected),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_plan_preset_safe")
+                    )
+                    FilterChip(
+                        selected = noneSelected,
+                        onClick = {
+                            includeDuplicates = false
+                            includeJunk = false
+                            includeApks = false
+                            includeQuickFolders = false
+                            includeSocial = false
+                        },
+                        label = { Text(stringResource(R.string.action_clear), maxLines = 1) },
+                        colors = safaiFilterChipColors(),
+                        border = safaiFilterChipBorder(noneSelected),
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_plan_preset_clear")
+                    )
+                }
+
                 Surface(
                     shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -163,7 +302,9 @@ fun SmartCleanPlanSheet(
                     ) {
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_dups),
-                            detail = "${plan.exactDuplicateFiles.size} files (${Formatters.formatBytes(dupBytes)})",
+                            detail = "${Formatters.formatCount(plan.exactDuplicateFiles.size)} files (${Formatters.formatBytes(dupBytes)})",
+                            safetyTag = stringResource(R.string.smart_plan_tag_bin),
+                            isReversible = true,
                             checked = includeDuplicates,
                             enabled = plan.exactDuplicateFiles.isNotEmpty(),
                             onCheckedChange = { includeDuplicates = it },
@@ -172,7 +313,9 @@ fun SmartCleanPlanSheet(
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_junk),
-                            detail = "${plan.junk.sumOf { it.items.size }} items (${Formatters.formatBytes(junkBytes)})",
+                            detail = "${Formatters.formatCount(plan.junk.sumOf { it.items.size })} items (${Formatters.formatBytes(junkBytes)})",
+                            safetyTag = stringResource(R.string.smart_plan_tag_cache),
+                            isReversible = false,
                             checked = includeJunk,
                             enabled = plan.junk.isNotEmpty(),
                             onCheckedChange = { includeJunk = it },
@@ -181,7 +324,9 @@ fun SmartCleanPlanSheet(
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_apks),
-                            detail = "${plan.oldApks.size} APKs (${Formatters.formatBytes(apkBytes)})",
+                            detail = "${Formatters.formatCount(plan.oldApks.size)} APKs (${Formatters.formatBytes(apkBytes)})",
+                            safetyTag = stringResource(R.string.smart_plan_tag_bin),
+                            isReversible = true,
                             checked = includeApks,
                             enabled = plan.oldApks.isNotEmpty(),
                             onCheckedChange = { includeApks = it },
@@ -190,7 +335,9 @@ fun SmartCleanPlanSheet(
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_quick),
-                            detail = "${plan.staleQuickFolderItems.size} items (${Formatters.formatBytes(quickBytes)})",
+                            detail = "${Formatters.formatCount(plan.staleQuickFolderItems.size)} items (${Formatters.formatBytes(quickBytes)})",
+                            safetyTag = stringResource(R.string.smart_plan_tag_bin),
+                            isReversible = true,
                             checked = includeQuickFolders,
                             enabled = plan.staleQuickFolderItems.isNotEmpty(),
                             onCheckedChange = { includeQuickFolders = it },
@@ -199,7 +346,9 @@ fun SmartCleanPlanSheet(
                         )
                         SmartPlanCategoryRow(
                             label = stringResource(R.string.home_smart_plan_social),
-                            detail = "${plan.socialCacheItems.size} items (${Formatters.formatBytes(socialBytes)})",
+                            detail = "${Formatters.formatCount(plan.socialCacheItems.size)} items (${Formatters.formatBytes(socialBytes)})",
+                            safetyTag = stringResource(R.string.smart_plan_tag_cache),
+                            isReversible = false,
                             checked = includeSocial,
                             enabled = plan.socialCacheItems.isNotEmpty(),
                             onCheckedChange = { includeSocial = it },
@@ -278,6 +427,8 @@ fun SmartCleanPlanSheet(
 private fun SmartPlanCategoryRow(
     label: String,
     detail: String,
+    safetyTag: String,
+    isReversible: Boolean,
     checked: Boolean,
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -300,12 +451,33 @@ private fun SmartPlanCategoryRow(
             enabled = enabled
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Surface(
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    color = (if (isReversible) Success else Warning).copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, (if (isReversible) Success else Warning).copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = safetyTag,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                        color = if (isReversible) Success else Warning,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
             Text(
                 text = detail,
                 style = MonoMetricStyle.copy(fontSize = 11.sp),

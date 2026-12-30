@@ -251,6 +251,24 @@ fun SmartCleanRulesScreen(
                 }
             }
 
+            item(key = "rules_schedule_guard") {
+                SmartRulesScheduleGuardCard(
+                    autoCleanEnabled = settings.autoCleanWeekly,
+                    lastAutoCleanAtMs = settings.lastAutoCleanAtMs,
+                    requiresCharging = settings.smartCleanRequiresCharging,
+                    onToggleRequiresCharging = { checked ->
+                        haptics.tap()
+                        viewModel.setRequiresCharging(checked, context)
+                        onShowSnackbar(
+                            context.getString(
+                                if (checked) R.string.rules_charging_guard_enabled_snack
+                                else R.string.rules_charging_guard_disabled_snack
+                            )
+                        )
+                    }
+                )
+            }
+
             item(key = "rules_pending_digest") {
                 AnimatedVisibility(
                     visible = settings.hasPendingRuleDigest,

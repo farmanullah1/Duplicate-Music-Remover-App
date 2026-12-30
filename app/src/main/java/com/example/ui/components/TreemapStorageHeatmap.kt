@@ -670,6 +670,84 @@ fun TreemapStorageHeatmap(
                     }
                 }
 
+                val largestNode = remember(currentNodes) { currentNodes.maxByOrNull { it.bytes } }
+                if (largestNode != null) {
+                    Surface(
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("treemap_quick_clean_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (largestNode.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = androidx.compose.ui.res.stringResource(
+                                        com.example.R.string.storage_treemap_largest_label,
+                                        largestNode.name
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = Formatters.formatBytes(largestNode.bytes),
+                                    style = MonoMetricStyle.copy(fontSize = 11.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            TextButton(
+                                onClick = { inspectingNode = largestNode },
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("treemap_quick_inspect_btn")
+                            ) {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_quick_inspect),
+                                    maxLines = 1
+                                )
+                            }
+                            Button(
+                                onClick = { onDeleteFile(largestNode) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("treemap_quick_clean_btn")
+                            ) {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_quick_clean),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Text(
                     text = androidx.compose.ui.res.stringResource(com.example.R.string.storage_treemap_tap_hint),
                     style = MaterialTheme.typography.bodySmall,

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -186,24 +188,41 @@ fun AudioWaveformVisualizer(
 fun WaveformDifferenceBadge(
     fileA: MediaFile,
     fileB: MediaFile,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isExactMatch: Boolean = false
 ) {
-    val ampsA = remember(fileA.path) { generateDeterministicWaveform(fileA, 24) }
-    val ampsB = remember(fileB.path) { generateDeterministicWaveform(fileB, 24) }
+    val ampsA = remember(fileA.path, isExactMatch) {
+        if (isExactMatch) FloatArray(0) else generateDeterministicWaveform(fileA, 24)
+    }
+    val ampsB = remember(fileB.path, isExactMatch) {
+        if (isExactMatch) FloatArray(0) else generateDeterministicWaveform(fileB, 24)
+    }
 
-    val diffCount = remember(ampsA, ampsB) {
-        var count = 0
-        for (i in 0 until minOf(ampsA.size, ampsB.size)) {
-            if (abs(ampsA[i] - ampsB[i]) > 0.22f) count++
+    val diffCount = remember(ampsA, ampsB, isExactMatch) {
+        if (isExactMatch) 0 else {
+            var count = 0
+            for (i in 0 until minOf(ampsA.size, ampsB.size)) {
+                if (abs(ampsA[i] - ampsB[i]) > 0.22f) count++
+            }
+            count
         }
-        count
     }
 
     val durA = fileA.durationMs ?: 0L
     val durB = fileB.durationMs ?: 0L
     val brA = fileA.bitrateKbps ?: 0
     val brB = fileB.bitrateKbps ?: 0
-    val hasSignificantDiff = diffCount > 3 || brA != brB || abs(durA - durB) > 500L
+    val hasBitrateDiff = brA != brB && brA > 0 && brB > 0
+    val hasDurationDiff = abs(durA - durB) > 500L
+    val hasSignificantDiff = !isExactMatch && (diffCount > 3 || hasBitrateDiff || hasDurationDiff)
+
+    val badgeLabel = when {
+        isExactMatch -> "Identical Audio Signature"
+        hasBitrateDiff -> "Bitrate Diff ($brA vs $brB kbps)"
+        hasDurationDiff -> "Duration Variance Detected"
+        hasSignificantDiff -> "Fidelity Variance Detected ($diffCount peaks)"
+        else -> "Identical Waveform Signature"
+    }
 
     Surface(
         color = if (hasSignificantDiff) Warning.copy(alpha = 0.15f) else Success.copy(alpha = 0.15f),
@@ -225,7 +244,7 @@ fun WaveformDifferenceBadge(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (hasSignificantDiff) "Fidelity Variance Detected ($diffCount peaks)" else "Identical Waveform Signature",
+                text = badgeLabel,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (hasSignificantDiff) Warning else Success,
@@ -300,7 +319,7 @@ fun DualSynchronizedWaveformScrubber(
             if (activeTrackIndex == 0) {
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "ACTIVE AUDITION",
+                    text = stringResource(R.string.w22_active_audition_0f0ab),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = primaryColor,
@@ -448,7 +467,7 @@ fun DualSynchronizedWaveformScrubber(
             if (activeTrackIndex == 1) {
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "ACTIVE AUDITION",
+                    text = stringResource(R.string.w22_active_audition_0f0ab),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = CatAudio,

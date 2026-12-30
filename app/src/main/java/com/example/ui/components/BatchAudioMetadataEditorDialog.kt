@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -217,7 +219,7 @@ fun BatchAudioMetadataEditorDialog(
                         }
                         Column {
                             Text(
-                                text = "Batch ID3 Tag Editor",
+                                text = stringResource(R.string.w22_batch_id3_tag_editor_b3990),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -278,7 +280,7 @@ fun BatchAudioMetadataEditorDialog(
                                     aiNotesByPath = emptyMap()
                                     aiRevision++
                                 },
-                                label = { Text("Revert AI") },
+                                label = { Text(stringResource(R.string.w22_revert_ai_55359)) },
                                 leadingIcon = {
                                     Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
@@ -333,7 +335,7 @@ fun BatchAudioMetadataEditorDialog(
                         ) {
                             item {
                                 Text(
-                                    text = "Inspect and customize metadata for each individual audio file:",
+                                    text = stringResource(R.string.w22_inspect_and_customize_metada_c847b),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -387,7 +389,7 @@ fun BatchAudioMetadataEditorDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius)
                     ) {
-                        Text("Cancel", maxLines = 1)
+                        Text(stringResource(R.string.w22_cancel_ea478), maxLines = 1)
                     }
 
                     Button(
@@ -419,7 +421,7 @@ fun BatchAudioMetadataEditorDialog(
                     ) {
                         Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Save Tags", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.w22_save_tags_094ae), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

@@ -215,7 +215,7 @@ internal fun VaultLockedView(
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Open Security Settings")
+                        Text(stringResource(R.string.w22_open_security_settings_1ee96))
                     }
                 }
             }
@@ -247,7 +247,7 @@ internal fun VaultLockedView(
             ) {
                 Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = Warning, modifier = Modifier.size(18.dp))
                 Text(
-                    text = "Keys are bound to this device's Android Keystore. Uninstalling Safai permanently erases encrypted items unless you export a passphrase-protected .safai-vault backup.",
+                    text = stringResource(R.string.w22_keys_are_bound_to_this_devic_3c946),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -313,7 +313,7 @@ internal fun DisguisedCalculatorKeypad(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Standard",
+                    text = stringResource(R.string.w22_standard_eb6d8),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

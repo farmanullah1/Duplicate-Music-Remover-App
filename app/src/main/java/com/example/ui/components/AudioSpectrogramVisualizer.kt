@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -188,7 +190,7 @@ fun AudioSpectrogramVisualizer(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "Acoustic Frequency & Cut-off Analysis",
+                    text = stringResource(R.string.w22_acoustic_frequency_cut_off_a_a8028),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -212,7 +214,7 @@ fun AudioSpectrogramVisualizer(
                         ) {
                             Icon(Icons.Rounded.Warning, contentDescription = null, tint = Warning, modifier = Modifier.size(12.dp))
                             Text(
-                                text = "High Frequency Roll-off Gap",
+                                text = stringResource(R.string.w22_high_frequency_roll_off_gap_82cca),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Warning,
@@ -228,7 +230,7 @@ fun AudioSpectrogramVisualizer(
                         border = BorderStroke(1.dp, Success.copy(alpha = 0.5f))
                     ) {
                         Text(
-                            text = "Matching Fidelity Bandwidth",
+                            text = stringResource(R.string.w22_matching_fidelity_bandwidth_48147),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Success,

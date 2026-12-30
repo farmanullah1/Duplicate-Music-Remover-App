@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,7 +141,7 @@ internal fun BatchAudioUniformForm(
 
         item {
             Spacer(Modifier.height(Spacing.xxs))
-            Text("Smart Tag Tools", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.w22_smart_tag_tools_148c7), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -154,7 +156,7 @@ internal fun BatchAudioUniformForm(
                             onToggleArtist(true)
                         }
                     },
-                    label = { Text("Extract from Filename") },
+                    label = { Text(stringResource(R.string.w22_extract_from_filename_10d37)) },
                     leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
@@ -165,7 +167,7 @@ internal fun BatchAudioUniformForm(
                         onBatchYearChange(Calendar.getInstance().get(Calendar.YEAR).toString())
                         onToggleYear(true)
                     },
-                    label = { Text("Set Current Year") },
+                    label = { Text(stringResource(R.string.w22_set_current_year_54bed)) },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
@@ -314,7 +316,7 @@ internal fun EntryCardForm(
                         title = it
                         state.title = it
                     },
-                    label = { Text("Title") },
+                    label = { Text(stringResource(R.string.w22_title_b78a3)) },
                     leadingIcon = { Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp), tint = CatAudio) },
                     singleLine = true,
                     modifier = Modifier.weight(1.2f),
@@ -327,7 +329,7 @@ internal fun EntryCardForm(
                         artist = it
                         state.artist = it
                     },
-                    label = { Text("Artist") },
+                    label = { Text(stringResource(R.string.w22_artist_4047c)) },
                     leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
@@ -345,7 +347,7 @@ internal fun EntryCardForm(
                         album = it
                         state.album = it
                     },
-                    label = { Text("Album") },
+                    label = { Text(stringResource(R.string.w22_album_c4f83)) },
                     leadingIcon = { Icon(Icons.Rounded.Album, contentDescription = null, modifier = Modifier.size(18.dp), tint = Gold400) },
                     singleLine = true,
                     modifier = Modifier.weight(1.4f),
@@ -360,7 +362,7 @@ internal fun EntryCardForm(
                             state.year = it
                         }
                     },
-                    label = { Text("Year") },
+                    label = { Text(stringResource(R.string.w22_year_537c6)) },
                     leadingIcon = { Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(18.dp), tint = Warning) },
                     singleLine = true,
                     modifier = Modifier.weight(0.8f),
@@ -381,7 +383,7 @@ internal fun EntryCardForm(
                             album = state.album
                             year = state.year
                         },
-                        label = { Text("Copy from 1st entry", fontSize = 11.sp) },
+                        label = { Text(stringResource(R.string.w22_copy_from_1st_entry_fb7b2), fontSize = 11.sp) },
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
@@ -395,7 +397,7 @@ internal fun EntryCardForm(
                         title = state.title
                         artist = state.artist
                     },
-                    label = { Text("Clean from filename", fontSize = 11.sp) },
+                    label = { Text(stringResource(R.string.w22_clean_from_filename_ad755), fontSize = 11.sp) },
                     leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)

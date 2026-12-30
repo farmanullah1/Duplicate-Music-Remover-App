@@ -1,5 +1,7 @@
 package com.example.ui.inspector
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -86,7 +88,7 @@ internal fun ApkSummaryHero(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Downloads, Archives & APKs",
+                    text = stringResource(R.string.w22_downloads_archives_apks_308ef),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -136,7 +138,7 @@ internal fun ApkTrashConfirmDialog(
         icon = Icons.Rounded.DeleteSweep,
         title = "Move $count Installer/Download Files?",
         text = {
-            Text("Selected APK installers and old downloads will be moved to your 30-day Recycle Bin so you can restore them anytime.")
+            Text(stringResource(R.string.w22_selected_apk_installers_and_c6c4a))
         },
         confirmButton = {
             Button(
@@ -148,7 +150,7 @@ internal fun ApkTrashConfirmDialog(
                 ),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Move to Recycle Bin")
+                Text(stringResource(R.string.w22_move_to_recycle_bin_45ac8))
             }
         },
         dismissButton = {
@@ -157,7 +159,7 @@ internal fun ApkTrashConfirmDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.w22_cancel_ea478))
             }
         }
     )

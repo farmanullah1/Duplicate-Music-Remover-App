@@ -22,8 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FilterListOff
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -116,7 +119,9 @@ internal fun VaultGalleryPane(
     onOpenNote: (VaultNote) -> Unit = {},
     onDeleteNote: (String) -> Unit = {},
     onLongPressFolder: (VaultFolder) -> Unit = {},
-    onMoveItemToFolder: (VaultItemEntity) -> Unit = {}
+    onMoveItemToFolder: (VaultItemEntity) -> Unit = {},
+    isGridView: Boolean = true,
+    onToggleViewMode: (Boolean) -> Unit = {}
 ) {
     Column(
         modifier = modifier.padding(horizontal = Spacing.md),
@@ -131,7 +136,7 @@ internal fun VaultGalleryPane(
             ) {
                 Column {
                     Text(
-                        text = "Encrypted Storage",
+                        text = stringResource(R.string.w22_encrypted_storage_6e9c7),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -172,7 +177,7 @@ internal fun VaultGalleryPane(
                 ) {
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Photos/Videos", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.w22_photos_videos_4e218), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onPickDocuments,
@@ -183,7 +188,7 @@ internal fun VaultGalleryPane(
                 ) {
                     Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Files/Docs", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.w22_files_docs_59697), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (!isDecoyMode) {
@@ -216,7 +221,7 @@ internal fun VaultGalleryPane(
                     ) {
                         Icon(Icons.Rounded.Key, contentDescription = null, tint = Warning, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "On-device Keystore only — excluded from cloud backups. Export .safai-vault before uninstalling.",
+                            text = stringResource(R.string.w22_on_device_keystore_only_excl_6e52a),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -228,7 +233,7 @@ internal fun VaultGalleryPane(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Backup", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(stringResource(R.string.w22_backup_3500b), fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                     }
@@ -331,7 +336,7 @@ internal fun VaultGalleryPane(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Encrypt shared files immediately with Hardware Keystore.",
+                            text = stringResource(R.string.w22_encrypt_shared_files_immedia_19492),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -348,7 +353,7 @@ internal fun VaultGalleryPane(
                         enabled = !isBusy,
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Dismiss", maxLines = 1) }
+                    ) { Text(stringResource(R.string.w22_dismiss_c8a59), maxLines = 1) }
                     Spacer(Modifier.width(Spacing.xs))
                     Button(
                         onClick = onImportPendingShareUris,
@@ -356,7 +361,7 @@ internal fun VaultGalleryPane(
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp).testTag("vault_share_confirm_btn")
                     ) {
-                        Text("Encrypt & Lock", maxLines = 1)
+                        Text(stringResource(R.string.w22_encrypt_lock_9b803), maxLines = 1)
                     }
                 }
             }
@@ -388,21 +393,49 @@ internal fun VaultGalleryPane(
         val folderNamesById = remember(folders) { folders.associate { it.id to it.name } }
 
         if (items.isNotEmpty() && !showNotesOnly) {
-            val options = remember(items) {
+            val allLabel = stringResource(R.string.vault_filter_all)
+            val photosLabel = stringResource(R.string.vault_filter_photos)
+            val videosLabel = stringResource(R.string.vault_filter_videos)
+            val docsLabel = stringResource(R.string.vault_filter_docs)
+            val options = remember(items, allLabel, photosLabel, videosLabel, docsLabel) {
                 listOf(
-                    QuickFilterOption(VaultCategoryFilter.ALL, VaultCategoryFilter.ALL.label, items.size),
-                    QuickFilterOption(VaultCategoryFilter.PHOTOS, VaultCategoryFilter.PHOTOS.label, items.count { it.mime?.startsWith("image/") == true }),
-                    QuickFilterOption(VaultCategoryFilter.VIDEOS, VaultCategoryFilter.VIDEOS.label, items.count { it.mime?.startsWith("video/") == true }),
-                    QuickFilterOption(VaultCategoryFilter.DOCS, VaultCategoryFilter.DOCS.label, items.count { it.mime?.startsWith("image/") != true && it.mime?.startsWith("video/") != true })
+                    QuickFilterOption(VaultCategoryFilter.ALL, allLabel, items.size),
+                    QuickFilterOption(VaultCategoryFilter.PHOTOS, photosLabel, items.count { it.mime?.startsWith("image/") == true }),
+                    QuickFilterOption(VaultCategoryFilter.VIDEOS, videosLabel, items.count { it.mime?.startsWith("video/") == true }),
+                    QuickFilterOption(VaultCategoryFilter.DOCS, docsLabel, items.count { it.mime?.startsWith("image/") != true && it.mime?.startsWith("video/") != true })
                 )
             }
-            UnifiedFilterBar(
-                options = options,
-                selectedId = filter,
-                onSelect = onSelectFilter,
-                showReset = filter != VaultCategoryFilter.ALL || selectedFolderId != null || searchQuery.isNotEmpty(),
-                onReset = onResetFilter
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            ) {
+                UnifiedFilterBar(
+                    options = options,
+                    selectedId = filter,
+                    onSelect = onSelectFilter,
+                    showReset = filter != VaultCategoryFilter.ALL || selectedFolderId != null || searchQuery.isNotEmpty(),
+                    onReset = onResetFilter,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        haptics.tap()
+                        onToggleViewMode(!isGridView)
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("vault_view_mode_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (isGridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                        contentDescription = stringResource(
+                            if (isGridView) R.string.vault_switch_to_list_cd else R.string.vault_switch_to_grid_cd
+                        ),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
 
         if (showNotesOnly) {
@@ -434,17 +467,17 @@ internal fun VaultGalleryPane(
         } else if (items.isEmpty() && notes.isEmpty()) {
             EmptyState(
                 icon = Icons.Rounded.Shield,
-                title = "Your Private Vault is Empty",
-                message = "Add sensitive photos, videos, documents, or encrypted notes above. Everything is encrypted locally with Android Keystore.",
+                title = stringResource(R.string.vault_empty_title),
+                message = stringResource(R.string.vault_empty_body),
                 illustrationRes = R.drawable.img_vault_shield,
                 modifier = Modifier.weight(1f)
             )
         } else if (filteredItems.isEmpty() && notes.isEmpty()) {
             EmptyState(
                 icon = Icons.Rounded.FilterListOff,
-                title = "No Items Match Filter",
-                message = "Switch category, folder, or clear your search to see all encrypted files.",
-                actionLabel = "Reset Filter",
+                title = stringResource(R.string.vault_no_match_title),
+                message = stringResource(R.string.vault_no_match_body),
+                actionLabel = stringResource(R.string.vault_reset_filter_btn),
                 onAction = onResetFilter,
                 modifier = Modifier.weight(1f)
             )
@@ -531,20 +564,49 @@ internal fun VaultGalleryPane(
                             } else null
                         )
                     }
-                    items(folderItems, key = { it.id }) { item ->
-                        VaultItemRow(
-                            item = item,
-                            isSelected = item.id in selectedIds,
-                            selectionActive = selectedIds.isNotEmpty(),
-                            loadThumb = { loadThumb(item) },
-                            onInspect = {
-                                if (selectedIds.isNotEmpty()) onToggleSelection(item.id)
-                                else onInspectItem(item)
-                            },
-                            onToggleSelect = { onToggleSelection(item.id) },
-                            onRestore = { onRestoreItem(item) },
-                            onShred = { onShredItem(item) }
-                        )
+                    if (isGridView) {
+                        val rows = folderItems.chunked(3)
+                        items(rows, key = { row -> "grid_${folderName}_${row.first().id}" }) { rowItems ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("vault_grid_row"),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                            ) {
+                                rowItems.forEach { item ->
+                                    VaultItemGridTile(
+                                        item = item,
+                                        isSelected = item.id in selectedIds,
+                                        loadThumb = { loadThumb(item) },
+                                        onInspect = {
+                                            if (selectedIds.isNotEmpty()) onToggleSelection(item.id)
+                                            else onInspectItem(item)
+                                        },
+                                        onToggleSelect = { onToggleSelection(item.id) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat((3 - rowItems.size).coerceAtLeast(0)) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    } else {
+                        items(folderItems, key = { it.id }) { item ->
+                            VaultItemRow(
+                                item = item,
+                                isSelected = item.id in selectedIds,
+                                selectionActive = selectedIds.isNotEmpty(),
+                                loadThumb = { loadThumb(item) },
+                                onInspect = {
+                                    if (selectedIds.isNotEmpty()) onToggleSelection(item.id)
+                                    else onInspectItem(item)
+                                },
+                                onToggleSelect = { onToggleSelection(item.id) },
+                                onRestore = { onRestoreItem(item) },
+                                onShred = { onShredItem(item) }
+                            )
+                        }
                     }
                 }
             }

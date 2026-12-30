@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -87,7 +89,7 @@ fun CleanupTimelineCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Cleanup History Timeline",
+                        text = stringResource(R.string.w22_cleanup_history_timeline_8769b),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -124,7 +126,7 @@ fun CleanupTimelineCard(
             ) {
                 if (recent.isEmpty()) {
                     Text(
-                        text = "Run your first scan to start building a storage timeline.",
+                        text = stringResource(R.string.w22_run_your_first_scan_to_start_5df56),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -151,7 +153,7 @@ fun CleanupTimelineCard(
             ) {
                 Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Activity Log & Batch Undo", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.w22_activity_log_batch_undo_67365), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
             }

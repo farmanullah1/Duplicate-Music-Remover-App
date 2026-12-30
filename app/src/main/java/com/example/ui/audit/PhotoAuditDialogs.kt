@@ -118,7 +118,7 @@ internal fun ExifPrivacyAuditDialog(
                 )
                 if (infos.isEmpty()) {
                     Text(
-                        "No GPS location or sensitive camera EXIF metadata found in this photo scope.",
+                        stringResource(R.string.w22_no_gps_location_or_sensitive_62b84),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 } else {
@@ -127,7 +127,7 @@ internal fun ExifPrivacyAuditDialog(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "Stripping removes GPS, timestamps & camera serial numbers while keeping pixel quality & orientation intact. Originals are backed up to Recycle Bin.",
+                        stringResource(R.string.w22_stripping_removes_gps_timest_4a656),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -199,7 +199,7 @@ internal fun BurstShotPickerDialog(
         text = {
             if (clusters.isEmpty()) {
                 Text(
-                    text = "No rapid-fire camera burst groups remain.",
+                    text = stringResource(R.string.w22_no_rapid_fire_camera_burst_g_c2c42),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -274,7 +274,7 @@ internal fun BurstShotPickerDialog(
                                                         modifier = Modifier.align(Alignment.TopStart)
                                                     ) {
                                                         Text(
-                                                            text = "BEST",
+                                                            text = stringResource(R.string.w22_best_da034),
                                                             style = MonoMetricStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
                                                             color = Color.White,
                                                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)

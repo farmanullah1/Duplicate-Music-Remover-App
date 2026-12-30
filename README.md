@@ -12,9 +12,9 @@
 [![Android SDK](https://img.shields.io/badge/Android%20SDK-26%E2%80%9336-3DDC84?style=flat-square&logo=android&logoColor=white)](app/build.gradle.kts)
 [![Room](https://img.shields.io/badge/Room-v9%20(14%20entities)-8A6300?style=flat-square&labelColor=1E1708)](app/src/main/java/com/example/data/db/AppDatabase.kt)
 [![Offline First](https://img.shields.io/badge/Storage-100%25%20On--Device-2DD4BF?style=flat-square&labelColor=0B1416)](#-security-privacy--permissions)
-[![Languages](https://img.shields.io/badge/Locales-EN%20%7C%20HI%20%7C%20ES-EAB308?style=flat-square&labelColor=1E1708)](app/src/main/res)
+[![Languages](https://img.shields.io/badge/Locales-EN%20%7C%20HI%20%7C%20ES%20(1748%20keys)-EAB308?style=flat-square&labelColor=1E1708)](app/src/main/res)
 
-**Quick Links:** [Screenshots](#-screenshots) • [Features](#-features-deep-dive) • [Liquid Glass UI](#-design-system--apple-liquid-glass) • [Architecture](#-architecture) • [Routes](#-navigation-routes-22-destinations) • [Database](#-database-schema-room-v9) • [Tech Stack](#-tech-stack) • [Build & Test](#-build-run--test)
+**Quick Links:** [Screenshots](#-screenshots) • [Wave 20–22](#-wave-2022-highlights) • [Features](#-features-deep-dive) • [Liquid Glass UI](#-design-system--apple-liquid-glass) • [Architecture](#-architecture) • [Routes](#-navigation-routes-22-destinations) • [Database](#-database-schema-room-v9) • [Tech Stack](#-tech-stack) • [Build & Test](#-build-run--test)
 
 </div>
 
@@ -35,7 +35,7 @@ Every destructive operation—including file deletions inside the interactive St
 
 ## 📸 Screenshots
 
-> All 16 screenshots below are **rendered directly from Safai's actual Jetpack Compose UI** (412×915 dp, `xxhdpi`, Honey Liquid Glass default theme).
+> All **21 screenshots** below are **rendered directly from Safai's actual Jetpack Compose UI & Glance widget renderers** (Honey Liquid Glass default theme).
 
 ### Core Hubs — Light Mode vs. Dark Mode
 
@@ -88,6 +88,24 @@ Every destructive operation—including file deletions inside the interactive St
 
 ---
 
+### Wave 20–22 Highlights
+
+| Duplicates Quick Filters | Compressor Target-Size Goals | Smart Rules Countdown & Guard |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/17_duplicates_quick_filters.png" alt="Duplicates Source and Size Quick Filters" width="250" /> | <img src="docs/screenshots/18_media_compressor_goals.png" alt="Media Compressor Target-Size Goals and Live Estimate" width="250" /> | <img src="docs/screenshots/19_smart_rules_guard.png" alt="Smart Rules Next-Run Countdown and Charging-Only Guard" width="250" /> |
+| *One-tap source-app (`WhatsApp`, `Telegram`, `Downloads`, `Camera`) and size (`> 1 MB`, `> 10 MB`, `> 100 MB`) quick filters combined with existing match-type sorting.* | *Goal-oriented presets (`WhatsApp · 16 MB`, `Email · 10 MB`, `Compact · 50%`) paired with an animated live Before/After size estimate card.* | *Live next-run countdown badge (`Runs in ~5d 0h`) and persistent Charging-Only Guard toggle that reschedules WorkManager jobs immediately.* |
+
+| Private Vault Encrypted Grid View | 2×2 Storage Health Gauge Widget |
+| :---: | :---: |
+| <img src="docs/screenshots/20_vault_grid_view.png" alt="Private Vault 3-Column Encrypted Grid View" width="290" /> | <img src="docs/screenshots/21_health_gauge_widget.png" alt="Storage Health Gauge Glance Widget" width="160" /> |
+| *Chunked 3-column encrypted thumbnail grid inside the vault gallery with persistent List/Grid toggle, selection ring, and scrim filename captions.* | *Adaptive 2×2 Jetpack Glance widget featuring a high-contrast rendered storage health gauge arc (`0–100`) synced with Safai's active accent palette.* |
+
+- **Smart Clean v2 & Storage Insights:** Upgraded Smart Clean summary flow, Treemap Quick-Clean action bar, Storage Explorer quick filters + batch summary pill, and History clickable weekly bars with best-session badge and 6-week cumulative sparkline.
+- **5 Glance Home Widgets & Dynamic Shortcuts:** Refreshed existing 4 launcher widgets, added the 2×2 `HealthGaugeWidget`, and wired `DynamicShortcutsManager` for live contextual app shortcuts.
+- **100% EN / HI / ES String Parity:** Expanded localization to **1,748 keys** across English, Hindi, and Spanish with zero missing translations and zero format-specifier mismatches (verified by unit tests).
+
+---
+
 ## 🎨 Bundled Liquid Glass Artwork Gallery
 
 All **13 bundled `img_*.jpg` illustrations** share a cohesive sunlit pearl-ivory, frosted milk-glass, champagne-gold, and glowing honey-butter aesthetic, compressed and stripped for a tiny **~284 KB total footprint**:
@@ -123,7 +141,7 @@ All **13 bundled `img_*.jpg` illustrations** share a cohesive sunlit pearl-ivory
 | 15 | **Smart Clean Rules Engine** | User-authored automation rules (`sourceType`, `minAgeDays`, `minSizeMb`, `nameContains`, `actionType`) with live dry-run match counts, mandatory confirmation for permanent-delete rules, and weekly approval-digest notifications (`RulePreviewAlerts` → `RuleApprovalReceiver` → `SafeRuleApprovalWorker`). | `SmartCleanRulesScreen.kt`, `SmartRuleBuilderSheet.kt`, `SmartRulesRepository.kt`, `AutoCleanWorker.kt` |
 | 16 | **Ringtone & Sound Studio** | Deterministic **100% offline** PCM DSP synthesizer generating stereo WAV tracks/ringtones from text prompts, 6 genre presets, BPM (60–160), and duration—featuring waveform scrubbing, spectrogram visualizer, MediaStore export, and share sheet. | `AiMusicStudioScreen.kt`, `SoundStudioComponents.kt`, `AudioSynthesizer.kt`, `PromptSynthInterpreter.kt` |
 | 17 | **Opt-In Cloud AI Advisor (Gemini)** | Disabled by default. After explicit consent, offers prioritized storage clutter triage (`analyzeStorageClutter`), batch audio tag cleanup (`suggestAudioTagsBatch`), and multimodal burst-photo picking (`pickBestBurstKeeper`) via `Firebase.ai` + App Check. | `GeminiAdvisorService.kt`, `CloudAiConsentDialog.kt`, `AppCheckInit.kt` |
-| 18 | **Widgets, QS Tile, Shortcuts & Goals** | 4 adaptive Material 3 Glance widgets, Android Quick Settings "Smart Clean" tile, 4 app launcher shortcuts, weekly savings goals & streaks, `SavingsMilestone` badges, Safety Tour, CSV report export, and crash/diagnostic log viewer. | `SafaiGlanceWidget.kt`, `Widgets.kt`, `SafaiQuickCleanTileService.kt`, `shortcuts.xml`, `SettingsScreen.kt` |
+| 18 | **Widgets, QS Tile, Shortcuts & Goals** | 5 adaptive Material 3 Glance widgets (including the 2×2 Storage Health Gauge), Android Quick Settings "Smart Clean" tile, static + dynamic app launcher shortcuts (`DynamicShortcutsManager`), weekly savings goals & streaks, `SavingsMilestone` badges, Safety Tour, CSV report export, and crash/diagnostic log viewer. | `SafaiGlanceWidget.kt`, `Widgets.kt`, `HealthGaugeWidget.kt`, `DynamicShortcutsManager.kt`, `SafaiQuickCleanTileService.kt`, `SettingsScreen.kt` |
 
 ---
 
@@ -158,7 +176,7 @@ Safai follows **Clean Architecture + MVVM** with a **manual constructor-injected
 ```text
 ┌───────────────────────────────────────────────────────────────────────────────────┐
 │                                   ENTRY POINTS                                    │
-│  SafaiApp (Application)  •  MainActivity / ShareToVaultAlias  •  4 Glance Widgets │
+│  SafaiApp (Application)  •  MainActivity / ShareToVaultAlias  •  5 Glance Widgets │
 │  ScanService (FGS)       •  SafaiQuickCleanTileService (QS)   •  6+1 WorkManager  │
 └─────────────────────────────────────────┬─────────────────────────────────────────┘
                                           ▼
@@ -189,7 +207,7 @@ Safai follows **Clean Architecture + MVVM** with a **manual constructor-injected
 .
 ├── README.md                                  # This documentation
 ├── agent.md                                   # Deep engineering & architecture reference
-├── docs/screenshots/                          # 16 real Compose screenshots + app_icon.png
+├── docs/screenshots/                          # 21 real Compose/widget screenshots + app_icon.png
 ├── app/
 │   ├── build.gradle.kts                       # SDK 26–36, Compose, KSP Room, R8 release config
 │   ├── proguard-rules.pro                     # Targeted R8/ProGuard keep rules
@@ -207,9 +225,9 @@ Safai follows **Clean Architecture + MVVM** with a **manual constructor-injected
 │       │   │   ├── service/                   # ScanService, QS tile, 6 WorkManager workers
 │       │   │   ├── ui/                        # 22 packages (screens, glass chrome, theme)
 │       │   │   ├── util/                      # Offline DSP AudioSynthesizer & prompt parser
-│       │   │   └── widget/                    # 4 Jetpack Glance home widgets + refresh worker
-│       │   └── res/                           # Adaptive icons, 13 img_*.jpg, TTF fonts, EN/HI/ES
-│       └── test/java/com/example/             # 73 JUnit + Robolectric + Compose UI test suites
+│       │   │   └── widget/                    # 5 Jetpack Glance home widgets + refresh worker
+│       │   └── res/                           # Adaptive icons, 13 img_*.jpg, TTF fonts, EN/HI/ES (1,748 keys)
+│       └── test/java/com/example/             # 74+ JUnit + Robolectric + Compose UI test suites
 └── gradle/libs.versions.toml                  # Centralized Gradle Version Catalog
 ```
 
@@ -300,21 +318,21 @@ Preferences live separately in **Jetpack DataStore** (`safai_settings.preference
   - `StorageAlertWorker` (every 12 h) — alerts on low free storage thresholds.
   - `AutoScanWorker` (every 7 days, charging + idle) — keeps scan index fresh.
   - `AutoCleanWorker` (every 7 days, charging + idle) — sends dry-run rule approval digests by default (`autoCleanRequireRuleApproval = true`); approves only safe `RECYCLE_BIN` rules via non-exported `RuleApprovalReceiver` → `SafeRuleApprovalWorker`.
-- **Glance Home Widgets (4):** `SafaiGlanceWidget`, `StorageWidget`, `QuickActionsWidget`, `CleanedWidget` (day/night adaptive + accent-matched).
+- **Glance Home Widgets (5):** `SafaiGlanceWidget`, `StorageWidget`, `QuickActionsWidget`, `CleanedWidget`, and 2×2 `HealthGaugeWidget` (day/night adaptive + accent-matched).
 - **Quick Settings Tile:** `SafaiQuickCleanTileService` launches Smart Clean directly from the notification shade.
-- **Launcher Shortcuts (4):** `smart_clean`, `scan`, `quick_folders`, `private_vault`.
+- **Launcher Shortcuts:** 4 static (`smart_clean`, `scan`, `quick_folders`, `private_vault`) + dynamic contextual shortcuts via `DynamicShortcutsManager`.
 - **Share Target:** `ShareToVaultAlias` accepts `image/*`, `video/*`, `audio/*`, `application/pdf`, and `text/*` straight into the Private Vault.
 
 ---
 
 ## 🌐 Localization
 
-Core user-facing strings are localized with parity across **3 language packs** in `app/src/main/res/`:
-- **English** (`values/strings.xml`) — default
-- **Hindi** (`values-hi/strings.xml`)
-- **Spanish** (`values-es/strings.xml`)
+All user-facing UI strings are localized with **100% key and format-specifier parity (1,748 keys)** across **3 language packs** in `app/src/main/res/`:
+- **English** (`values/strings.xml`) — default (1,748 keys)
+- **Hindi** (`values-hi/strings.xml`) — complete (1,748 keys)
+- **Spanish** (`values-es/strings.xml`) — complete (1,748 keys)
 
-*(Secondary strings gracefully fall back to English via `lint { disable += "MissingTranslation" }`.)*
+Parity is automatically verified by `Wave22CoreUpgradesTest.stringsXml_enHiEs_haveFullKeyAndFormatParity`.
 
 ---
 
@@ -349,7 +367,7 @@ Core user-facing strings are localized with parity across **3 language packs** i
 # Compile debug APK
 ./gradlew :app:assembleDebug
 
-# Run all 73 local JVM / Robolectric / Compose UI test suites
+# Run all local JVM / Robolectric / Compose UI test suites
 ./gradlew :app:testDebugUnitTest
 
 # Build R8-minified release APK/AAB (requires keystore env vars)

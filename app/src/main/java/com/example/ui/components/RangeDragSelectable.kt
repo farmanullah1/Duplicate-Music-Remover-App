@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -189,20 +191,20 @@ fun RangeSelectionBar(
                         onClick = onSelectRange,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("range_select_fill_btn")
                     ) {
-                        Text("Fill Range", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.w22_fill_range_88d4e), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }
                 TextButton(
                     onClick = onSelectAll,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("range_select_all_btn")
                 ) {
-                    Text("All", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.w22_all_b1c94), style = MaterialTheme.typography.labelSmall)
                 }
                 TextButton(
                     onClick = onClear,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("range_select_clear_btn")
                 ) {
-                    Text("Clear", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.w22_clear_dc30b), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

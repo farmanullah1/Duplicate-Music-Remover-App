@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -48,12 +50,12 @@ fun WeeklyGrowthInsightsCard(
                 IconBadge(Icons.Rounded.Insights, MaterialTheme.colorScheme.primary)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Weekly Storage Insights",
+                        text = stringResource(R.string.w22_weekly_storage_insights_5cc69),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "After your next scan, Safai highlights fastest-growing folders and sudden bloat spikes here.",
+                        text = stringResource(R.string.w22_after_your_next_scan_safai_h_a5aa5),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -253,7 +255,7 @@ fun WeeklyGrowthInsightsCard(
                 ) {
                     Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Inspect Treemap", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.w22_inspect_treemap_2863a), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 FilledTonalButton(
                     onClick = onCleanQuickFolders,
@@ -265,7 +267,7 @@ fun WeeklyGrowthInsightsCard(
                 ) {
                     Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Clean Folders", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.w22_clean_folders_f9ec9), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

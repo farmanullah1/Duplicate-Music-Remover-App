@@ -43,4 +43,7 @@ object Formatters {
         val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
         return sdf.format(Date(timeMs))
     }
+
+    fun formatCount(value: Int): String =
+        java.text.NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
 }

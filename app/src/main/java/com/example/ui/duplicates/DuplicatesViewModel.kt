@@ -30,6 +30,32 @@ import kotlinx.coroutines.withContext
 enum class DupSort { MOST_SPACE, MOST_FILES, NAME }
 enum class KeepStrategy { NEWEST, OLDEST, LARGEST, PRIORITY_FOLDER, SHARPEST }
 
+enum class DupSourceFilter(val testKey: String) {
+    ALL("all"),
+    WHATSAPP("whatsapp"),
+    TELEGRAM("telegram"),
+    DOWNLOADS("downloads"),
+    CAMERA("camera");
+
+    fun matchesPath(path: String): Boolean {
+        val norm = path.replace('\\', '/').lowercase()
+        return when (this) {
+            ALL -> true
+            WHATSAPP -> "whatsapp" in norm
+            TELEGRAM -> "telegram" in norm
+            DOWNLOADS -> "/download/" in norm || "/downloads/" in norm || norm.endsWith("/download")
+            CAMERA -> "/dcim/camera/" in norm || "/dcim/" in norm || "/camera/" in norm
+        }
+    }
+}
+
+enum class DupMinSizeFilter(val minBytes: Long, val testKey: String) {
+    ALL(0L, "all"),
+    OVER_1_MB(1L * 1024L * 1024L, "1mb"),
+    OVER_10_MB(10L * 1024L * 1024L, "10mb"),
+    OVER_100_MB(100L * 1024L * 1024L, "100mb")
+}
+
 data class DuplicatesUiState(
     val allGroups: List<DuplicateGroupUi> = emptyList(),
     val filteredGroups: List<DuplicateGroupUi> = emptyList(),
@@ -37,6 +63,8 @@ data class DuplicatesUiState(
     val selectedCategory: MediaCategory? = null,
     val selectedMatchType: MatchType? = null,
     val selectedFormatFilter: String? = null,
+    val selectedSourceFilter: DupSourceFilter = DupSourceFilter.ALL,
+    val selectedMinSizeFilter: DupMinSizeFilter = DupMinSizeFilter.ALL,
     val searchQuery: String = "",
     val sort: DupSort = DupSort.MOST_SPACE,
     val confidenceFilter: Set<String> = setOf("Certain", "Likely", "Review"),
@@ -71,6 +99,8 @@ class DuplicatesViewModel(
     private val _selectedCategory = MutableStateFlow<MediaCategory?>(null)
     private val _selectedMatchType = MutableStateFlow<MatchType?>(null)
     private val _selectedFormatFilter = MutableStateFlow<String?>(null)
+    private val _selectedSourceFilter = MutableStateFlow(DupSourceFilter.ALL)
+    private val _selectedMinSizeFilter = MutableStateFlow(DupMinSizeFilter.ALL)
     private val _searchQuery = MutableStateFlow("")
     private val _sort = MutableStateFlow(DupSort.MOST_SPACE)
     private val _confidenceFilter = MutableStateFlow(setOf("Certain", "Likely", "Review"))
@@ -129,6 +159,8 @@ class DuplicatesViewModel(
         _selectedCategory.value = null
         _selectedMatchType.value = null
         _selectedFormatFilter.value = null
+        _selectedSourceFilter.value = DupSourceFilter.ALL
+        _selectedMinSizeFilter.value = DupMinSizeFilter.ALL
         _searchQuery.value = ""
         _confidenceFilter.value = setOf("Certain", "Likely", "Review")
     }
@@ -146,7 +178,8 @@ class DuplicatesViewModel(
         _reviewSheetOpen,
         settingsFlow,
         _aiState,
-        _selectedMatchType
+        _selectedMatchType,
+        combine(_selectedSourceFilter, _selectedMinSizeFilter) { src, minSize -> src to minSize }
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val groups = args[0] as List<DuplicateGroupUi>
@@ -163,6 +196,10 @@ class DuplicatesViewModel(
         @Suppress("UNCHECKED_CAST")
         val aiState = args[9] as Pair<Long?, Map<Long, String>>
         val matchType = args[10] as MatchType?
+        @Suppress("UNCHECKED_CAST")
+        val quickFilters = args[11] as Pair<DupSourceFilter, DupMinSizeFilter>
+        val sourceFilter = quickFilters.first
+        val minSizeFilter = quickFilters.second
 
         val allAudio = groups.flatMap { g -> g.files.map { it.file } }
             .filter { it.category == MediaCategory.AUDIO }
@@ -173,6 +210,12 @@ class DuplicatesViewModel(
             val matchCat = category == null || group.category == category
             val matchFormat = formatFilter.isNullOrBlank() || group.files.any {
                 it.file.extension.equals(formatFilter, ignoreCase = true)
+            }
+            val matchSource = sourceFilter == DupSourceFilter.ALL || group.files.any {
+                sourceFilter.matchesPath(it.file.path)
+            }
+            val matchMinSize = minSizeFilter == DupMinSizeFilter.ALL || group.files.any {
+                it.file.sizeBytes >= minSizeFilter.minBytes
             }
             val matchQuery = parsedQuery.isEmpty || group.files.any { m ->
                 parsedQuery.matches(
@@ -193,7 +236,7 @@ class DuplicatesViewModel(
             }
             val matchConf = confLabel in confidence
             val matchTypeOk = matchType == null || group.matchType == matchType
-            matchCat && matchFormat && matchQuery && matchConf && matchTypeOk
+            matchCat && matchFormat && matchSource && matchMinSize && matchQuery && matchConf && matchTypeOk
         }.let { list ->
             when (sort) {
                 DupSort.MOST_SPACE -> list.sortedWith(compareByDescending<DuplicateGroupUi> { it.reclaimableBytes }.thenBy { it.id })
@@ -223,6 +266,8 @@ class DuplicatesViewModel(
             selectedCategory = category,
             selectedMatchType = matchType,
             selectedFormatFilter = formatFilter,
+            selectedSourceFilter = sourceFilter,
+            selectedMinSizeFilter = minSizeFilter,
             searchQuery = query,
             sort = sort,
             confidenceFilter = confidence,
@@ -387,6 +432,18 @@ class DuplicatesViewModel(
 
     fun setFormatFilter(fmt: String?) {
         _selectedFormatFilter.value = fmt
+    }
+
+    fun setSourceFilter(source: DupSourceFilter) {
+        _selectedSourceFilter.value = if (_selectedSourceFilter.value == source && source != DupSourceFilter.ALL) {
+            DupSourceFilter.ALL
+        } else source
+    }
+
+    fun setMinSizeFilter(minSize: DupMinSizeFilter) {
+        _selectedMinSizeFilter.value = if (_selectedMinSizeFilter.value == minSize && minSize != DupMinSizeFilter.ALL) {
+            DupMinSizeFilter.ALL
+        } else minSize
     }
 
     fun setSearchQuery(q: String) {

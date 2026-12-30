@@ -112,14 +112,14 @@ object GlassTokens {
 
         val specularTop = when {
             highContrast -> scheme.outline
-            isDark -> Color.White.copy(alpha = if (level == GlassSurfaceLevel.Chrome || level == GlassSurfaceLevel.Sheet) 0.24f else 0.14f)
-            else -> Color.White.copy(alpha = 0.88f)
+            isDark -> Color.White.copy(alpha = if (level == GlassSurfaceLevel.Chrome || level == GlassSurfaceLevel.Sheet) 0.28f else 0.17f)
+            else -> Color.White.copy(alpha = 0.94f)
         }
 
         val specularBottom = when {
             highContrast -> scheme.outline.copy(alpha = 0.7f)
-            isDark -> scheme.primary.copy(alpha = 0.08f)
-            else -> scheme.outlineVariant.copy(alpha = 0.36f)
+            isDark -> scheme.primary.copy(alpha = 0.12f)
+            else -> scheme.outlineVariant.copy(alpha = 0.42f)
         }
 
         val radiusScale = cornerPreset.radiusScale
@@ -259,22 +259,22 @@ fun Modifier.liquidAmbientBackdrop(): Modifier {
     }
 
     val topGlow = when {
-        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.12f)
-        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF6D97A).copy(alpha = 0.22f)
-        isDark -> scheme.primary.copy(alpha = 0.11f)
-        else -> scheme.primaryContainer.copy(alpha = 0.42f)
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.15f)
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF6D97A).copy(alpha = 0.25f)
+        isDark -> scheme.primary.copy(alpha = 0.13f)
+        else -> scheme.primaryContainer.copy(alpha = 0.45f)
     }
     val midGlow = when {
-        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> Color(0xFF8C7341).copy(alpha = 0.09f)
-        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFEDE2C7).copy(alpha = 0.24f)
-        isDark -> scheme.secondary.copy(alpha = 0.08f)
-        else -> scheme.surfaceContainerHigh.copy(alpha = 0.45f)
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> Color(0xFF8C7341).copy(alpha = 0.11f)
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFEDE2C7).copy(alpha = 0.26f)
+        isDark -> scheme.secondary.copy(alpha = 0.09f)
+        else -> scheme.surfaceContainerHigh.copy(alpha = 0.48f)
     }
     val bottomGlow = when {
-        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.08f)
-        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF8E4A2).copy(alpha = 0.17f)
-        isDark -> scheme.primary.copy(alpha = 0.07f)
-        else -> scheme.primaryContainer.copy(alpha = 0.28f)
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.10f)
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF8E4A2).copy(alpha = 0.20f)
+        isDark -> scheme.primary.copy(alpha = 0.08f)
+        else -> scheme.primaryContainer.copy(alpha = 0.32f)
     }
 
     return this.drawBehind {

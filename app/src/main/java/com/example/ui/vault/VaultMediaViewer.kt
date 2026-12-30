@@ -418,8 +418,8 @@ fun VaultMediaViewerContent(
                                             modifier = Modifier.size(32.dp)
                                         )
                                         Column {
-                                            Text("Private Audio Playback", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            Text("Decrypted in sandboxed player", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(stringResource(R.string.w22_private_audio_playback_97501), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.w22_decrypted_in_sandboxed_playe_ed6a2), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                     AndroidView(
@@ -527,7 +527,7 @@ fun VaultMediaViewerContent(
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = null)
-                                Text("Prev", maxLines = 1)
+                                Text(stringResource(R.string.w22_prev_14230), maxLines = 1)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
@@ -542,7 +542,7 @@ fun VaultMediaViewerContent(
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Next", maxLines = 1)
+                                Text(stringResource(R.string.w22_next_10ac3), maxLines = 1)
                                 Icon(Icons.AutoMirrored.Rounded.NavigateNext, contentDescription = null)
                             }
                         }
@@ -610,8 +610,8 @@ fun VaultMediaViewerContent(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(36.dp)
                             )
-                            Text("Encrypted AES-256-GCM Container", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text("Tap Open External to decrypt via a chosen app", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.w22_encrypted_aes_256_gcm_contai_4c6d6), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.w22_tap_open_external_to_decrypt_2f95c), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -630,7 +630,7 @@ fun VaultMediaViewerContent(
             ) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text("External", maxLines = 1)
+                Text(stringResource(R.string.w22_external_b206a), maxLines = 1)
             }
             Button(
                 onClick = onRestore,
@@ -639,7 +639,7 @@ fun VaultMediaViewerContent(
             ) {
                 Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text("Restore", maxLines = 1)
+                Text(stringResource(R.string.w22_restore_2bd33), maxLines = 1)
             }
             OutlinedButton(
                 onClick = onShred,
@@ -648,7 +648,7 @@ fun VaultMediaViewerContent(
             ) {
                 Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text("Shred", color = Danger, maxLines = 1)
+                Text(stringResource(R.string.w22_shred_3b634), color = Danger, maxLines = 1)
             }
         }
     }

@@ -190,7 +190,11 @@ fun DuplicateGroupCard(
             Spacer(Modifier.height(Spacing.xs))
             val fileA = group.files[0].file
             val fileB = group.files[1].file
-            WaveformDifferenceBadge(fileA = fileA, fileB = fileB)
+            WaveformDifferenceBadge(
+                fileA = fileA,
+                fileB = fileB,
+                isExactMatch = group.matchType == MatchType.EXACT_CONTENT
+            )
         }
 
         if (!aiRationale.isNullOrBlank()) {
@@ -593,7 +597,7 @@ private fun DuplicateMemberRow(
                 onClick = {
                     showContextMenu = false
                     val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cb.setPrimaryClip(android.content.ClipData.newPlainText("File path", file.path))
+                    cb.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.w22_file_path_f7585), file.path))
                     onShowMessage?.invoke(context.getString(R.string.dup_card_ctx_path_copied))
                 }
             )

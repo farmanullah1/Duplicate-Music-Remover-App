@@ -362,69 +362,64 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    modifier = Modifier.weight(1f)
+                val studioContext = LocalContext.current
+                val studioDensity = LocalDensity.current
+                val previewPainter = if (LocalInspectionMode.current) {
+                    painterResource(R.drawable.img_sound_studio)
+                } else null
+                val studioRequest = remember(studioContext, studioDensity.density) {
+                    val px = with(studioDensity) { 40.dp.roundToPx().coerceAtLeast(64) }
+                    ImageRequest.Builder(studioContext)
+                        .data(R.drawable.img_sound_studio)
+                        .size(px)
+                        .crossfade(true)
+                        .build()
+                }
+                Surface(
+                    shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .glassSpecularRim(
+                            cornerRadius = GlassTokens.RecessedCornerRadius,
+                            topColor = Color.White.copy(alpha = 0.25f),
+                            bottomColor = Color.Transparent,
+                            topSheenAlpha = 0.10f
+                        )
                 ) {
-                    val studioContext = LocalContext.current
-                    val studioDensity = LocalDensity.current
-                    val previewPainter = if (LocalInspectionMode.current) {
-                        painterResource(R.drawable.img_sound_studio)
-                    } else null
-                    val studioRequest = remember(studioContext, studioDensity.density) {
-                        val px = with(studioDensity) { 48.dp.roundToPx().coerceAtLeast(64) }
-                        ImageRequest.Builder(studioContext)
-                            .data(R.drawable.img_sound_studio)
-                            .size(px)
-                            .crossfade(true)
-                            .build()
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .glassSpecularRim(
-                                cornerRadius = GlassTokens.RecessedCornerRadius,
-                                topColor = Color.White.copy(alpha = 0.25f),
-                                bottomColor = Color.Transparent,
-                                topSheenAlpha = 0.10f
-                            )
-                    ) {
-                        AsyncImage(
-                            model = studioRequest,
-                            contentDescription = stringResource(R.string.tab_studio),
-                            placeholder = previewPainter,
-                            error = previewPainter,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.tab_studio),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = stringResource(R.string.home_sound_studio_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    AsyncImage(
+                        model = studioRequest,
+                        contentDescription = stringResource(R.string.tab_studio),
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.tab_studio),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.home_sound_studio_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = stringResource(R.string.tab_studio),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

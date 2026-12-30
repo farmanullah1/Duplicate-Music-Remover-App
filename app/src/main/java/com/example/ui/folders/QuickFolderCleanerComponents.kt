@@ -179,7 +179,7 @@ internal fun QuickFolderTrashDialog(
                 ),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Move to Trash")
+                Text(stringResource(R.string.w22_move_to_trash_7a289))
             }
         },
         dismissButton = {
@@ -188,7 +188,7 @@ internal fun QuickFolderTrashDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.w22_cancel_ea478))
             }
         }
     )
@@ -219,7 +219,7 @@ internal fun QuickFolderArchiveDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Originals are moved to your 30-day Recycle Bin so you can undo anytime.",
+                    text = stringResource(R.string.w22_originals_are_moved_to_your_8cfc4),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -233,7 +233,7 @@ internal fun QuickFolderArchiveDialog(
                     .heightIn(min = 48.dp)
                     .testTag("quick_folders_archive_confirm_btn")
             ) {
-                Text("Create ZIP")
+                Text(stringResource(R.string.w22_create_zip_af521))
             }
         },
         dismissButton = {
@@ -242,7 +242,7 @@ internal fun QuickFolderArchiveDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.w22_cancel_ea478))
             }
         }
     )

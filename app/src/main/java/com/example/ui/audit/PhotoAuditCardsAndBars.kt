@@ -390,7 +390,7 @@ internal fun PhotoAuditFilterAndStageBar(
                     )
                 }
                 Text(
-                    text = "Pick Best",
+                    text = stringResource(R.string.w22_pick_best_97dd3),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -183,7 +185,7 @@ fun StorageHealthRingCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Storage Health",
+                    text = stringResource(R.string.w22_storage_health_aa70f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -327,7 +329,7 @@ fun StorageHealthRingCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "used",
+                        text = stringResource(R.string.w22_used_1aec9),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -395,7 +397,7 @@ fun StorageHealthRingCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("Analyze", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.w22_analyze_2252e), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
 
                     if ((stats?.openGroups ?: 0) > 0) {

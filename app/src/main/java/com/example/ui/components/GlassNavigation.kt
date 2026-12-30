@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.R
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -245,7 +246,7 @@ fun GlassTopBar(
                                 if (consolidateGlobalActionsToOverflow) {
                                     if (showSearchButton && openGlobalSearch != null) {
                                         DropdownMenuItem(
-                                            text = { Text("Search Files & Tools") },
+                                            text = { Text(stringResource(R.string.w22_search_files_tools_f446c)) },
                                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                             onClick = {
                                                 overflowExpanded = false
@@ -256,7 +257,7 @@ fun GlassTopBar(
                                     }
                                     if (showQuickActionsButton && openQuickActions != null) {
                                         DropdownMenuItem(
-                                            text = { Text("Quick Actions Hub") },
+                                            text = { Text(stringResource(R.string.w22_quick_actions_hub_8893d)) },
                                             leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
                                             onClick = {
                                                 overflowExpanded = false
@@ -267,7 +268,7 @@ fun GlassTopBar(
                                     }
                                     if (showSettingsButton && openSettings != null) {
                                         DropdownMenuItem(
-                                            text = { Text("Settings") },
+                                            text = { Text(stringResource(R.string.w22_settings_f4f70)) },
                                             leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                                             onClick = {
                                                 overflowExpanded = false
@@ -557,7 +558,7 @@ fun GlassSelectionBar(
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
                     Text(
-                        text = "Clear selection",
+                        text = stringResource(R.string.w22_clear_selection_80fff),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,

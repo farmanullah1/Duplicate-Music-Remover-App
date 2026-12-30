@@ -83,7 +83,7 @@ internal fun CleaningSettingsCard(
         )
         AnimatedVisibility(visible = expanded) {
             Column(modifier = Modifier.padding(top = Spacing.sm)) {
-                Text("Default Duplicate Rule Preset", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.w22_default_duplicate_rule_prese_97610), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -116,7 +116,7 @@ internal fun CleaningSettingsCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Files inside protected folders are never selected for deletion by rule presets or Smart Clean.",
+                    text = stringResource(R.string.w22_files_inside_protected_folde_3a167),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -172,11 +172,11 @@ internal fun CleaningSettingsCard(
                 ) {
                     Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Browse Protected Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.w22_browse_protected_folder_11d93), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Spacer(Modifier.height(Spacing.sm))
-                Text("Recycle Bin Retention Period", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.w22_recycle_bin_retention_period_f59c1), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -197,7 +197,7 @@ internal fun CleaningSettingsCard(
                 }
 
                 Spacer(Modifier.height(Spacing.xs))
-                Text("Low-Space Alert Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.w22_low_space_alert_threshold_0ac93), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -232,7 +232,7 @@ internal fun CleaningSettingsCard(
                 }
                 if (settings.bloatAnomalyAlertsEnabled) {
                     Spacer(Modifier.height(Spacing.xs))
-                    Text("Bloat Spike Alert Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.w22_bloat_spike_alert_threshold_e4eb0), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -292,7 +292,7 @@ internal fun CleaningSettingsCard(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Add Priority Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.w22_add_priority_folder_e7e98), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -353,7 +353,7 @@ internal fun AutoCleanRulesCard(
 
                 if (settings.autoCleanOldApks) {
                     Spacer(Modifier.height(Spacing.xs))
-                    Text("APK installer age threshold", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.w22_apk_installer_age_threshold_c1601), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -375,7 +375,7 @@ internal fun AutoCleanRulesCard(
                 }
 
                 Spacer(Modifier.height(Spacing.xs))
-                Text("Quick Folders stale threshold", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.w22_quick_folders_stale_threshol_535b1), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -406,7 +406,7 @@ internal fun AutoCleanRulesCard(
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Run Auto-Clean Now", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.w22_run_auto_clean_now_78a84), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 if (settings.lastAutoCleanAtMs > 0L) {
@@ -445,7 +445,7 @@ internal fun SavingsGoalSettingsCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Weekly Savings Goal",
+                    text = stringResource(R.string.w22_weekly_savings_goal_25fc1),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -521,7 +521,7 @@ internal fun VaultDisguiseCard(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Text(
-                    text = "Replace the Vault lock screen with a working Calculator keypad. Type your Real PIN and press '=' to unlock your vault, or type an optional Decoy PIN to open an empty decoy view.",
+                    text = stringResource(R.string.w22_replace_the_vault_lock_scree_b80c6),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -553,7 +553,7 @@ internal fun VaultDisguiseCard(
                                 .heightIn(min = 48.dp)
                                 .testTag("disable_vault_pin_btn")
                         ) {
-                            Text("Disable", color = Danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.w22_disable_bcfac), color = Danger, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

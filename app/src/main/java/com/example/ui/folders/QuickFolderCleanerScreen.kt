@@ -355,7 +355,7 @@ fun QuickFolderCleanerScreen(
                     ) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Text(
-                            text = "Inspecting WhatsApp, Downloads & Screenshots…",
+                            text = stringResource(R.string.w22_inspecting_whatsapp_download_381de),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

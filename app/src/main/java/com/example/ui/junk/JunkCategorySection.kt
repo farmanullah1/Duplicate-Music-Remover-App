@@ -273,16 +273,20 @@ internal fun JunkCleanupTabContent(
                 }
             }
         } else {
-            val selectedBytes = categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
-            val totalFoundBytes = categories.sumOf { it.totalBytes }
+            val selectedBytes = remember(categories, selectedKinds) {
+                categories.filter { it.kind in selectedKinds }.sumOf { it.totalBytes }
+            }
+            val totalFoundBytes = remember(categories) {
+                categories.sumOf { it.totalBytes }
+            }
             val breakdown = remember(categories, selectedKinds) {
                 computeJunkSelectionBreakdown(categories, selectedKinds)
             }
             val ultraSafeSet = remember(categories) { selectKindsForPreset(categories, JunkSelectionPreset.ULTRA_SAFE) }
             val standardSet = remember(categories) { selectKindsForPreset(categories, JunkSelectionPreset.STANDARD) }
             val allSet = remember(categories) { selectKindsForPreset(categories, JunkSelectionPreset.ALL) }
-            val autoCategories = categories.filter { it.preselected }
-            val reviewCategories = categories.filter { !it.preselected }
+            val autoCategories = remember(categories) { categories.filter { it.preselected } }
+            val reviewCategories = remember(categories) { categories.filter { !it.preselected } }
 
             val presetChipsRow: @Composable () -> Unit = {
                 Row(

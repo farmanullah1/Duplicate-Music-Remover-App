@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import android.os.Environment
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -206,7 +208,7 @@ fun FileExplorerDrawer(
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Cancel", maxLines = 1)
+                                Text(stringResource(R.string.w22_cancel_ea478), maxLines = 1)
                             }
                             Button(
                                 onClick = {
@@ -218,7 +220,7 @@ fun FileExplorerDrawer(
                                     .heightIn(min = 48.dp)
                                     .testTag("explorer_confirm_move_btn")
                             ) {
-                                Text("Move Here", maxLines = 1)
+                                Text(stringResource(R.string.w22_move_here_6ba41), maxLines = 1)
                             }
                         }
                     }
@@ -332,7 +334,7 @@ fun FileExplorerDrawer(
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Move", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.w22_move_6bc36), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = {
@@ -345,7 +347,7 @@ fun FileExplorerDrawer(
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Share", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.w22_share_5a95a), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = {
@@ -363,7 +365,7 @@ fun FileExplorerDrawer(
                         ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Trash", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.w22_trash_a7e25), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -380,7 +382,7 @@ fun FileExplorerDrawer(
                 OutlinedTextField(
                     value = newFolderName,
                     onValueChange = { newFolderName = it },
-                    label = { Text("Folder name") },
+                    label = { Text(stringResource(R.string.w22_folder_name_71041)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -400,7 +402,7 @@ fun FileExplorerDrawer(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Create")
+                    Text(stringResource(R.string.w22_create_686e6))
                 }
             },
             dismissButton = {
@@ -409,7 +411,7 @@ fun FileExplorerDrawer(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.w22_cancel_ea478))
                 }
             }
         )

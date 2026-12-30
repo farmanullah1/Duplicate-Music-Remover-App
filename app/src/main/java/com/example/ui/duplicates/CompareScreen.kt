@@ -171,7 +171,7 @@ fun CompareScreen(
                     group = group,
                     onCopyPath = { path ->
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("File Path", path))
+                        clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w22_file_path_5da9d), path))
                         onShowSnackbar(context.getString(R.string.compare_path_copied))
                     },
                     onEditTags = { fileForTagEdit = it }
@@ -365,7 +365,11 @@ internal fun CompareGroupPreviewSection(
     }
 
     if (group.category == MediaCategory.AUDIO && group.files.size >= 2) {
-        WaveformDifferenceBadge(fileA = group.files[0].file, fileB = group.files[1].file)
+        WaveformDifferenceBadge(
+            fileA = group.files[0].file,
+            fileB = group.files[1].file,
+            isExactMatch = group.matchType == MatchType.EXACT_CONTENT
+        )
     }
 
     when (group.category) {

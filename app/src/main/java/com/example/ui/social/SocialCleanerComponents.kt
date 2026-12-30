@@ -1,5 +1,7 @@
 package com.example.ui.social
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -149,7 +151,7 @@ internal fun SocialPurgeConfirmDialog(
                 ),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Clean to Recycle Bin")
+                Text(stringResource(R.string.w22_clean_to_recycle_bin_252f9))
             }
         },
         dismissButton = {
@@ -158,7 +160,7 @@ internal fun SocialPurgeConfirmDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.w22_cancel_ea478))
             }
         }
     )
@@ -235,7 +237,7 @@ internal fun SocialCategoryCard(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Clean", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Danger, maxLines = 1)
+                            Text(stringResource(R.string.w22_clean_37d12), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Danger, maxLines = 1)
                         }
                         Spacer(Modifier.width(4.dp))
                     }
@@ -260,7 +262,7 @@ internal fun SocialCategoryCard(
                 ) {
                     if (summary.items.isEmpty()) {
                         Text(
-                            text = "No files in this category.",
+                            text = stringResource(R.string.w22_no_files_in_this_category_3a33b),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp)
@@ -275,7 +277,7 @@ internal fun SocialCategoryCard(
                         }
                         if (summary.category == SocialCategory.VOICE_NOTES) {
                             Text(
-                                text = "Tap play to review voice notes before cleaning or moving to Vault.",
+                                text = stringResource(R.string.w22_tap_play_to_review_voice_not_738f8),
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)

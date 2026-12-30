@@ -339,7 +339,7 @@ fun PrivateVaultScreen(
                                 onClick = viewModel::clearSelection,
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                 modifier = Modifier.heightIn(min = 48.dp)
-                            ) { Text("Clear", maxLines = 1) }
+                            ) { Text(stringResource(R.string.w22_clear_dc30b), maxLines = 1) }
                             if (selectedIds.size == 1 && workspace.folders.isNotEmpty()) {
                                 val onlyId = selectedIds.first()
                                 items.firstOrNull { it.id == onlyId }?.let { onlyItem ->
@@ -356,7 +356,7 @@ fun PrivateVaultScreen(
                                 enabled = !isBusy,
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("vault_batch_restore_btn")
-                            ) { Text("Restore", maxLines = 1) }
+                            ) { Text(stringResource(R.string.w22_restore_2bd33), maxLines = 1) }
                             Button(
                                 onClick = { confirmBatchShred = true },
                                 enabled = !isBusy,
@@ -366,7 +366,7 @@ fun PrivateVaultScreen(
                                     contentColor = MaterialTheme.colorScheme.onError
                                 ),
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("vault_batch_shred_btn")
-                            ) { Text("Shred", maxLines = 1) }
+                            ) { Text(stringResource(R.string.w22_shred_3b634), maxLines = 1) }
                         }
                     }
                 }
@@ -484,6 +484,12 @@ fun PrivateVaultScreen(
                     },
                     onLongPressFolder = { folder -> folderToDelete = folder },
                     onMoveItemToFolder = { item -> itemToMoveFolder = item },
+                    isGridView = settings.vaultGridView,
+                    onToggleViewMode = { grid ->
+                        scope.launch {
+                            appContainer.settingsRepository.update { it.copy(vaultGridView = grid) }
+                        }
+                    },
                     modifier = paneMod
                 )
             }

@@ -1,5 +1,6 @@
 package com.example.ui.social
 
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -254,7 +255,7 @@ fun SocialCleanerScreen(
                 ) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "Searching WhatsApp & Telegram folders…",
+                        text = stringResource(R.string.w22_searching_whatsapp_telegram_3e73d),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -368,7 +369,7 @@ fun SocialCleanerScreen(
                         if (result != null) {
                             SafaiCard(tonal = false) {
                                 Text(
-                                    text = "Category Breakdown",
+                                    text = stringResource(R.string.w22_category_breakdown_c8b88),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold
                                 )

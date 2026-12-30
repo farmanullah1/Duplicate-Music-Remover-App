@@ -1,5 +1,7 @@
 package com.example.ui.duplicates
 
+import androidx.compose.runtime.Composable
+
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -118,7 +120,9 @@ internal fun LazyListScope.addDuplicatesControlsSection(
     onQuickKeepNewest: () -> Unit = {},
     onQuickKeepShortestPath: () -> Unit = {},
     onQuickKeepBestQuality: () -> Unit = {},
-    onQuickInvert: () -> Unit = {}
+    onQuickInvert: () -> Unit = {},
+    onSelectSourceFilter: (DupSourceFilter) -> Unit = {},
+    onSelectMinSizeFilter: (DupMinSizeFilter) -> Unit = {}
 ) {
     if (StorageAccess.isPartialMediaAccess(context)) {
         item {
@@ -251,6 +255,12 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                 showReset = uiState.activeRulePreset != DuplicateRulePreset.BALANCED,
                 onReset = { onApplyRulePreset(DuplicateRulePreset.BALANCED) }
             )
+            DuplicatesSourceAndSizeFilterRow(
+                selectedSource = uiState.selectedSourceFilter,
+                selectedMinSize = uiState.selectedMinSizeFilter,
+                onSelectSource = onSelectSourceFilter,
+                onSelectMinSize = onSelectMinSizeFilter
+            )
             if (uiState.filteredGroups.isNotEmpty()) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().testTag("dup_quick_presets_row"),
@@ -289,7 +299,7 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${uiState.filteredGroups.size} Duplicate Sets Found",
+                            text = stringResource(R.string.dup_sets_found_format, uiState.filteredGroups.size),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -297,7 +307,11 @@ internal fun LazyListScope.addDuplicatesControlsSection(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Selected: ${uiState.totalSelectedCount} files (${Formatters.formatBytes(uiState.totalSelectedBytes)})",
+                            text = stringResource(
+                                R.string.dup_selected_summary_format,
+                                uiState.totalSelectedCount,
+                                Formatters.formatBytes(uiState.totalSelectedBytes)
+                            ),
                             style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -537,7 +551,7 @@ internal fun LazyListScope.addDuplicateGroupListItems(
             ) {
                 Box(modifier = Modifier.padding(Spacing.md), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Show more (${uiState.filteredGroups.size - visibleGroups.size} remaining)",
+                        text = stringResource(R.string.dup_show_more_format, uiState.filteredGroups.size - visibleGroups.size),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -547,3 +561,79 @@ internal fun LazyListScope.addDuplicateGroupListItems(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DuplicatesSourceAndSizeFilterRow(
+    selectedSource: DupSourceFilter,
+    selectedMinSize: DupMinSizeFilter,
+    onSelectSource: (DupSourceFilter) -> Unit,
+    onSelectMinSize: (DupMinSizeFilter) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("dup_source_size_filter_row"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            listOf(
+                DupSourceFilter.WHATSAPP to R.string.dup_source_whatsapp,
+                DupSourceFilter.TELEGRAM to R.string.dup_source_telegram,
+                DupSourceFilter.DOWNLOADS to R.string.dup_source_downloads,
+                DupSourceFilter.CAMERA to R.string.dup_source_camera
+            ).forEach { (source, labelRes) ->
+                val isSelected = selectedSource == source
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectSource(source) },
+                    label = {
+                        Text(
+                            text = stringResource(labelRes),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(isSelected),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("dup_source_chip_${source.testKey}")
+                )
+            }
+            listOf(
+                DupMinSizeFilter.OVER_1_MB to R.string.dup_size_over_1mb,
+                DupMinSizeFilter.OVER_10_MB to R.string.dup_size_over_10mb,
+                DupMinSizeFilter.OVER_100_MB to R.string.dup_size_over_100mb
+            ).forEach { (sizeFilter, labelRes) ->
+                val isSelected = selectedMinSize == sizeFilter
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectMinSize(sizeFilter) },
+                    label = {
+                        Text(
+                            text = stringResource(labelRes),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = safaiFilterChipColors(),
+                    border = safaiFilterChipBorder(isSelected),
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("dup_size_chip_${sizeFilter.testKey}")
+                )
+            }
+        }
+    }
+}
+

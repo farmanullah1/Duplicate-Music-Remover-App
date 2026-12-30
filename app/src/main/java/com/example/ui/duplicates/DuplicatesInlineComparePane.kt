@@ -259,7 +259,7 @@ internal fun DuplicatesInlineComparePane(
             group = group,
             onCopyPath = { path ->
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("File Path", path))
+                clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w22_file_path_5da9d), path))
                 onShowSnackbar(copiedMsg)
             },
             onEditTags = onEditTags

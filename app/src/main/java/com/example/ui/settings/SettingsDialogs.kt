@@ -1,5 +1,7 @@
 package com.example.ui.settings
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -99,7 +101,7 @@ internal fun SettingsFolderPickerDialog(
                                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text(".. (Up one level)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(stringResource(R.string.w22_up_one_level_8241e), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -135,7 +137,7 @@ internal fun SettingsFolderPickerDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Select This Folder", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.w22_select_this_folder_02f46), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         dismissButton = {
@@ -144,7 +146,7 @@ internal fun SettingsFolderPickerDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel", maxLines = 1)
+                Text(stringResource(R.string.w22_cancel_ea478), maxLines = 1)
             }
         }
     )
@@ -164,7 +166,7 @@ internal fun IgnoredPairsDialog(
         title = "Ignored Pairs (${exclusions.size})",
         text = {
             if (exclusions.isEmpty()) {
-                Text("You haven't ignored any pairs.")
+                Text(stringResource(R.string.w22_you_haven_t_ignored_any_pair_bd6f0))
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Row(
@@ -176,7 +178,7 @@ internal fun IgnoredPairsDialog(
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Clear all", color = Danger, maxLines = 1)
+                            Text(stringResource(R.string.w22_clear_all_81aa2), color = Danger, maxLines = 1)
                         }
                     }
                     LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
@@ -228,7 +230,7 @@ internal fun IgnoredPairsDialog(
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Close", maxLines = 1)
+                Text(stringResource(R.string.w22_close_d3d2e), maxLines = 1)
             }
         }
     )
@@ -285,7 +287,7 @@ internal fun DiagnosticsLogDialog(
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Clear", color = Danger, maxLines = 1)
+                            Text(stringResource(R.string.w22_clear_dc30b), color = Danger, maxLines = 1)
                         }
                     }
                 }
@@ -363,13 +365,13 @@ internal fun DiagnosticsLogDialog(
                 TextButton(
                     onClick = {
                         val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cb.setPrimaryClip(ClipData.newPlainText("Safai Diagnostics", exportDiagnosticsText()))
+                        cb.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w22_safai_diagnostics_47202), exportDiagnosticsText()))
                         onShowSnackbar("Diagnostics copied to clipboard")
                     },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Copy", maxLines = 1)
+                    Text(stringResource(R.string.w22_copy_5fb63), maxLines = 1)
                 }
                 TextButton(
                     onClick = {
@@ -389,14 +391,14 @@ internal fun DiagnosticsLogDialog(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Share", maxLines = 1)
+                    Text(stringResource(R.string.w22_share_5a95a), maxLines = 1)
                 }
                 Button(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Close", maxLines = 1)
+                    Text(stringResource(R.string.w22_close_d3d2e), maxLines = 1)
                 }
             }
         }

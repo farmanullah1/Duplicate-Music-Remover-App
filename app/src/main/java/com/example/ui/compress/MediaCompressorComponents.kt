@@ -1,5 +1,7 @@
 package com.example.ui.compress
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +74,8 @@ internal fun MediaCompressorSummaryHero(
     onSelectVideoPreset: (VideoCompressionPreset) -> Unit,
     onApplyPreset: (com.example.data.settings.CompressionPreset) -> Unit = {},
     onDeletePreset: (String) -> Unit = {},
-    onOpenSavePresetDialog: () -> Unit = {}
+    onOpenSavePresetDialog: () -> Unit = {},
+    onSelectTargetGoal: (TargetSizePreset) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         val palette = LocalAccentPalette.current
@@ -86,7 +89,7 @@ internal fun MediaCompressorSummaryHero(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Estimated Space Savings",
+                            text = stringResource(R.string.w22_estimated_space_savings_4a332),
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -111,6 +114,18 @@ internal fun MediaCompressorSummaryHero(
                 )
             }
         }
+
+        TargetSizePresetsRow(
+            selectedGoal = uiState.selectedTargetGoal,
+            onSelectGoal = onSelectTargetGoal
+        )
+
+        BeforeAfterEstimateCard(
+            originalBytes = uiState.totalSelectedOriginalBytes,
+            estimatedAfterBytes = uiState.totalSelectedEstimatedAfterBytes,
+            selectedCount = uiState.totalSelectedCount,
+            activeGoal = uiState.selectedTargetGoal
+        )
 
         SavedCompressionPresetsRow(
             presets = uiState.allPresets,
@@ -247,7 +262,7 @@ internal fun CompressionProgressOverlay(
                 ) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "Compressing Media...",
+                        text = stringResource(R.string.w22_compressing_media_f02f8),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -279,7 +294,7 @@ internal fun CompressionProgressOverlay(
                             .heightIn(min = 48.dp)
                             .testTag("compress_cancel_btn")
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.w22_cancel_ea478))
                     }
                 }
             }
@@ -312,7 +327,7 @@ internal fun CompressionDialogsHost(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Compress Now")
+                    Text(stringResource(R.string.w22_compress_now_3c435))
                 }
             },
             dismissButton = {
@@ -321,7 +336,7 @@ internal fun CompressionDialogsHost(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.w22_cancel_ea478))
                 }
             }
         )
@@ -343,7 +358,7 @@ internal fun CompressionDialogsHost(
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Done")
+                    Text(stringResource(R.string.w22_done_f9296))
                 }
             }
         )
@@ -367,7 +382,7 @@ internal fun CompressionPreviewPane(
                 IconBadge(Icons.Rounded.Compare, MaterialTheme.colorScheme.primary, size = 40.dp)
                 Column {
                     Text(
-                        text = "Before / After Quality Inspector",
+                        text = stringResource(R.string.w22_before_after_quality_inspect_c34a7),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -450,7 +465,7 @@ internal fun CompressionPreviewPane(
                 )
             } else {
                 Text(
-                    text = "Unable to decode preview for this image format.",
+                    text = stringResource(R.string.w22_unable_to_decode_preview_for_c78bf),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -472,7 +487,7 @@ internal fun MediaCompressorPresetCard(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-            Text("Compression Preset", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.w22_compression_preset_57258), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(Spacing.xs))
 
@@ -528,7 +543,7 @@ internal fun MediaCompressorPresetCard(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
             Icon(Icons.Rounded.Videocam, contentDescription = null, tint = CatVideo, modifier = Modifier.size(16.dp))
-            Text("Video HEVC / MP4 Preset", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.w22_video_hevc_mp4_preset_527ec), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(Spacing.xxs))
         Row(

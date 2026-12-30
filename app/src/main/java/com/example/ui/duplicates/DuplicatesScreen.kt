@@ -378,6 +378,8 @@ fun DuplicatesScreen(
             }
             val hasFilters = uiState.selectedCategory != null ||
                 uiState.selectedMatchType != null ||
+                uiState.selectedSourceFilter != DupSourceFilter.ALL ||
+                uiState.selectedMinSizeFilter != DupMinSizeFilter.ALL ||
                 uiState.searchQuery.isNotEmpty() ||
                 !uiState.selectedFormatFilter.isNullOrBlank() ||
                 uiState.confidenceFilter.size < 3
@@ -502,7 +504,9 @@ fun DuplicatesScreen(
                         viewModel.selectSharpestPhotos()
                         onShowSnackbar(context.getString(R.string.dup_preset_applied_best, uiState.filteredGroups.size))
                     },
-                    onQuickInvert = viewModel::invertSelection
+                    onQuickInvert = viewModel::invertSelection,
+                    onSelectSourceFilter = viewModel::setSourceFilter,
+                    onSelectMinSizeFilter = viewModel::setMinSizeFilter
                 )
             }
 

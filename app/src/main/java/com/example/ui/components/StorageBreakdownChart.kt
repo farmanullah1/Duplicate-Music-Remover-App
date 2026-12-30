@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -181,7 +183,7 @@ fun StorageBreakdownChart(
                     }
                     Column {
                         Text(
-                            text = "Audio Storage & Fidelity Breakdown",
+                            text = stringResource(R.string.w22_audio_storage_fidelity_break_ed624),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -229,7 +231,7 @@ fun StorageBreakdownChart(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Duplicate Waste",
+                                text = stringResource(R.string.w22_duplicate_waste_bd101),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -265,7 +267,7 @@ fun StorageBreakdownChart(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Recoverable",
+                                text = stringResource(R.string.w22_recoverable_52f3b),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -363,7 +365,7 @@ fun StorageBreakdownChart(
 
             // Fidelity Tiers Summary
             Text(
-                text = "Audio Fidelity Distribution",
+                text = stringResource(R.string.w22_audio_fidelity_distribution_7239b),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface

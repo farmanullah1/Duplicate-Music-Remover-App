@@ -1,5 +1,6 @@
 package com.example.ui.inspector
 
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -230,7 +231,7 @@ fun ApkInspectorScreen(
                     ) {
                         CircularProgressIndicator()
                         Text(
-                            text = "Inspecting Downloads, archives & APK packages…",
+                            text = stringResource(R.string.w22_inspecting_downloads_archive_d0653),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

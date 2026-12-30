@@ -186,6 +186,16 @@ class SmartRulesViewModel(
         }
     }
 
+    fun setRequiresCharging(required: Boolean, context: android.content.Context? = null) {
+        val repo = settingsRepository
+        viewModelScope.launch {
+            repo?.update { it.copy(smartCleanRequiresCharging = required) }
+            if (context != null) {
+                com.example.SafaiApp.rescheduleAutoClean(context, required)
+            }
+        }
+    }
+
     fun runAutoCleanPreviewDigest(onDone: (RulePreviewDigest) -> Unit) {
         viewModelScope.launch {
             _isBusy.value = true

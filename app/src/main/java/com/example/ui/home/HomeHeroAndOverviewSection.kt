@@ -300,7 +300,17 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                 freePercent = (freeRatio * 100f).toInt().coerceIn(0, 100),
                 onCleanNow = onNavigateToJunk,
                 onSmartRules = { onNavigateToRoute(Route.SmartRules) },
+                onAnalyzeVideos = { onNavigateToRoute(Route.MediaAnalyzer) },
                 onDismiss = onDismissLowSpaceAlert
+            )
+        }
+    }
+
+    if (settings.pinnedFolders.isNotEmpty()) {
+        item(key = "home_pinned_folders_strip") {
+            PinnedFoldersStrip(
+                folders = settings.pinnedFolders,
+                onOpenFolder = { onNavigateToQuickFolders() }
             )
         }
     }

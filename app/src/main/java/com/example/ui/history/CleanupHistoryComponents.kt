@@ -1,5 +1,7 @@
 package com.example.ui.history
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -374,7 +376,7 @@ internal fun CleanupHistoryEntryCard(
                                 strokeWidth = 2.dp
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Restoring…", maxLines = 1)
+                            Text(stringResource(R.string.w22_restoring_b9832), maxLines = 1)
                         } else {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Undo,
@@ -382,7 +384,7 @@ internal fun CleanupHistoryEntryCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Undo Run", maxLines = 1)
+                            Text(stringResource(R.string.w22_undo_run_cc911), maxLines = 1)
                         }
                     }
                 }

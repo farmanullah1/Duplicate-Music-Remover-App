@@ -51,7 +51,8 @@ fun LowSpaceAlertBanner(
     onCleanNow: () -> Unit,
     onSmartRules: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAnalyzeVideos: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
@@ -128,6 +129,78 @@ fun LowSpaceAlertBanner(
                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.home_smart_rules), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (onAnalyzeVideos != null) {
+                TextButton(
+                    onClick = onAnalyzeVideos,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("home_low_space_analyze_videos_btn")
+                ) {
+                    Text(
+                        text = stringResource(R.string.w23_home_analyze_videos),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Warning
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PinnedFoldersStrip(
+    folders: List<com.example.data.settings.PinnedFolder>,
+    onOpenFolder: (com.example.data.settings.PinnedFolder) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (folders.isEmpty()) return
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_pinned_folders_strip"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.w23_home_pinned_folders),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(folders.size) { index ->
+                val folder = folders[index]
+                val dotColor = androidx.compose.ui.graphics.Color(folder.colorHex)
+                Surface(
+                    onClick = { onOpenFolder(folder) },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("home_pinned_folder_${index}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = dotColor,
+                            modifier = Modifier.size(10.dp)
+                        ) {}
+                        Text(
+                            text = folder.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

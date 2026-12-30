@@ -216,7 +216,14 @@ data class AppSettings(
     val compressionPresets: List<CompressionPreset> = emptyList(),
 
     // Wave 14: Pinned Tools Hub favorites
-    val favoriteToolIds: Set<String> = emptySet()
+    val favoriteToolIds: Set<String> = emptySet(),
+
+    // Wave 22: Smart Rules charging guard & Private Vault grid/list view mode
+    val smartCleanRequiresCharging: Boolean = true,
+    val vaultGridView: Boolean = true,
+
+    // Wave 23: Persisted Global Spotlight Search recent queries (capped at 6)
+    val recentSpotlightQueries: List<String> = emptyList()
 ) {
     val hasPendingRuleDigest: Boolean
         get() = pendingRuleDigestId > 0L && (pendingRuleDigestSafeCount + pendingRuleDigestPermanentCount) > 0
@@ -388,6 +395,9 @@ class SettingsRepository(
         val SCREEN_SORT_MEMORY = stringPreferencesKey("screen_sort_memory_json")
         val COMPRESSION_PRESETS = stringPreferencesKey("compression_presets_json")
         val FAVORITE_TOOL_IDS = stringSetPreferencesKey("favorite_tool_ids")
+        val SMART_CLEAN_REQUIRES_CHARGING = booleanPreferencesKey("smart_clean_requires_charging")
+        val VAULT_GRID_VIEW = booleanPreferencesKey("vault_grid_view")
+        val RECENT_SPOTLIGHT_QUERIES = stringPreferencesKey("recent_spotlight_queries_json")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data
@@ -539,7 +549,10 @@ class SettingsRepository(
             scanPresets = ScanPreset.decodeList(prefs[Keys.SCAN_PRESETS]),
             screenSortMemory = ScreenSortMemory.decode(prefs[Keys.SCREEN_SORT_MEMORY]),
             compressionPresets = CompressionPreset.decodeList(prefs[Keys.COMPRESSION_PRESETS]),
-            favoriteToolIds = prefs[Keys.FAVORITE_TOOL_IDS].orEmpty()
+            favoriteToolIds = prefs[Keys.FAVORITE_TOOL_IDS].orEmpty(),
+            smartCleanRequiresCharging = prefs[Keys.SMART_CLEAN_REQUIRES_CHARGING] ?: true,
+            vaultGridView = prefs[Keys.VAULT_GRID_VIEW] ?: true,
+            recentSpotlightQueries = decodeStringList(prefs[Keys.RECENT_SPOTLIGHT_QUERIES])
         )
 
     suspend fun update(block: (AppSettings) -> AppSettings) {
@@ -677,6 +690,9 @@ class SettingsRepository(
             prefs[Keys.SCREEN_SORT_MEMORY] = ScreenSortMemory.encode(next.screenSortMemory)
             prefs[Keys.COMPRESSION_PRESETS] = CompressionPreset.encodeList(next.compressionPresets)
             prefs[Keys.FAVORITE_TOOL_IDS] = next.favoriteToolIds
+            prefs[Keys.SMART_CLEAN_REQUIRES_CHARGING] = next.smartCleanRequiresCharging
+            prefs[Keys.VAULT_GRID_VIEW] = next.vaultGridView
+            prefs[Keys.RECENT_SPOTLIGHT_QUERIES] = encodeStringList(next.recentSpotlightQueries.take(6))
         }
         val current = previous ?: return
         val next = updated ?: return
@@ -919,6 +935,9 @@ class SettingsRepository(
             put("screenSortMemory", org.json.JSONObject(ScreenSortMemory.encode(s.screenSortMemory)))
             put("compressionPresets", org.json.JSONArray(CompressionPreset.encodeList(s.compressionPresets)))
             put("favoriteToolIds", org.json.JSONArray(s.favoriteToolIds.toList()))
+            put("smartCleanRequiresCharging", s.smartCleanRequiresCharging)
+            put("vaultGridView", s.vaultGridView)
+            put("recentSpotlightQueries", org.json.JSONArray(s.recentSpotlightQueries.take(6)))
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -1046,9 +1065,26 @@ class SettingsRepository(
                     scanPresets = o.optJSONArray("scanPresets")?.toString()?.let(ScanPreset::decodeList) ?: d.scanPresets,
                     screenSortMemory = o.optJSONObject("screenSortMemory")?.toString()?.let(ScreenSortMemory::decode) ?: d.screenSortMemory,
                     compressionPresets = o.optJSONArray("compressionPresets")?.toString()?.let(CompressionPreset::decodeList) ?: d.compressionPresets,
-                    favoriteToolIds = set("favoriteToolIds", d.favoriteToolIds)
+                    favoriteToolIds = set("favoriteToolIds", d.favoriteToolIds),
+                    smartCleanRequiresCharging = o.optBoolean("smartCleanRequiresCharging", d.smartCleanRequiresCharging),
+                    vaultGridView = o.optBoolean("vaultGridView", d.vaultGridView),
+                    recentSpotlightQueries = o.optJSONArray("recentSpotlightQueries")?.let { a ->
+                        (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf(String::isNotBlank) }.take(6)
+                    } ?: d.recentSpotlightQueries
                 )
             }.getOrDefault(d)
+        }
+
+        fun encodeStringList(items: List<String>): String = org.json.JSONArray().apply {
+            items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(6).forEach { put(it) }
+        }.toString()
+
+        fun decodeStringList(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return runCatching {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i -> arr.optString(i).trim().takeIf(String::isNotEmpty) }.distinct().take(6)
+            }.getOrDefault(emptyList())
         }
 
         fun normalizeToolOrder(raw: List<String>): List<String> {

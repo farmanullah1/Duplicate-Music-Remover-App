@@ -34,6 +34,7 @@ data class CompressorUiState(
     val quality: Int = 75,
     val videoPreset: VideoCompressionPreset = VideoCompressionPreset.HEVC_720P,
     val activePresetId: String? = CompressionPreset.BUILT_IN_PRESETS.first().id,
+    val selectedTargetGoal: TargetSizePreset? = null,
     val customPresets: List<CompressionPreset> = emptyList(),
     val queueEntries: List<CompressionQueueEntry> = emptyList(),
     val isCompressing: Boolean = false,
@@ -51,8 +52,26 @@ data class CompressorUiState(
     val filteredItems: List<CompressibleItem>
         get() = if (filterCategory != null) items.filter { it.category == filterCategory } else items
 
+    val totalSelectedOriginalBytes: Long
+        get() = items.filter { it.file.path in selectedPaths }.sumOf { it.file.sizeBytes }
+
+    val totalSelectedEstimatedAfterBytes: Long
+        get() {
+            val selected = items.filter { it.file.path in selectedPaths }
+            if (selected.isEmpty()) return 0L
+            return estimateCompressedOutputBytes(selected, quality, videoPreset, selectedTargetGoal)
+        }
+
     val totalSelectedSavingsBytes: Long
-        get() = items.filter { it.file.path in selectedPaths }.sumOf { it.estimatedSavingsBytes }
+        get() = (totalSelectedOriginalBytes - totalSelectedEstimatedAfterBytes).coerceAtLeast(0L)
+
+    val totalSelectedReductionPercent: Int
+        get() {
+            val orig = totalSelectedOriginalBytes
+            if (orig <= 0L) return 0
+            return (((orig - totalSelectedEstimatedAfterBytes).toDouble() / orig.toDouble()) * 100.0)
+                .toInt().coerceIn(0, 99)
+        }
 
     val totalSelectedCount: Int
         get() = selectedPaths.size
@@ -66,7 +85,8 @@ class MediaCompressorViewModel(
     private val diagnostics: DiagnosticsLogger? = null,
     private val exifPrivacyStripper: ExifPrivacyStripper? = null,
     private val recycleBinManager: RecycleBinManager? = null,
-    private val safeCleanupUseCase: SafeCleanupUseCase? = null
+    private val safeCleanupUseCase: SafeCleanupUseCase? = null,
+    private val initialPreselectedPaths: Set<String> = emptySet()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CompressorUiState())
@@ -101,10 +121,12 @@ class MediaCompressorViewModel(
                 val media = fileRepository.getAllCompressibleMedia()
                 val candidates = mediaCompressor.findCompressibleFiles(media)
                 _uiState.update { state ->
+                    val preselected = initialPreselectedPaths.intersect(candidates.map { it.file.path }.toSet())
                     state.copy(
                         isLoading = false,
                         items = candidates,
-                        selectedPaths = candidates.map { c -> c.file.path }.toSet(),
+                        selectedPaths = if (preselected.isNotEmpty()) preselected else candidates.map { c -> c.file.path }.toSet(),
+                        filterCategory = if (preselected.isNotEmpty() && candidates.filter { it.file.path in preselected }.all { it.category == MediaCategory.VIDEO }) MediaCategory.VIDEO else state.filterCategory,
                         inspectingItem = state.inspectingItem?.takeIf { prev ->
                             candidates.any { it.file.path == prev.file.path }
                         }
@@ -178,6 +200,7 @@ class MediaCompressorViewModel(
             it.copy(
                 quality = q,
                 activePresetId = null,
+                selectedTargetGoal = null,
                 isGeneratingPreview = currentInspect != null
             )
         }
@@ -187,7 +210,31 @@ class MediaCompressorViewModel(
     }
 
     fun setVideoPreset(preset: VideoCompressionPreset) {
-        _uiState.update { it.copy(videoPreset = preset, activePresetId = null) }
+        _uiState.update {
+            it.copy(videoPreset = preset, activePresetId = null, selectedTargetGoal = null)
+        }
+    }
+
+    fun applyTargetSizePreset(goal: TargetSizePreset) {
+        val current = _uiState.value
+        val togglingOff = current.selectedTargetGoal == goal
+        if (togglingOff) {
+            _uiState.update { it.copy(selectedTargetGoal = null) }
+            return
+        }
+        val currentInspect = current.inspectingItem
+        _uiState.update {
+            it.copy(
+                quality = goal.recommendedImageQuality,
+                videoPreset = goal.recommendedVideoPreset,
+                selectedTargetGoal = goal,
+                activePresetId = null,
+                isGeneratingPreview = currentInspect != null
+            )
+        }
+        if (currentInspect != null) {
+            generatePreviewFor(currentInspect, goal.recommendedImageQuality)
+        }
     }
 
     fun applyCompressionPreset(preset: CompressionPreset) {
@@ -200,6 +247,7 @@ class MediaCompressorViewModel(
                 quality = preset.imageQuality.coerceIn(30, 95),
                 videoPreset = resolvedVideo,
                 activePresetId = preset.id,
+                selectedTargetGoal = null,
                 isGeneratingPreview = currentInspect != null
             )
         }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -118,7 +120,7 @@ fun ImageCurtainComparison(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Photo Detail Comparison",
+                        text = stringResource(R.string.w22_photo_detail_comparison_6e45e),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -151,7 +153,7 @@ fun ImageCurtainComparison(
                 FilterChip(
                     selected = viewMode == 0,
                     onClick = { viewMode = 0 },
-                    label = { Text("Curtain Wipe", fontSize = 11.sp, maxLines = 1) },
+                    label = { Text(stringResource(R.string.w22_curtain_wipe_93f69), fontSize = 11.sp, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = safaiFilterChipColors(),
@@ -162,7 +164,7 @@ fun ImageCurtainComparison(
                 FilterChip(
                     selected = viewMode == 1,
                     onClick = { viewMode = 1 },
-                    label = { Text("Side by Side", fontSize = 11.sp, maxLines = 1) },
+                    label = { Text(stringResource(R.string.w22_side_by_side_8c2d8), fontSize = 11.sp, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.ViewColumn, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = safaiFilterChipColors(),
@@ -173,7 +175,7 @@ fun ImageCurtainComparison(
                 FilterChip(
                     selected = loupeEnabled,
                     onClick = { loupeEnabled = !loupeEnabled },
-                    label = { Text("2.5x Loupe", fontSize = 11.sp, maxLines = 1) },
+                    label = { Text(stringResource(R.string.w22_2_5x_loupe_379d0), fontSize = 11.sp, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.ZoomIn, contentDescription = null, modifier = Modifier.size(14.dp)) },
                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                     colors = safaiFilterChipColors(),
@@ -456,7 +458,7 @@ fun ImageCurtainComparison(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "Drag crop to pan",
+                            text = stringResource(R.string.w22_drag_crop_to_pan_6f78c),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -169,6 +170,7 @@ fun HomeScreen(
     var showToolCustomizerSheet by remember { mutableStateOf(false) }
     var pendingSimulationPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showCloudAiConsentDialog by remember { mutableStateOf(false) }
+    var showSpotlightSheet by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     BackHandler(enabled = searchActive) {
@@ -251,6 +253,22 @@ fun HomeScreen(
             )
         ),
         actions = {
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    showSpotlightSheet = true
+                },
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .testTag("home_open_spotlight_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.w23_spotlight_open_cd),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
             IconButton(
                 onClick = onNavigateToRecycleBin,
                 modifier = Modifier
@@ -589,4 +607,14 @@ fun HomeScreen(
         onNavigateToQuickFolders = onNavigateToQuickFolders,
         onNavigateToSocialCleaner = onNavigateToSocialCleaner
     )
+
+    if (showSpotlightSheet) {
+        com.example.ui.search.SpotlightSearchSheet(
+            onDismiss = { showSpotlightSheet = false },
+            onNavigateToRoute = onNavigateToRoute,
+            onNavigateToCompare = { groupId ->
+                onNavigateToRoute(Route.Compare(groupId))
+            }
+        )
+    }
 }

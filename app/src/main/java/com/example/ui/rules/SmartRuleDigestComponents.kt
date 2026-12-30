@@ -1,5 +1,7 @@
 package com.example.ui.rules
 
+import com.example.ui.components.SafetyBadgeChip
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,10 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -376,3 +381,117 @@ internal fun RuleMatchedFilesSheet(
         )
     }
 }
+
+internal const val WEEKLY_INTERVAL_MS: Long = 7L * 24L * 60L * 60L * 1000L
+
+internal fun computeNextScheduledRunRemainingMs(
+    lastRunAtMs: Long,
+    nowMs: Long,
+    intervalMs: Long = WEEKLY_INTERVAL_MS
+): Long {
+    if (lastRunAtMs <= 0L) return intervalMs
+    val nextRunAtMs = lastRunAtMs + intervalMs
+    return (nextRunAtMs - nowMs).coerceAtLeast(0L)
+}
+
+internal fun formatCountdownShort(remainingMs: Long): String {
+    if (remainingMs <= 0L) return "< 1m"
+    val totalMinutes = (remainingMs / 60_000L).coerceAtLeast(1L)
+    val days = totalMinutes / (24L * 60L)
+    val hours = (totalMinutes % (24L * 60L)) / 60L
+    val mins = totalMinutes % 60L
+    return when {
+        days > 0L -> "${days}d ${hours}h"
+        hours > 0L -> "${hours}h ${mins}m"
+        else -> "${mins}m"
+    }
+}
+
+@Composable
+internal fun SmartRulesScheduleGuardCard(
+    autoCleanEnabled: Boolean,
+    lastAutoCleanAtMs: Long,
+    requiresCharging: Boolean,
+    onToggleRequiresCharging: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    nowMs: Long = System.currentTimeMillis()
+) {
+    val remainingMs = remember(lastAutoCleanAtMs, nowMs) {
+        computeNextScheduledRunRemainingMs(lastAutoCleanAtMs, nowMs)
+    }
+    val countdownLabel = remember(autoCleanEnabled, remainingMs) {
+        if (!autoCleanEnabled) null else formatCountdownShort(remainingMs)
+    }
+
+    SafaiCard(
+        tonal = true,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("rules_schedule_guard_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IconBadge(
+                    icon = if (requiresCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.Schedule,
+                    tint = if (requiresCharging) Success else MaterialTheme.colorScheme.primary,
+                    size = 40.dp
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.rules_next_run_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (countdownLabel != null) {
+                            stringResource(R.string.rules_next_run_in, countdownLabel)
+                        } else {
+                            stringResource(R.string.rules_next_run_paused)
+                        },
+                        style = MonoMetricStyle.copy(fontSize = 12.sp),
+                        color = if (autoCleanEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("rules_next_run_countdown")
+                    )
+                }
+                SafetyBadgeChip(
+                    text = stringResource(
+                        if (requiresCharging) R.string.rules_power_charging_badge else R.string.rules_power_any_badge
+                    ),
+                    icon = if (requiresCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.Schedule,
+                    tint = if (requiresCharging) Success else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = Spacing.xs)) {
+                    Text(
+                        text = stringResource(R.string.rules_charging_guard_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.rules_charging_guard_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = requiresCharging,
+                    onCheckedChange = onToggleRequiresCharging,
+                    modifier = Modifier.testTag("rules_charging_guard_switch")
+                )
+            }
+        }
+    }
+}
+

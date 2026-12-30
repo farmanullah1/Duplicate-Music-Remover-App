@@ -256,7 +256,7 @@ fun StorageScreen(
                             },
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) { Text("Batch Move", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        ) { Text(stringResource(R.string.w22_batch_move_c05df), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         OutlinedButton(
                             onClick = {
                                 val files = uiState.selectedNodes.map { File(it) }.filter { it.isFile }
@@ -265,7 +265,7 @@ fun StorageScreen(
                             },
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) { Text("Batch Share", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        ) { Text(stringResource(R.string.w22_batch_share_f00c9), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     SelectionBottomBar(
                         count = uiState.selectedNodes.size,
@@ -452,14 +452,14 @@ fun StorageScreen(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         )
-                    ) { Text("Move to Trash") }
+                    ) { Text(stringResource(R.string.w22_move_to_trash_7a289)) }
                 },
                 dismissButton = {
                     TextButton(
                         onClick = { showConfirmTrashDialog = false },
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                         modifier = Modifier.heightIn(min = 48.dp)
-                    ) { Text("Cancel") }
+                    ) { Text(stringResource(R.string.w22_cancel_ea478)) }
                 }
             )
         }

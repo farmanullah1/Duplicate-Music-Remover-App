@@ -82,6 +82,7 @@ internal fun StorageExplorerTabContent(
 ) {
     val haptics = rememberSafaiHaptics()
     var searchQuery by remember { mutableStateOf("") }
+    var selectedQuickFilter by remember { mutableStateOf(ExplorerQuickFilter.ALL) }
     var colorPickerFolder by remember { mutableStateOf<PinnedFolder?>(null) }
 
     if (uiState.isAnalyzing) {
@@ -95,13 +96,13 @@ internal fun StorageExplorerTabContent(
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
             Spacer(Modifier.height(Spacing.lg))
             Text(
-                text = "Analyzing storage directory sizes…",
+                text = stringResource(R.string.w22_analyzing_storage_directory_cf211),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = "${uiState.analyzedFilesCount} files indexed",
+                text = "${Formatters.formatCount(uiState.analyzedFilesCount)} files indexed",
                 style = MonoMetricStyle.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -134,15 +135,16 @@ internal fun StorageExplorerTabContent(
         val freeBytes = volume.freeBytes
         val rawNodes = index.listing(uiState.currentPath, uiState.sort)
         val parsedQuery = remember(searchQuery) { NaturalFileQueryParser.parse(searchQuery) }
-        val nodes = remember(rawNodes, parsedQuery) {
-            if (parsedQuery.isEmpty) rawNodes
-            else rawNodes.filter { n ->
-                parsedQuery.matches(
+        val nodes = remember(rawNodes, parsedQuery, selectedQuickFilter) {
+            rawNodes.filter { n ->
+                val matchesSearch = parsedQuery.isEmpty || parsedQuery.matches(
                     name = n.name,
                     path = n.path,
                     sizeBytes = n.bytes,
                     modifiedMs = n.modifiedMs
                 )
+                val matchesQuick = explorerNodeMatchesQuickFilter(n, selectedQuickFilter)
+                matchesSearch && matchesQuick
             }
         }
         val currentFolderPin = pinnedFolders.firstOrNull { it.path == uiState.currentPath }
@@ -157,7 +159,7 @@ internal fun StorageExplorerTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Internal Storage",
+                            text = stringResource(R.string.w22_internal_storage_a9b66),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -254,6 +256,87 @@ internal fun StorageExplorerTabContent(
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.testTag("explorer_quick_filter_row")
+                ) {
+                    items(ExplorerQuickFilter.entries, key = { it.name }) { filter ->
+                        val isSelected = selectedQuickFilter == filter
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedQuickFilter = if (isSelected && filter != ExplorerQuickFilter.ALL) {
+                                    ExplorerQuickFilter.ALL
+                                } else {
+                                    filter
+                                }
+                            },
+                            label = { Text(filter.label, maxLines = 1) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(isSelected),
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("explorer_quick_filter_${filter.name.lowercase()}")
+                        )
+                    }
+                }
+
+                if (uiState.isSelectionMode && nodes.isNotEmpty()) {
+                    val visiblePaths = remember(nodes) { nodes.map { it.path } }
+                    val allVisibleSelected = remember(visiblePaths, uiState.selectedNodes) {
+                        visiblePaths.all { it in uiState.selectedNodes }
+                    }
+                    val selectedBytes = remember(rawNodes, uiState.selectedNodes) {
+                        rawNodes.filter { it.path in uiState.selectedNodes }.sumOf { it.bytes }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("explorer_batch_summary_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.explorer_batch_selected_summary,
+                                    Formatters.formatCount(uiState.selectedNodes.size),
+                                    Formatters.formatBytes(selectedBytes)
+                                ),
+                                style = MonoMetricStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    val target = !allVisibleSelected
+                                    visiblePaths.forEach { path -> onSetNodeSelected(path, target) }
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("explorer_select_all_visible_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (allVisibleSelected) R.string.action_clear else R.string.explorer_select_all_visible
+                                    ),
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -441,7 +524,7 @@ internal fun StorageExplorerTabContent(
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Folder Access & Android Scoped Limits",
+                                                text = stringResource(R.string.w22_folder_access_android_scoped_78936),
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -459,7 +542,7 @@ internal fun StorageExplorerTabContent(
                                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
-                                            Text("Authorize Folder", maxLines = 1)
+                                            Text(stringResource(R.string.w22_authorize_folder_eefac), maxLines = 1)
                                         }
                                     }
                                     Spacer(Modifier.height(Spacing.xxs))
@@ -516,7 +599,7 @@ internal fun StorageExplorerTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Quick Preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.w22_quick_preview_bd82d), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 IconButton(
                                     onClick = { onSetPreviewingFile(null) },
                                     modifier = Modifier.size(48.dp)
@@ -715,3 +798,29 @@ private fun StorageNodeRow(
         }
     }
 }
+
+enum class ExplorerQuickFilter(val label: String) {
+    ALL("All"),
+    OVER_10_MB("> 10 MB"),
+    OVER_100_MB("> 100 MB"),
+    VIDEOS("Videos"),
+    PHOTOS("Photos"),
+    APKS("APKs")
+}
+
+private val EXPLORER_VIDEO_EXTS = setOf("mp4", "mkv", "mov", "avi", "3gp", "webm")
+private val EXPLORER_PHOTO_EXTS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "dng")
+
+internal fun explorerNodeMatchesQuickFilter(node: StorageNode, filter: ExplorerQuickFilter): Boolean {
+    if (filter == ExplorerQuickFilter.ALL) return true
+    val ext = node.name.substringAfterLast('.', "").lowercase()
+    return when (filter) {
+        ExplorerQuickFilter.ALL -> true
+        ExplorerQuickFilter.OVER_10_MB -> node.bytes >= 10_000_000L
+        ExplorerQuickFilter.OVER_100_MB -> node.bytes >= 100_000_000L
+        ExplorerQuickFilter.VIDEOS -> !node.isDir && ext in EXPLORER_VIDEO_EXTS
+        ExplorerQuickFilter.PHOTOS -> !node.isDir && ext in EXPLORER_PHOTO_EXTS
+        ExplorerQuickFilter.APKS -> !node.isDir && ext in setOf("apk", "xapk", "apks")
+    }
+}
+

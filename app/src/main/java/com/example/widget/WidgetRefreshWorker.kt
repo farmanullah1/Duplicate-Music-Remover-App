@@ -24,7 +24,8 @@ class WidgetRefreshWorker(
             val totalPinned = manager.getGlanceIds(StorageWidget::class.java).size +
                 manager.getGlanceIds(QuickActionsWidget::class.java).size +
                 manager.getGlanceIds(CleanedWidget::class.java).size +
-                manager.getGlanceIds(SafaiGlanceWidget::class.java).size
+                manager.getGlanceIds(SafaiGlanceWidget::class.java).size +
+                manager.getGlanceIds(HealthGaugeWidget::class.java).size
 
             if (totalPinned == 0) {
                 return Result.success()

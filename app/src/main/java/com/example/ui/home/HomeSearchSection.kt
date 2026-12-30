@@ -168,7 +168,7 @@ internal fun LazyListScope.addHomeSearchSection(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Quick Tools",
+                                text = stringResource(R.string.w22_quick_tools_9481b),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -311,7 +311,7 @@ internal fun LazyListScope.addHomeSearchSection(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Search checks filenames, folder paths, tools & offline screenshot OCR text.",
+                            text = stringResource(R.string.w22_search_checks_filenames_fold_da2bb),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -342,7 +342,7 @@ internal fun LazyListScope.addHomeSearchSection(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "Paged index",
+                        text = stringResource(R.string.w22_paged_index_0661e),
                         style = MonoMetricStyle.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1

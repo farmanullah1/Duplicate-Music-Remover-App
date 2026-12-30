@@ -187,7 +187,7 @@ class SafaiGlanceWidget : GlanceAppWidget() {
                             text = context.getString(R.string.widget_free_upper, Formatters.formatBytes(freeBytes)),
                             style = TextStyle(
                                 color = theme.onSurface,
-                                fontSize = 18.sp,
+                                fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )

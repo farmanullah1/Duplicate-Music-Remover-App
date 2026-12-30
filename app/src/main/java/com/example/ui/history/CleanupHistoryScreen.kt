@@ -1,5 +1,6 @@
 package com.example.ui.history
 
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,6 +60,9 @@ fun CleanupHistoryScreen(
     val rollingBackId by viewModel.rollingBackId.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
     val errorState by viewModel.errorState.collectAsStateWithLifecycle()
+    val settings by appContainer.settingsRepository.flow.collectAsStateWithLifecycle(initialValue = com.example.data.settings.AppSettings())
+    val latestSession by appContainer.database.scanSessionDao().latest().collectAsStateWithLifecycle(initialValue = null)
+    var showReportCardSheet by remember { mutableStateOf(false) }
     val haptics = rememberSafaiHaptics()
 
     val pdfExportLauncher = rememberLauncherForActivityResult(
@@ -125,8 +129,26 @@ fun CleanupHistoryScreen(
                     }
                 }
             },
+            onOpenReportCard = {
+                haptics.tap()
+                showReportCardSheet = true
+            },
+            streakWeeks = settings.cleanupStreakWeeks,
+            bestStreakWeeks = settings.bestStreakWeeks,
             onNavigateBack = onNavigateBack,
             modifier = contentModifier
+        )
+    }
+
+    if (showReportCardSheet) {
+        MonthlyReportCardSheet(
+            entries = entries,
+            streakWeeks = settings.cleanupStreakWeeks,
+            bestStreakWeeks = settings.bestStreakWeeks,
+            healthScore = latestSession?.healthScore ?: 86,
+            diagnostics = appContainer.diagnosticsLogger,
+            onShowSnackbar = onShowSnackbar,
+            onDismiss = { showReportCardSheet = false }
         )
     }
 }
@@ -146,11 +168,15 @@ fun CleanupHistoryContent(
     onExportPdf: (() -> Unit)? = null,
     onExportCsv: (() -> Unit)? = null,
     onShareReport: (() -> Unit)? = null,
+    onOpenReportCard: (() -> Unit)? = null,
+    streakWeeks: Int = 0,
+    bestStreakWeeks: Int = 0,
     netDiskReclaimedBytes: Long = netFreedBytes
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val filtered = remember(entries, selectedFilter, searchQuery) {
-        CleanupHistoryAnalytics.filterEntries(entries, selectedFilter, searchQuery)
+    var selectedWeekOffset by remember { mutableStateOf<Int?>(null) }
+    val filtered = remember(entries, selectedFilter, searchQuery, selectedWeekOffset) {
+        CleanupHistoryAnalytics.filterEntries(entries, selectedFilter, searchQuery, selectedWeekOffset)
     }
 
     val filterOptions = remember(entries) {
@@ -194,7 +220,7 @@ fun CleanupHistoryContent(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Net Reclaimed Storage",
+                            text = stringResource(R.string.w22_net_reclaimed_storage_6bf16),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -239,7 +265,7 @@ fun CleanupHistoryContent(
                             ) {
                                 Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Export PDF", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                                Text(stringResource(R.string.w22_export_pdf_af807), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                             }
                         }
                         if (onExportCsv != null) {
@@ -254,7 +280,21 @@ fun CleanupHistoryContent(
                             ) {
                                 Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Export CSV", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                                Text(stringResource(R.string.w22_export_csv_c04f1), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                            }
+                        }
+                        if (onOpenReportCard != null) {
+                            FilledTonalButton(
+                                onClick = onOpenReportCard,
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("history_report_card_btn")
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.w23_report_card_btn), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                             }
                         }
                         if (onShareReport != null) {
@@ -273,8 +313,19 @@ fun CleanupHistoryContent(
             }
 
             if (showAnalyticsInline) {
-                CleanupImpactTimelineCard(entries = entries)
+                CleanupImpactTimelineCard(
+                    entries = entries,
+                    selectedWeekOffset = selectedWeekOffset,
+                    onSelectWeekOffset = {
+                        selectedWeekOffset = it
+                    }
+                )
                 MonthlyCleanupHeatmapCard(entries = entries)
+                StreaksAndMilestonesCard(
+                    entries = entries,
+                    streakWeeks = streakWeeks,
+                    bestStreakWeeks = bestStreakWeeks
+                )
             }
 
             OutlinedTextField(
@@ -308,13 +359,28 @@ fun CleanupHistoryContent(
                     .testTag("history_search_input")
             )
 
+            if (selectedWeekOffset != null) {
+                val weekLabel = if (selectedWeekOffset == 0) "Now" else "${selectedWeekOffset}w"
+                InputChip(
+                    selected = true,
+                    onClick = { selectedWeekOffset = null },
+                    label = { Text("Week: $weekLabel", maxLines = 1) },
+                    trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Clear week filter", modifier = Modifier.size(16.dp)) },
+                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("history_active_week_chip")
+                )
+            }
+
             UnifiedFilterBar(
                 options = filterOptions,
                 selectedId = selectedFilter,
                 onSelect = onSelectFilter,
-                showReset = selectedFilter != HistoryToolFilter.ALL || searchQuery.isNotBlank(),
+                showReset = selectedFilter != HistoryToolFilter.ALL || searchQuery.isNotBlank() || selectedWeekOffset != null,
                 onReset = {
                     searchQuery = ""
+                    selectedWeekOffset = null
                     onSelectFilter(HistoryToolFilter.ALL)
                 }
             )
@@ -330,6 +396,7 @@ fun CleanupHistoryContent(
                 actionLabel = "Show All Runs",
                 onAction = {
                     searchQuery = ""
+                    selectedWeekOffset = null
                     onSelectFilter(HistoryToolFilter.ALL)
                 },
                 modifier = Modifier.fillMaxSize()
@@ -397,6 +464,7 @@ fun CleanupHistoryContent(
                             actionLabel = "Show All Runs",
                             onAction = {
                                 searchQuery = ""
+                                selectedWeekOffset = null
                                 onSelectFilter(HistoryToolFilter.ALL)
                             },
                             modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.lg)
@@ -413,10 +481,21 @@ fun CleanupHistoryContent(
                 }
                 item(key = "history_impact_timeline") {
                     Spacer(Modifier.height(Spacing.xs))
-                    CleanupImpactTimelineCard(entries = entries)
+                    CleanupImpactTimelineCard(
+                        entries = entries,
+                        selectedWeekOffset = selectedWeekOffset,
+                        onSelectWeekOffset = { selectedWeekOffset = it }
+                    )
                 }
                 item(key = "history_monthly_heatmap") {
                     MonthlyCleanupHeatmapCard(entries = entries)
+                }
+                item(key = "history_milestones_card") {
+                    StreaksAndMilestonesCard(
+                        entries = entries,
+                        streakWeeks = streakWeeks,
+                        bestStreakWeeks = bestStreakWeeks
+                    )
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -234,7 +236,7 @@ fun HealthScoreCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Storage Health",
+                            text = stringResource(R.string.w22_storage_health_aa70f),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -244,9 +246,9 @@ fun HealthScoreCard(
                     }
                     Text(
                         text = "${Formatters.formatBytes(breakdown.freeBytes)} free · ${breakdown.usedPercent}% used",
-                        style = MonoMetricStyle.copy(fontSize = 12.sp),
+                        style = MonoMetricStyle.copy(fontSize = 11.5.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -408,7 +410,7 @@ private fun HealthFactorRow(
                 )
             } else {
                 Text(
-                    text = "OK",
+                    text = stringResource(R.string.w22_ok_e0aa0),
                     style = MonoMetricStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
                     color = Success
                 )

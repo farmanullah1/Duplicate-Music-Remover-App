@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -57,7 +59,7 @@ fun MilestoneProgressCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Total Space Reclaimed",
+                    text = stringResource(R.string.w22_total_space_reclaimed_c44c1),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -233,7 +235,7 @@ fun CleanupSummaryMilestoneSheet(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Cleanup Complete",
+                        text = stringResource(R.string.w22_cleanup_complete_2bae5),
                         style = MaterialTheme.typography.titleMedium,
                         color = Success,
                         fontWeight = FontWeight.Bold
@@ -298,7 +300,7 @@ fun CleanupSummaryMilestoneSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Lifetime Savings",
+                                text = stringResource(R.string.w22_lifetime_savings_a97b2),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),

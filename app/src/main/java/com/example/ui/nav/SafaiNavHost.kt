@@ -82,6 +82,9 @@ fun SafaiNavHost(
     onClearPendingShareUris: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val pendingCompressorPaths = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Set<String>>(emptySet())
+    }
 
     fun showSnackbar(message: String) {
         coroutineScope.launch {
@@ -218,6 +221,9 @@ fun SafaiNavHost(
                 onNavigateToCorruptMedia = { navController.navigateSafely(Route.CorruptMedia.path) },
                 onNavigateToFolderOrganizer = { navController.navigateSafely(Route.FolderOrganizer.path) },
                 onNavigateToExifCleaner = { navController.navigateSafely(Route.ExifCleaner.path) },
+                onNavigateToScreenshotHub = { navController.navigateSafely(Route.ScreenshotHub.path) },
+                onNavigateToMediaAnalyzer = { navController.navigateSafely(Route.MediaAnalyzer.path) },
+                onNavigateToRoute = { route -> navController.navigateSafely(route.path) },
                 onNavigateToSettings = { navigateToSettings() }
             )
         }
@@ -271,6 +277,8 @@ fun SafaiNavHost(
         }
 
         composable(Route.Compressor.path) {
+            val preselect = androidx.compose.runtime.remember { pendingCompressorPaths.value }
+            androidx.compose.runtime.LaunchedEffect(Unit) { pendingCompressorPaths.value = emptySet() }
             com.example.ui.compress.MediaCompressorScreen(
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
@@ -278,7 +286,37 @@ fun SafaiNavHost(
                     }
                 },
                 onOpenDiagnostics = { navigateToSettings() },
-                onShowSnackbar = { showSnackbar(it) }
+                onShowSnackbar = { showSnackbar(it) },
+                initialPreselectedPaths = preselect,
+                onOpenAnalyzer = { navController.navigateSafely(Route.MediaAnalyzer.path) }
+            )
+        }
+
+        composable(Route.ScreenshotHub.path) {
+            com.example.ui.screenshots.ScreenshotHubScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigateSafely(Route.Tools.path, popToHomeIfPresent = true)
+                    }
+                },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
+            )
+        }
+
+        composable(Route.MediaAnalyzer.path) {
+            com.example.ui.analyzer.MediaAnalyzerScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigateSafely(Route.Tools.path, popToHomeIfPresent = true)
+                    }
+                },
+                onQueueInCompressor = { paths ->
+                    pendingCompressorPaths.value = paths.toSet()
+                    navController.navigateSafely(Route.Compressor.path)
+                },
+                onShowSnackbar = { showSnackbar(it) },
+                onShowSnackbarWithAction = { msg, act, fn -> showSnackbarWithAction(msg, act, fn) }
             )
         }
 

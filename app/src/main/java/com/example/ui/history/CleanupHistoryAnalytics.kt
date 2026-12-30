@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -129,10 +131,23 @@ object CleanupHistoryAnalytics {
             .take(maxSlices)
     }
 
+    fun biggestSession(entries: List<CleanupHistoryEntity>): CleanupHistoryEntity? =
+        entries.filter { !it.rolledBack && it.bytesFreed > 0L }.maxByOrNull { it.bytesFreed }
+
+    fun buildCumulativeSeries(buckets: List<WeeklySavingsBucket>): List<Long> {
+        var running = 0L
+        return buckets.map { b ->
+            running += b.bytesFreed.coerceAtLeast(0L)
+            running
+        }
+    }
+
     fun filterEntries(
         entries: List<CleanupHistoryEntity>,
         selectedFilter: HistoryToolFilter,
-        query: String
+        query: String,
+        weekOffsetFilter: Int? = null,
+        nowMs: Long = System.currentTimeMillis()
     ): List<CleanupHistoryEntity> {
         val key = selectedFilter.sourceKey
         val q = query.trim().lowercase()
@@ -142,7 +157,12 @@ object CleanupHistoryAnalytics {
                 entry.summaryTitle.lowercase().contains(q) ||
                 entry.sampleNames.lowercase().contains(q) ||
                 toolDisplayName(entry.toolSource).lowercase().contains(q)
-            matchesTool && matchesQuery
+            val matchesWeek = weekOffsetFilter == null || run {
+                val ageMs = (nowMs - entry.timestampMs).coerceAtLeast(0L)
+                val entryOffset = -((ageMs / WEEK_MS).toInt())
+                entryOffset == weekOffsetFilter
+            }
+            matchesTool && matchesQuery && matchesWeek
         }
     }
 
@@ -170,10 +190,14 @@ object CleanupHistoryAnalytics {
 @Composable
 internal fun CleanupImpactTimelineCard(
     entries: List<CleanupHistoryEntity>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedWeekOffset: Int? = null,
+    onSelectWeekOffset: ((Int?) -> Unit)? = null
 ) {
     val buckets = remember(entries) { CleanupHistoryAnalytics.buildWeeklyTimeline(entries) }
+    val cumulative = remember(buckets) { CleanupHistoryAnalytics.buildCumulativeSeries(buckets) }
     val slices = remember(entries) { CleanupHistoryAnalytics.buildToolBreakdown(entries) }
+    val biggest = remember(entries) { CleanupHistoryAnalytics.biggestSession(entries) }
     val maxBucket = remember(buckets) { buckets.maxOfOrNull { it.bytesFreed }?.coerceAtLeast(1L) ?: 1L }
     val sixWeekTotal = remember(buckets) { buckets.sumOf { it.bytesFreed } }
 
@@ -230,52 +254,162 @@ internal fun CleanupImpactTimelineCard(
             )
         }
 
+        if (biggest != null) {
+            Spacer(Modifier.height(Spacing.xs))
+            androidx.compose.material3.Surface(
+                shape = RoundedCornerShape(com.example.ui.theme.GlassTokens.PillCornerRadius),
+                color = Success.copy(alpha = 0.12f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Success.copy(alpha = 0.30f)),
+                modifier = Modifier.testTag("history_biggest_session_badge")
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.history_biggest_session,
+                        biggest.summaryTitle,
+                        Formatters.formatBytes(biggest.bytesFreed)
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Success,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
         Spacer(Modifier.height(Spacing.sm))
 
-        Canvas(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp)
-                .semantics { contentDescription = chartCd }
+                .semantics { contentDescription = chartCd },
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
-            val count = buckets.size.coerceAtLeast(1)
-            val gap = 10.dp.toPx()
-            val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
-            val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-            val maxHeight = size.height - 6.dp.toPx()
-
-            buckets.forEachIndexed { idx, bucket ->
-                val left = idx * (barWidth + gap)
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(left, 0f),
-                    size = Size(barWidth, maxHeight),
-                    cornerRadius = corner
-                )
-                if (bucket.bytesFreed > 0L) {
-                    val fraction = (bucket.bytesFreed.toFloat() / maxBucket.toFloat()).coerceIn(0.1f, 1f)
-                    val barH = maxHeight * fraction * animProgress
-                    drawRoundRect(
-                        color = if (bucket.weekIndexOffset == 0) primaryColor else primaryColor.copy(alpha = 0.65f),
-                        topLeft = Offset(left, maxHeight - barH),
-                        size = Size(barWidth, barH),
-                        cornerRadius = corner
+            buckets.forEach { bucket ->
+                val isSelected = selectedWeekOffset == bucket.weekIndexOffset
+                val isDimmed = selectedWeekOffset != null && !isSelected
+                val barColor = when {
+                    isSelected -> Success
+                    isDimmed -> primaryColor.copy(alpha = 0.25f)
+                    bucket.weekIndexOffset == 0 -> primaryColor
+                    else -> primaryColor.copy(alpha = 0.65f)
+                }
+                val fraction = if (bucket.bytesFreed > 0L) {
+                    (bucket.bytesFreed.toFloat() / maxBucket.toFloat()).coerceIn(0.1f, 1f)
+                } else 0f
+                val interactiveModifier = if (onSelectWeekOffset != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            onSelectWeekOffset(if (isSelected) null else bucket.weekIndexOffset)
+                        }
+                        .testTag("history_week_bar_${bucket.weekIndexOffset}")
+                } else {
+                    Modifier
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 104.dp)
+                        .then(interactiveModifier)
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(78.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(trackColor),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        if (fraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height((78.dp * fraction * animProgress).coerceAtLeast(4.dp))
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(barColor)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = bucket.label,
+                        style = MonoMetricStyle.copy(fontSize = 10.sp),
+                        color = when {
+                            isSelected -> Success
+                            bucket.weekIndexOffset == 0 -> primaryColor
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = if (isSelected || bucket.weekIndexOffset == 0) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1
                     )
                 }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            buckets.forEach { bucket ->
+        if (cumulative.lastOrNull() ?: 0L > 0L) {
+            Spacer(Modifier.height(Spacing.sm))
+            val sparkMax = cumulative.last().coerceAtLeast(1L).toFloat()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = bucket.label,
-                    style = MonoMetricStyle.copy(fontSize = 10.sp),
-                    color = if (bucket.weekIndexOffset == 0) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (bucket.weekIndexOffset == 0) FontWeight.Bold else FontWeight.Normal
+                    text = stringResource(R.string.history_cumulative_trend),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    text = Formatters.formatBytes(cumulative.last()),
+                    style = MonoMetricStyle.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                    color = primaryColor
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .testTag("history_cumulative_sparkline")
+            ) {
+                if (cumulative.size >= 2) {
+                    val stepX = size.width / (cumulative.size - 1).toFloat()
+                    val path = androidx.compose.ui.graphics.Path()
+                    val fillPath = androidx.compose.ui.graphics.Path()
+                    cumulative.forEachIndexed { idx, value ->
+                        val x = idx * stepX
+                        val norm = (value.toFloat() / sparkMax).coerceIn(0f, 1f) * animProgress
+                        val y = size.height - (norm * (size.height - 4.dp.toPx())) - 2.dp.toPx()
+                        if (idx == 0) {
+                            path.moveTo(x, y)
+                            fillPath.moveTo(x, size.height)
+                            fillPath.lineTo(x, y)
+                        } else {
+                            path.lineTo(x, y)
+                            fillPath.lineTo(x, y)
+                        }
+                    }
+                    fillPath.lineTo(size.width, size.height)
+                    fillPath.close()
+                    drawPath(
+                        path = fillPath,
+                        color = primaryColor.copy(alpha = 0.14f)
+                    )
+                    drawPath(
+                        path = path,
+                        color = primaryColor,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 2.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    )
+                }
             }
         }
 

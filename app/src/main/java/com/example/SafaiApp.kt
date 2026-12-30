@@ -149,10 +149,12 @@ class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
             .build()
         workManager.enqueueUniquePeriodicWork("auto_scan", ExistingPeriodicWorkPolicy.UPDATE, autoScanRequest)
 
-        val autoCleanRequest = PeriodicWorkRequestBuilder<com.example.service.AutoCleanWorker>(7, TimeUnit.DAYS)
-            .setConstraints(autoScanConstraints)
-            .build()
-        workManager.enqueueUniquePeriodicWork("auto_clean", ExistingPeriodicWorkPolicy.UPDATE, autoCleanRequest)
+        val requiresCharging = runCatching {
+            kotlinx.coroutines.runBlocking {
+                container.settingsRepository.flow.first().smartCleanRequiresCharging
+            }
+        }.getOrDefault(true)
+        rescheduleAutoClean(this, requiresCharging)
     }
 
     companion object {
@@ -163,6 +165,24 @@ class SafaiApp : Application(), ImageLoaderFactory, ComponentCallbacks2 {
         const val KEY_LAST_RUN_CRASHED = "last_run_crashed"
         const val KEY_LAST_CRASH_MSG = "last_crash_msg"
         const val KEY_LAST_CRASH_TIME = "last_crash_time"
+
+        fun rescheduleAutoClean(context: Context, requiresCharging: Boolean) {
+            runCatching {
+                val constraints = androidx.work.Constraints.Builder()
+                    .setRequiresCharging(requiresCharging)
+                    .setRequiresDeviceIdle(requiresCharging)
+                    .setRequiresBatteryNotLow(true)
+                    .build()
+                val autoCleanRequest = PeriodicWorkRequestBuilder<com.example.service.AutoCleanWorker>(7, TimeUnit.DAYS)
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    "auto_clean",
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    autoCleanRequest
+                )
+            }
+        }
 
         fun checkAndClearCrashMarker(context: Context): Pair<Boolean, String?> {
             val prefs = context.getSharedPreferences(PREFS_CRASH, Context.MODE_PRIVATE)

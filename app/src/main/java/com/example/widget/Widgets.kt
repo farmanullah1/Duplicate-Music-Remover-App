@@ -126,7 +126,7 @@ class StorageWidget : GlanceAppWidget() {
                     )
                     else -> ctx.getString(R.string.widget_duplicates_line, s.openGroups, Formatters.formatBytes(s.reclaimableBytes))
                 },
-                style = TextStyle(color = theme.highlight, fontSize = 11.sp),
+                style = TextStyle(color = theme.highlight, fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1
             )
         }
@@ -178,8 +178,8 @@ class QuickActionsWidget : GlanceAppWidget() {
         ) {
             Box(
                 modifier = GlanceModifier
-                    .size(44.dp)
-                    .background(theme.surfaceAlt)
+                    .size(46.dp)
+                    .background(theme.secondaryContainer)
                     .cornerRadius(GlassTokens.RecessedCornerRadius),
                 contentAlignment = Alignment.Center
             ) {
@@ -281,5 +281,10 @@ object WidgetUpdater {
         runCatching { QuickActionsWidget().updateAll(ctx) }
         runCatching { CleanedWidget().updateAll(ctx) }
         runCatching { SafaiGlanceWidget().updateAll(ctx) }
+        runCatching { HealthGaugeWidget().updateAll(ctx) }
+        runCatching {
+            val stats = WidgetData.stats(ctx)
+            com.example.core.DynamicShortcutsManager.update(ctx, stats)
+        }
     }
 }

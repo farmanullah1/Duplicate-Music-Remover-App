@@ -1,5 +1,7 @@
 package com.example.ui.compress
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -81,6 +83,8 @@ fun MediaCompressorScreen(
     onShowSnackbar: (String) -> Unit,
     onOpenDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier,
+    initialPreselectedPaths: Set<String> = emptySet(),
+    onOpenAnalyzer: (() -> Unit)? = null,
     viewModel: MediaCompressorViewModel = run {
         val c = LocalAppContainer.current
         val compressor = com.example.data.compress.MediaCompressor(c.context, c.recycleBinManager, c.settingsRepository)
@@ -93,7 +97,8 @@ fun MediaCompressorScreen(
                 diagnostics = c.diagnosticsLogger,
                 exifPrivacyStripper = c.exifPrivacyStripper,
                 recycleBinManager = c.recycleBinManager,
-                safeCleanupUseCase = c.safeCleanupUseCase
+                safeCleanupUseCase = c.safeCleanupUseCase,
+                initialPreselectedPaths = initialPreselectedPaths
             )
         })
     }
@@ -196,13 +201,42 @@ fun MediaCompressorScreen(
     ) { contentModifier ->
         val summaryAndPresetsBlock: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (onOpenAnalyzer != null) {
+                    androidx.compose.material3.Surface(
+                        onClick = onOpenAnalyzer,
+                        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("compressor_open_analyzer_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.w23_analyzer_compressor_banner),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = stringResource(R.string.w23_analyzer_compressor_cta),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                        }
+                    }
+                }
                 MediaCompressorSummaryHero(
                     uiState = uiState,
                     onSelectImageQuality = { viewModel.setQuality(it) },
                     onSelectVideoPreset = { viewModel.setVideoPreset(it) },
                     onApplyPreset = { viewModel.applyCompressionPreset(it) },
                     onDeletePreset = { viewModel.deleteCustomPreset(it) },
-                    onOpenSavePresetDialog = { showSavePresetDialog = true }
+                    onOpenSavePresetDialog = { showSavePresetDialog = true },
+                    onSelectTargetGoal = { viewModel.applyTargetSizePreset(it) }
                 )
                 if (uiState.queueEntries.isNotEmpty()) {
                     CompressionQueueStatusCard(
@@ -286,14 +320,14 @@ fun MediaCompressorScreen(
                                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Select All", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    Text(stringResource(R.string.w22_select_all_45e96), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
                                 TextButton(
                                     onClick = { viewModel.deselectAll() },
                                     shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Clear", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    Text(stringResource(R.string.w22_clear_dc30b), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
                             }
                         }

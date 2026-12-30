@@ -1,5 +1,6 @@
 package com.example.ui.junk
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -105,7 +106,7 @@ internal fun JunkLargeFilesTabContent(
                     FilterChip(
                         selected = groupLargeByFolder,
                         onClick = { groupLargeByFolder = true },
-                        label = { Text("By Folder", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.w22_by_folder_99c37), fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(groupLargeByFolder),
@@ -117,7 +118,7 @@ internal fun JunkLargeFilesTabContent(
                     FilterChip(
                         selected = !groupLargeByFolder,
                         onClick = { groupLargeByFolder = false },
-                        label = { Text("By Size", fontSize = 11.sp, maxLines = 1) },
+                        label = { Text(stringResource(R.string.w22_by_size_e67fa), fontSize = 11.sp, maxLines = 1) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         colors = safaiFilterChipColors(),
                         border = safaiFilterChipBorder(!groupLargeByFolder),
@@ -306,7 +307,7 @@ internal fun JunkLargeFilesTabContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 SafaiCard(tonal = true) {
-                    Text("Large Files Filter", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.w22_large_files_filter_d1446), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
                         text = "${largeFiles.size} file(s) · ${Formatters.formatBytes(largeFiles.sumOf { it.sizeBytes })}",
                         style = MonoMetricStyle,

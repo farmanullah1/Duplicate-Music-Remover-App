@@ -1,12 +1,18 @@
 package com.example.ui.vault
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,12 +25,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -132,7 +140,7 @@ internal fun VaultPassphraseFormContent(
         OutlinedTextField(
             value = passphrase,
             onValueChange = { passphrase = it },
-            label = { Text("Passphrase") },
+            label = { Text(stringResource(R.string.w22_passphrase_7d9a6)) },
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
             shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
@@ -165,13 +173,13 @@ internal fun VaultPassphraseFormContent(
             OutlinedTextField(
                 value = confirmPassphrase,
                 onValueChange = { confirmPassphrase = it },
-                label = { Text("Confirm Passphrase") },
+                label = { Text(stringResource(R.string.w22_confirm_passphrase_5a043)) },
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
                 isError = mismatch,
                 shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
                 supportingText = if (mismatch) {
-                    { Text("Passphrases do not match") }
+                    { Text(stringResource(R.string.w22_passphrases_do_not_match_aa0ba)) }
                 } else null,
                 modifier = Modifier.fillMaxWidth().testTag("vault_passphrase_confirm_input")
             )
@@ -185,7 +193,7 @@ internal fun VaultPassphraseFormContent(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Cancel") }
+            ) { Text(stringResource(R.string.w22_cancel_ea478)) }
             Spacer(Modifier.width(Spacing.xs))
             Button(
                 onClick = { onConfirm(passphrase) },
@@ -355,14 +363,14 @@ internal fun VaultSingleShredDialog(
                     contentColor = MaterialTheme.colorScheme.onError
                 ),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Shred", maxLines = 1) }
+            ) { Text(stringResource(R.string.w22_shred_3b634), maxLines = 1) }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Cancel") }
+            ) { Text(stringResource(R.string.w22_cancel_ea478)) }
         }
     )
 }
@@ -377,7 +385,7 @@ internal fun VaultBatchShredDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Rounded.DeleteForever,
         title = "Shred $count Encrypted Files?",
-        text = { Text("This permanently erases the selected files from Private Vault without moving them to Recycle Bin.") },
+        text = { Text(stringResource(R.string.w22_this_permanently_erases_the_d81e7)) },
         confirmButton = {
             Button(
                 onClick = onConfirm,
@@ -387,14 +395,115 @@ internal fun VaultBatchShredDialog(
                     contentColor = MaterialTheme.colorScheme.onError
                 ),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Shred All", maxLines = 1) }
+            ) { Text(stringResource(R.string.w22_shred_all_ecd26), maxLines = 1) }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier.heightIn(min = 48.dp)
-            ) { Text("Cancel") }
+            ) { Text(stringResource(R.string.w22_cancel_ea478)) }
         }
     )
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun VaultItemGridTile(
+    item: VaultItemEntity,
+    isSelected: Boolean,
+    loadThumb: suspend () -> ByteArray?,
+    onInspect: () -> Unit,
+    onToggleSelect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val thumbPx = remember(density.density) { with(density) { 128.dp.roundToPx().coerceAtLeast(160) } }
+    var bmp by remember(item.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(item.id, thumbPx) {
+        if (item.category == MediaCategory.IMAGE.name && item.sizeBytes < 15L * 1024L * 1024L) {
+            val raw = loadThumb() ?: return@LaunchedEffect
+            bmp = try {
+                withContext(Dispatchers.Default) {
+                    VaultRepository.decodeDownsampledBitmap(raw, maxWidth = thumbPx, maxHeight = thumbPx)?.asImageBitmap()
+                }
+            } finally {
+                raw.fill(0)
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        else MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            width = if (isSelected) 2.dp else 1.dp,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(
+                onClick = onInspect,
+                onLongClick = onToggleSelect
+            )
+            .testTag("vault_grid_tile_${item.id}")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val decoded = bmp
+            if (decoded != null) {
+                Image(
+                    bitmap = decoded,
+                    contentDescription = item.displayName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconBadge(
+                        icon = when (item.category) {
+                            MediaCategory.VIDEO.name -> Icons.Rounded.Videocam
+                            MediaCategory.AUDIO.name -> Icons.Rounded.MusicNote
+                            else -> Icons.Rounded.Lock
+                        },
+                        tint = MaterialTheme.colorScheme.primary,
+                        size = 44.dp
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.56f))
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = item.displayName,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = androidx.compose.ui.graphics.Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                )
+            }
+        }
+    }
+}
+

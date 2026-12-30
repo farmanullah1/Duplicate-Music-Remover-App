@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -198,7 +200,7 @@ internal fun RechartsDonutChart(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "USED",
+                    text = stringResource(R.string.w22_used_d725e),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -316,7 +318,7 @@ internal fun StorageMetricsGrid(
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     )
                     Text(
-                        text = "Free Storage Available",
+                        text = stringResource(R.string.w22_free_storage_available_ba574),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
