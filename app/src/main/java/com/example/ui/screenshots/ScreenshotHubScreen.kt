@@ -382,16 +382,17 @@ private fun ScreenshotHubRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
+            val thumbSize = com.example.ui.theme.LocalThumbnailSizePreset.current.sizeDp.dp
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(thumbSize)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 ThumbnailImage(
                     file = item.file.toMediaFile(),
-                    size = 56.dp,
+                    size = thumbSize,
                     modifier = Modifier.fillMaxSize()
                 )
             }

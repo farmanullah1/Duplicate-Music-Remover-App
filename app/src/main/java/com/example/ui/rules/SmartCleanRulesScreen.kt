@@ -569,19 +569,27 @@ fun SmartCleanRulesScreen(
                     compactContent = rulesListPane
                 )
             }
-            FloatingActionButton(
-                onClick = {
-                    haptics.tap()
-                    editingRule = null
-                    showBuilderSheet = true
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(Spacing.md)
-                    .testTag("rules_add_fab")
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.rules_create_fab_cd))
+            val fabPosition = com.example.ui.theme.LocalFabPosition.current
+            if (fabPosition != com.example.data.settings.FabPosition.HIDDEN) {
+                val fabAlignment = when (fabPosition) {
+                    com.example.data.settings.FabPosition.START -> Alignment.BottomStart
+                    com.example.data.settings.FabPosition.CENTER -> Alignment.BottomCenter
+                    else -> Alignment.BottomEnd
+                }
+                FloatingActionButton(
+                    onClick = {
+                        haptics.tap()
+                        editingRule = null
+                        showBuilderSheet = true
+                    },
+                    modifier = Modifier
+                        .align(fabAlignment)
+                        .navigationBarsPadding()
+                        .padding(Spacing.md)
+                        .testTag("rules_add_fab")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.rules_create_fab_cd))
+                }
             }
         }
     }

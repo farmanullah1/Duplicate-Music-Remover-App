@@ -41,8 +41,12 @@ import com.example.core.SafeFileActions
 import com.example.core.StorageAccess
 import com.example.core.StorageVolumeSnapshot
 import com.example.core.StorageVolumeStats
+import com.example.data.settings.AppSettings
 import com.example.data.settings.FolderColorTag
 import com.example.data.settings.PinnedFolder
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.ViewAgenda
 import com.example.data.storage.StorageNode
 import com.example.data.storage.listing
 import com.example.di.AppContainer
@@ -81,6 +85,9 @@ internal fun StorageExplorerTabContent(
     onUpdatePinnedFolderColor: (String, Long) -> Unit = { _, _ -> }
 ) {
     val haptics = rememberSafaiHaptics()
+    val settings by appContainer.settingsRepository.flow.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val gridColumns = LocalExplorerGridColumns.current.coerceIn(2, 4)
+    var useGridView by remember(gridColumns) { mutableStateOf(settings.explorerGridColumns != 3) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedQuickFilter by remember { mutableStateOf(ExplorerQuickFilter.ALL) }
     var colorPickerFolder by remember { mutableStateOf<PinnedFolder?>(null) }
@@ -135,17 +142,20 @@ internal fun StorageExplorerTabContent(
         val freeBytes = volume.freeBytes
         val rawNodes = index.listing(uiState.currentPath, uiState.sort)
         val parsedQuery = remember(searchQuery) { NaturalFileQueryParser.parse(searchQuery) }
-        val nodes = remember(rawNodes, parsedQuery, selectedQuickFilter) {
-            rawNodes.filter { n ->
-                val matchesSearch = parsedQuery.isEmpty || parsedQuery.matches(
-                    name = n.name,
-                    path = n.path,
-                    sizeBytes = n.bytes,
-                    modifiedMs = n.modifiedMs
-                )
-                val matchesQuick = explorerNodeMatchesQuickFilter(n, selectedQuickFilter)
-                matchesSearch && matchesQuick
-            }
+        val nodes = remember(rawNodes, parsedQuery, selectedQuickFilter, settings.explorerShowHidden) {
+            filterExplorerNodes(
+                rawNodes = rawNodes,
+                showHidden = settings.explorerShowHidden,
+                filter = selectedQuickFilter,
+                matchesSearch = { n ->
+                    parsedQuery.isEmpty || parsedQuery.matches(
+                        name = n.name,
+                        path = n.path,
+                        sizeBytes = n.bytes,
+                        modifiedMs = n.modifiedMs
+                    )
+                }
+            )
         }
         val currentFolderPin = pinnedFolders.firstOrNull { it.path == uiState.currentPath }
         val currentFolderLabel = if (uiState.currentPath in index.roots) "Internal" else uiState.currentPath.substringAfterLast('/').ifBlank { "Folder" }
@@ -262,28 +272,48 @@ internal fun StorageExplorerTabContent(
                     }
                 }
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    modifier = Modifier.testTag("explorer_quick_filter_row")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    items(ExplorerQuickFilter.entries, key = { it.name }) { filter ->
-                        val isSelected = selectedQuickFilter == filter
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                selectedQuickFilter = if (isSelected && filter != ExplorerQuickFilter.ALL) {
-                                    ExplorerQuickFilter.ALL
-                                } else {
-                                    filter
-                                }
-                            },
-                            label = { Text(filter.label, maxLines = 1) },
-                            colors = safaiFilterChipColors(),
-                            border = safaiFilterChipBorder(isSelected),
-                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("explorer_quick_filter_${filter.name.lowercase()}")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        modifier = Modifier.weight(1f).testTag("explorer_quick_filter_row")
+                    ) {
+                        items(ExplorerQuickFilter.entries, key = { it.name }) { filter ->
+                            val isSelected = selectedQuickFilter == filter
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedQuickFilter = if (isSelected && filter != ExplorerQuickFilter.ALL) {
+                                        ExplorerQuickFilter.ALL
+                                    } else {
+                                        filter
+                                    }
+                                },
+                                label = { Text(filter.label, maxLines = 1) },
+                                colors = safaiFilterChipColors(),
+                                border = safaiFilterChipBorder(isSelected),
+                                shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("explorer_quick_filter_${filter.name.lowercase()}")
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            useGridView = !useGridView
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("explorer_view_mode_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (useGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                            contentDescription = if (useGridView) "Switch to list view" else "Switch to grid view"
                         )
                     }
                 }
@@ -461,16 +491,46 @@ internal fun StorageExplorerTabContent(
                             stickyHeader(key = "hdr_folders") {
                                 SafaiStickyHeader(title = "Folders", count = folders.size)
                             }
-                            items(folders, key = { it.path }) { node ->
-                                val isSelected = node.path in uiState.selectedNodes
-                                StorageNodeRow(
-                                    node = node,
-                                    isSelected = isSelected,
-                                    onClick = {
-                                        if (uiState.isSelectionMode) onToggleNodeSelection(node.path) else onNavigateTo(node.path)
-                                    },
-                                    onLongClick = { onToggleNodeSelection(node.path) }
-                                )
+                            if (useGridView) {
+                                val folderRows = folders.chunked(gridColumns)
+                                items(folderRows, key = { row -> "fg_${row.first().path}" }) { row ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                    ) {
+                                        row.forEach { node ->
+                                            val isSelected = node.path in uiState.selectedNodes
+                                            StorageNodeGridTile(
+                                                node = node,
+                                                isSelected = isSelected,
+                                                showExtensions = settings.explorerShowExtensions,
+                                                showFolderSizes = settings.explorerShowFolderSizes,
+                                                onClick = {
+                                                    if (uiState.isSelectionMode) onToggleNodeSelection(node.path) else onNavigateTo(node.path)
+                                                },
+                                                onLongClick = { onToggleNodeSelection(node.path) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        repeat(gridColumns - row.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(folders, key = { it.path }) { node ->
+                                    val isSelected = node.path in uiState.selectedNodes
+                                    StorageNodeRow(
+                                        node = node,
+                                        isSelected = isSelected,
+                                        showExtensions = settings.explorerShowExtensions,
+                                        showFolderSizes = settings.explorerShowFolderSizes,
+                                        onClick = {
+                                            if (uiState.isSelectionMode) onToggleNodeSelection(node.path) else onNavigateTo(node.path)
+                                        },
+                                        onLongClick = { onToggleNodeSelection(node.path) }
+                                    )
+                                }
                             }
                         }
 
@@ -478,31 +538,60 @@ internal fun StorageExplorerTabContent(
                             stickyHeader(key = "hdr_files") {
                                 SafaiStickyHeader(title = "Files", count = files.size)
                             }
-                            items(files, key = { it.path }) { node ->
-                                val isSelected = node.path in uiState.selectedNodes
-                                StorageNodeRow(
-                                    node = node,
-                                    isSelected = isSelected,
-                                    onClick = {
-                                        if (uiState.isSelectionMode) {
-                                            onToggleNodeSelection(node.path)
-                                        } else {
-                                            val ioFile = File(node.path)
-                                            onSetPreviewingFile(
-                                                MediaFile(
-                                                    path = node.path,
-                                                    name = node.name,
-                                                    sizeBytes = node.bytes,
-                                                    modifiedMs = node.modifiedMs,
-                                                    category = MediaCategory.OTHER,
-                                                    extension = ioFile.extension,
-                                                    mime = null
-                                                )
+                            val openFilePreview: (StorageNode) -> Unit = { node ->
+                                val ioFile = File(node.path)
+                                onSetPreviewingFile(
+                                    MediaFile(
+                                        path = node.path,
+                                        name = node.name,
+                                        sizeBytes = node.bytes,
+                                        modifiedMs = node.modifiedMs,
+                                        category = MediaCategory.OTHER,
+                                        extension = ioFile.extension,
+                                        mime = null
+                                    )
+                                )
+                            }
+                            if (useGridView) {
+                                val fileRows = files.chunked(gridColumns)
+                                items(fileRows, key = { row -> "fl_${row.first().path}" }) { row ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                    ) {
+                                        row.forEach { node ->
+                                            val isSelected = node.path in uiState.selectedNodes
+                                            StorageNodeGridTile(
+                                                node = node,
+                                                isSelected = isSelected,
+                                                showExtensions = settings.explorerShowExtensions,
+                                                showFolderSizes = settings.explorerShowFolderSizes,
+                                                onClick = {
+                                                    if (uiState.isSelectionMode) onToggleNodeSelection(node.path) else openFilePreview(node)
+                                                },
+                                                onLongClick = { onToggleNodeSelection(node.path) },
+                                                modifier = Modifier.weight(1f)
                                             )
                                         }
-                                    },
-                                    onLongClick = { onToggleNodeSelection(node.path) }
-                                )
+                                        repeat(gridColumns - row.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(files, key = { it.path }) { node ->
+                                    val isSelected = node.path in uiState.selectedNodes
+                                    StorageNodeRow(
+                                        node = node,
+                                        isSelected = isSelected,
+                                        showExtensions = settings.explorerShowExtensions,
+                                        showFolderSizes = settings.explorerShowFolderSizes,
+                                        onClick = {
+                                            if (uiState.isSelectionMode) onToggleNodeSelection(node.path) else openFilePreview(node)
+                                        },
+                                        onLongClick = { onToggleNodeSelection(node.path) }
+                                    )
+                                }
                             }
                         }
 
@@ -728,12 +817,21 @@ private fun StorageNodeRow(
     node: StorageNode,
     isSelected: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    showExtensions: Boolean = true,
+    showFolderSizes: Boolean = true
 ) {
     val barWidthFraction by animateFloatAsState(
         targetValue = node.fractionOfParent.coerceIn(0f, 1f),
         label = "storage_bar"
     )
+    val displayName = formatExplorerNodeName(node, showExtensions)
+    val metaText = if (node.isDir) {
+        if (showFolderSizes) "${Formatters.formatBytes(node.bytes)} · ${node.fileCount} files"
+        else "${node.fileCount} files"
+    } else {
+        "${Formatters.formatBytes(node.bytes)} · ${Formatters.formatDate(node.modifiedMs)}"
+    }
 
     Surface(
         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
@@ -758,15 +856,14 @@ private fun StorageNodeRow(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = node.name,
+                        text = displayName,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (node.isDir) "${Formatters.formatBytes(node.bytes)} · ${node.fileCount} files"
-                        else "${Formatters.formatBytes(node.bytes)} · ${Formatters.formatDate(node.modifiedMs)}",
+                        text = metaText,
                         style = MonoMetricStyle.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -796,6 +893,79 @@ private fun StorageNodeRow(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StorageNodeGridTile(
+    node: StorageNode,
+    isSelected: Boolean,
+    showExtensions: Boolean,
+    showFolderSizes: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val displayName = formatExplorerNodeName(node, showExtensions)
+    val subtitle = if (node.isDir) {
+        if (showFolderSizes) Formatters.formatBytes(node.bytes) else "${node.fileCount} files"
+    } else {
+        Formatters.formatBytes(node.bytes)
+    }
+    Surface(
+        shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .heightIn(min = 96.dp)
+            .clip(RoundedCornerShape(GlassTokens.RecessedCornerRadius))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .testTag("explorer_grid_tile")
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            IconBadge(
+                icon = if (node.isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
+                tint = if (node.isDir) CatArchive else CatDocument,
+                size = 36.dp
+            )
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MonoMetricStyle.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+internal fun formatExplorerNodeName(node: StorageNode, showExtensions: Boolean): String {
+    if (node.isDir || showExtensions) return node.name
+    val dotIdx = node.name.lastIndexOf('.')
+    return if (dotIdx > 0) node.name.substring(0, dotIdx) else node.name
+}
+
+internal fun filterExplorerNodes(
+    rawNodes: List<StorageNode>,
+    showHidden: Boolean,
+    filter: ExplorerQuickFilter,
+    matchesSearch: (StorageNode) -> Boolean
+): List<StorageNode> {
+    return rawNodes.filter { n ->
+        val visibleHidden = showHidden || !n.name.startsWith('.')
+        visibleHidden && matchesSearch(n) && explorerNodeMatchesQuickFilter(n, filter)
     }
 }
 

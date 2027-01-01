@@ -6,12 +6,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -281,28 +283,85 @@ fun StorageVisualizationDashboard(
                 }
             }
 
-            RechartsDonutChart(
-                slices = slices,
-                usedFraction = usedFraction,
-                freeBytes = freeBytes,
-                selectedSliceIndex = selectedSliceIndex,
-                onSelectSlice = { index ->
-                    selectedSliceIndex = if (selectedSliceIndex == index) null else index
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(210.dp)
-            )
-
-            // Recharts-Style Stacked Horizontal Storage Bar
-            RechartsStackedStorageBar(
-                slices = slices,
-                freeFraction = (freeBytes.toFloat() / totalBytes.coerceAtLeast(1L)).coerceIn(0f, 1f),
-                selectedSliceIndex = selectedSliceIndex,
-                onSelectSlice = { index ->
-                    selectedSliceIndex = if (selectedSliceIndex == index) null else index
+            val chartStyle = com.example.ui.theme.LocalStorageChartStyle.current
+            when (chartStyle) {
+                com.example.data.settings.StorageChartStyle.DONUT -> {
+                    RechartsDonutChart(
+                        slices = slices,
+                        usedFraction = usedFraction,
+                        freeBytes = freeBytes,
+                        selectedSliceIndex = selectedSliceIndex,
+                        onSelectSlice = { index ->
+                            selectedSliceIndex = if (selectedSliceIndex == index) null else index
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(210.dp)
+                    )
+                    RechartsStackedStorageBar(
+                        slices = slices,
+                        freeFraction = (freeBytes.toFloat() / totalBytes.coerceAtLeast(1L)).coerceIn(0f, 1f),
+                        selectedSliceIndex = selectedSliceIndex,
+                        onSelectSlice = { index ->
+                            selectedSliceIndex = if (selectedSliceIndex == index) null else index
+                        }
+                    )
                 }
-            )
+                com.example.data.settings.StorageChartStyle.STACKED_BAR -> {
+                    RechartsStackedStorageBar(
+                        slices = slices,
+                        freeFraction = (freeBytes.toFloat() / totalBytes.coerceAtLeast(1L)).coerceIn(0f, 1f),
+                        selectedSliceIndex = selectedSliceIndex,
+                        onSelectSlice = { index ->
+                            selectedSliceIndex = if (selectedSliceIndex == index) null else index
+                        }
+                    )
+                }
+                com.example.data.settings.StorageChartStyle.HORIZONTAL_BARS -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val maxSlice = (slices.maxOfOrNull { it.bytes } ?: 1L).coerceAtLeast(1L).toFloat()
+                        slices.forEachIndexed { idx, slice ->
+                            val frac = (slice.bytes.toFloat() / maxSlice).coerceIn(0.02f, 1f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedSliceIndex = if (selectedSliceIndex == idx) null else idx },
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = slice.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selectedSliceIndex == idx) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = Formatters.formatBytes(slice.bytes),
+                                        style = MonoMetricStyle.copy(fontSize = 11.sp),
+                                        color = slice.color
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(999.dp))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .fillMaxHeight()
+                                            .background(slice.color, RoundedCornerShape(999.dp))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // Active Slice Drilldown / Tooltip Card
             AnimatedVisibility(

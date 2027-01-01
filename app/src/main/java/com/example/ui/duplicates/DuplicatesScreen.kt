@@ -128,7 +128,8 @@ fun DuplicatesScreen(
     var batchAudioTargetFiles by remember { mutableStateOf<List<MediaFile>>(emptyList()) }
     var isSearchFocused by remember { mutableStateOf(false) }
     var pendingAiGroupForConsent by remember { mutableStateOf<DuplicateGroupUi?>(null) }
-    var deckMode by rememberSaveable { mutableStateOf(false) }
+    val defaultCleanViewMode = com.example.ui.theme.LocalCleanViewMode.current
+    var deckMode by rememberSaveable { mutableStateOf(defaultCleanViewMode == com.example.data.settings.CleanViewMode.DECK) }
     var reviewedDeckIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var deckUndoStack by remember { mutableStateOf<List<Pair<Long, DuplicateDeckDecision>>>(emptyList()) }
 
@@ -600,6 +601,10 @@ fun DuplicatesScreen(
                         deckUndoStack = emptyList()
                     },
                     onSwitchToList = { deckMode = false },
+                    showPath = settings.cleanShowPath,
+                    showDimensions = settings.cleanShowDimensions,
+                    showDate = settings.cleanShowDate,
+                    showBitrate = settings.cleanShowBitrate,
                     modifier = contentModifier
                 )
             } else TwoPaneSplitLayout(

@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,14 +13,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +36,7 @@ import com.example.core.UiError
 import com.example.core.configureAppCheck
 import com.example.data.settings.AppSettings
 import com.example.ui.components.ErrorBanner
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.LocalOpenGlobalSearch
 import com.example.ui.components.LocalOpenQuickActions
 import com.example.ui.components.LocalOpenSettings
@@ -200,10 +207,15 @@ class MainActivity : FragmentActivity() {
                 when {
                     !settings.onboardingDone -> Route.Onboarding.path
                     !pendingRouteState.isNullOrBlank() || pendingShareUrisState.isNotEmpty() -> Route.Home.path
-                    else -> when (com.example.data.settings.CustomizationDefaults.normalizeStartTabRoute(settings.startTabRoute)) {
-                        "clean_hub" -> Route.Clean.path
+                    else -> when (settings.startTabRoute) {
+                        "clean", "clean_hub" -> Route.Clean.path
                         "storage" -> Route.Storage.path
+                        "tools" -> Route.Tools.path
+                        "vault" -> Route.PrivateVault.path
                         "duplicates" -> Route.Duplicates.path
+                        "screenshots" -> Route.ScreenshotHub.path
+                        "history" -> Route.CleanupHistory.path
+                        "analyzer" -> Route.MediaAnalyzer.path
                         else -> Route.Home.path
                     }
                 }
@@ -266,6 +278,43 @@ class MainActivity : FragmentActivity() {
                 SafaiTheme(settings = settings) {
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = navBackStackEntry?.destination?.route
+                    var showExitConfirmDialog by remember { mutableStateOf(false) }
+
+                    BackHandler(
+                        enabled = settings.onboardingDone &&
+                            settings.confirmExitOnBack &&
+                            currentRoute == startDest &&
+                            !showQuickActionsSheet
+                    ) {
+                        showExitConfirmDialog = true
+                    }
+
+                    if (showExitConfirmDialog) {
+                        GlassDialog(
+                            onDismissRequest = { showExitConfirmDialog = false },
+                            title = stringResource(R.string.hc_exit_confirm_title),
+                            text = { Text(stringResource(R.string.hc_exit_confirm_body)) },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        showExitConfirmDialog = false
+                                        this@MainActivity.finish()
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(stringResource(R.string.hc_exit_confirm_btn))
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    onClick = { showExitConfirmDialog = false },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
+                            }
+                        )
+                    }
 
                     AdaptiveScaffold(
                         currentRoute = currentRoute,

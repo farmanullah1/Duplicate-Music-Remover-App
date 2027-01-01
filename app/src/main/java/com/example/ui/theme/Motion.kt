@@ -37,6 +37,19 @@ val LocalReduceMotion = staticCompositionLocalOf { false }
 val LocalSpacing = staticCompositionLocalOf { Spacing }
 val LocalHapticStrength = staticCompositionLocalOf { HapticStrength.MEDIUM }
 
+/** Scales animation duration by user's animation speed multiplier (2.0x = half duration, 0.5x = double). */
+fun scaledDurationMs(baseMs: Int, speedScale: Float, reduceMotion: Boolean): Int {
+    if (reduceMotion || speedScale <= 0f || baseMs <= 0) return 0
+    return (baseMs / speedScale.coerceIn(0.25f, 3.0f)).toInt().coerceAtLeast(16)
+}
+
+@Composable
+fun rememberScaledDuration(baseMs: Int): Int {
+    val reduce = LocalReduceMotion.current
+    val speed = LocalAnimationSpeedScale.current
+    return remember(baseMs, speed, reduce) { scaledDurationMs(baseMs, speed, reduce) }
+}
+
 class SafaiHaptics(
     private val enabled: Boolean,
     private val composeHaptics: androidx.compose.ui.hapticfeedback.HapticFeedback,

@@ -101,13 +101,24 @@ object GlassTokens {
             level == GlassSurfaceLevel.Pill -> if (isDark) 0.78f else 0.84f
             else -> if (isDark) 0.66f else 0.76f
         }
-        val alpha = if (opaqueFallback) baseAlpha else (baseAlpha + glassPreset.alphaDelta).coerceIn(0.56f, 0.99f)
+        val tintLevel = LocalGlassTintLevel.current
+        val borderPreset = LocalCardBorderStyle.current
+        val opacityScale = LocalGlassOpacityScale.current
+        val blurScale = LocalGlassBlurScale.current
+        val cornerOverrideDp = LocalCornerRadiusOverrideDp.current
+        val elevationScale = LocalElevationScale.current
+        val alpha = if (opaqueFallback) baseAlpha else {
+            val blended = baseAlpha * (0.75f + opacityScale * 0.4f)
+            (blended + glassPreset.alphaDelta + tintLevel.tintAlphaBoost * 0.4f).coerceIn(0.45f, 0.99f)
+        }
 
-        val borderWidth = if (highContrast) 1.5.dp else 1.dp
-        val borderColor = if (highContrast) {
-            scheme.outline
-        } else {
-            scheme.outlineVariant.copy(alpha = if (isDark) 0.70f else 0.76f)
+        val borderWidth = if (highContrast) 1.5.dp else borderPreset.strokeWidthDp.dp
+        val borderColor = when {
+            highContrast -> scheme.outline
+            borderPreset == com.example.data.settings.CardBorderStyle.NONE -> Color.Transparent
+            else -> scheme.outlineVariant.copy(
+                alpha = ((if (isDark) 0.68f else 0.74f) * borderPreset.alphaMultiplier).coerceIn(0f, 1f)
+            )
         }
 
         val specularTop = when {
@@ -123,25 +134,26 @@ object GlassTokens {
         }
 
         val radiusScale = cornerPreset.radiusScale
+        val cardRadius = (cornerOverrideDp * radiusScale).coerceIn(0f, 36f).dp
         val cornerRadius = when (level) {
-            GlassSurfaceLevel.Chrome -> (ChromeCornerRadius.value * radiusScale).dp
-            GlassSurfaceLevel.Card, GlassSurfaceLevel.TonalCard -> (CardCornerRadius.value * radiusScale).dp
+            GlassSurfaceLevel.Chrome -> ((cornerOverrideDp + 6f) * radiusScale).coerceIn(0f, 40f).dp
+            GlassSurfaceLevel.Card, GlassSurfaceLevel.TonalCard -> cardRadius
             GlassSurfaceLevel.Pill -> PillCornerRadius
-            GlassSurfaceLevel.Sheet -> (SheetCornerRadius.value * radiusScale).dp
-            GlassSurfaceLevel.Recessed -> (RecessedCornerRadius.value * radiusScale).dp
+            GlassSurfaceLevel.Sheet -> ((cornerOverrideDp + 6f) * radiusScale).coerceIn(0f, 40f).dp
+            GlassSurfaceLevel.Recessed -> ((cornerOverrideDp - 6f).coerceAtLeast(0f) * radiusScale).coerceIn(0f, 28f).dp
         }
 
         val blurRadius = when {
-            level == GlassSurfaceLevel.Sheet -> OverlayBlurRadius
-            level == GlassSurfaceLevel.Chrome -> ChromeBlurRadius
+            level == GlassSurfaceLevel.Sheet -> (OverlayBlurRadius.value * blurScale).coerceIn(0f, 40f).dp
+            level == GlassSurfaceLevel.Chrome -> (ChromeBlurRadius.value * blurScale).coerceIn(0f, 36f).dp
             else -> 0.dp
         }
 
         val elevation = when {
             highContrast -> 0.dp
-            level == GlassSurfaceLevel.Chrome -> 2.dp
-            level == GlassSurfaceLevel.Sheet -> 8.dp
-            else -> 0.dp
+            level == GlassSurfaceLevel.Chrome -> (2f * elevationScale).coerceIn(0f, 12f).dp
+            level == GlassSurfaceLevel.Sheet -> (8f * elevationScale).coerceIn(0f, 20f).dp
+            else -> (0.5f * elevationScale).coerceIn(0f, 8f).dp
         }
 
         return GlassStyleSpec(
@@ -251,55 +263,126 @@ fun Modifier.liquidAmbientBackdrop(): Modifier {
     val highContrast = LocalHighContrast.current
     val isPowerSave = LocalIsPowerSaveMode.current
     val palette = LocalAccentPalette.current
+    val bgStyle = LocalAmbientBackgroundStyle.current
+    val tintLevel = LocalGlassTintLevel.current
     val scheme = MaterialTheme.colorScheme
     val baseBg = scheme.background
 
-    if (highContrast || isPowerSave) {
+    if (highContrast || isPowerSave || bgStyle == com.example.data.settings.AmbientBackgroundStyle.SOLID_CLEAN) {
         return this.drawBehind { drawRect(baseBg) }
     }
 
+    val mult = tintLevel.glowMultiplier
     val topGlow = when {
-        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.15f)
-        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF6D97A).copy(alpha = 0.25f)
-        isDark -> scheme.primary.copy(alpha = 0.13f)
-        else -> scheme.primaryContainer.copy(alpha = 0.45f)
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = (0.15f * mult).coerceIn(0f, 0.4f))
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF6D97A).copy(alpha = (0.25f * mult).coerceIn(0f, 0.55f))
+        isDark -> scheme.primary.copy(alpha = (0.13f * mult).coerceIn(0f, 0.4f))
+        else -> scheme.primaryContainer.copy(alpha = (0.45f * mult).coerceIn(0f, 0.7f))
     }
     val midGlow = when {
-        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> Color(0xFF8C7341).copy(alpha = 0.11f)
-        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFEDE2C7).copy(alpha = 0.26f)
-        isDark -> scheme.secondary.copy(alpha = 0.09f)
-        else -> scheme.surfaceContainerHigh.copy(alpha = 0.48f)
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> Color(0xFF8C7341).copy(alpha = (0.11f * mult).coerceIn(0f, 0.35f))
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFEDE2C7).copy(alpha = (0.26f * mult).coerceIn(0f, 0.55f))
+        isDark -> scheme.secondary.copy(alpha = (0.09f * mult).coerceIn(0f, 0.32f))
+        else -> scheme.surfaceContainerHigh.copy(alpha = (0.48f * mult).coerceIn(0f, 0.7f))
     }
     val bottomGlow = when {
-        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = 0.10f)
-        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF8E4A2).copy(alpha = 0.20f)
-        isDark -> scheme.primary.copy(alpha = 0.08f)
-        else -> scheme.primaryContainer.copy(alpha = 0.32f)
+        palette == com.example.data.settings.AccentPalette.HONEY && isDark -> HoneySoft.copy(alpha = (0.10f * mult).coerceIn(0f, 0.3f))
+        palette == com.example.data.settings.AccentPalette.HONEY -> Color(0xFFF8E4A2).copy(alpha = (0.20f * mult).coerceIn(0f, 0.45f))
+        isDark -> scheme.primary.copy(alpha = (0.08f * mult).coerceIn(0f, 0.28f))
+        else -> scheme.primaryContainer.copy(alpha = (0.32f * mult).coerceIn(0f, 0.6f))
     }
+    val gridColor = scheme.outlineVariant.copy(alpha = if (isDark) 0.14f else 0.22f)
+    val grainColor = if (isDark) Color.White.copy(alpha = 0.032f) else Color.Black.copy(alpha = 0.025f)
 
     return this.drawBehind {
         drawRect(baseBg)
         val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(topGlow, Color.Transparent),
-                center = Offset(size.width * 0.88f, size.height * 0.06f),
-                radius = maxDim * 0.68f
-            )
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(midGlow, Color.Transparent),
-                center = Offset(size.width * 0.08f, size.height * 0.44f),
-                radius = maxDim * 0.62f
-            )
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(bottomGlow, Color.Transparent),
-                center = Offset(size.width * 0.50f, size.height * 0.96f),
-                radius = maxDim * 0.52f
-            )
-        )
+        when (bgStyle) {
+            com.example.data.settings.AmbientBackgroundStyle.AURORA_MESH -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(scheme.primary.copy(alpha = (0.20f * mult).coerceIn(0f, 0.42f)), Color.Transparent),
+                        center = Offset(size.width * 0.15f, size.height * 0.12f),
+                        radius = maxDim * 0.58f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(scheme.secondary.copy(alpha = (0.18f * mult).coerceIn(0f, 0.40f)), Color.Transparent),
+                        center = Offset(size.width * 0.90f, size.height * 0.36f),
+                        radius = maxDim * 0.62f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(scheme.tertiary.copy(alpha = (0.14f * mult).coerceIn(0f, 0.35f)), Color.Transparent),
+                        center = Offset(size.width * 0.45f, size.height * 0.90f),
+                        radius = maxDim * 0.55f
+                    )
+                )
+            }
+            com.example.data.settings.AmbientBackgroundStyle.SUBTLE_GRID -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(topGlow.copy(alpha = topGlow.alpha * 0.7f), Color.Transparent),
+                        center = Offset(size.width * 0.85f, size.height * 0.08f),
+                        radius = maxDim * 0.6f
+                    )
+                )
+                val step = 36.dp.toPx().coerceAtLeast(24f)
+                var x = 0f
+                while (x <= size.width) {
+                    drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                    x += step
+                }
+                var y = 0f
+                while (y <= size.height) {
+                    drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                    y += step
+                }
+            }
+            com.example.data.settings.AmbientBackgroundStyle.WARM_GRAIN -> {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(topGlow.copy(alpha = topGlow.alpha * 0.85f), baseBg, midGlow.copy(alpha = midGlow.alpha * 0.65f))
+                    )
+                )
+                val dotSpacing = 26.dp.toPx().coerceAtLeast(18f)
+                var gy = 10f
+                var row = 0
+                while (gy < size.height) {
+                    var gx = if (row % 2 == 0) 8f else dotSpacing * 0.5f + 8f
+                    while (gx < size.width) {
+                        drawCircle(color = grainColor, radius = 1.4f, center = Offset(gx, gy))
+                        gx += dotSpacing
+                    }
+                    gy += dotSpacing
+                    row++
+                }
+            }
+            else -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(topGlow, Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.06f),
+                        radius = maxDim * 0.68f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(midGlow, Color.Transparent),
+                        center = Offset(size.width * 0.08f, size.height * 0.44f),
+                        radius = maxDim * 0.62f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(bottomGlow, Color.Transparent),
+                        center = Offset(size.width * 0.50f, size.height * 0.96f),
+                        radius = maxDim * 0.52f
+                    )
+                )
+            }
+        }
     }
 }

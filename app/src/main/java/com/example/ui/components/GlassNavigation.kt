@@ -25,6 +25,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -40,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.Formatters
+import com.example.data.settings.NavBarStyle
+import com.example.data.settings.NavLabelMode
 import com.example.ui.nav.TopLevelDestination
 import com.example.ui.nav.matchesRoute
 import com.example.ui.theme.*
@@ -300,54 +304,93 @@ fun GlassNavigationBar(
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = LocalIsDarkTheme.current
+    val navStyle = LocalNavBarStyle.current
+    val labelMode = LocalNavLabelMode.current
     val style = GlassTokens.resolveStyle(level = GlassSurfaceLevel.Chrome, allowBlur = false)
     val reduceMotion = LocalReduceMotion.current
-    val capsuleShape = RoundedCornerShape(GlassTokens.PillCornerRadius)
+    val isDocked = navStyle == NavBarStyle.DOCKED_BAR
+    val isCompact = navStyle == NavBarStyle.COMPACT_CAPSULE
+    val capsuleShape = if (isDocked) RoundedCornerShape(0.dp) else RoundedCornerShape(GlassTokens.PillCornerRadius)
+    val itemPillShape = RoundedCornerShape(GlassTokens.PillCornerRadius)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(
-                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-            )
-            .padding(horizontal = Spacing.md, vertical = 10.dp),
+            .then(
+                if (isDocked) {
+                    Modifier
+                        .background(style.containerColor.copy(alpha = (style.containerColor.alpha + 0.14f).coerceAtMost(0.98f)))
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
+                } else {
+                    Modifier
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
+                        .padding(
+                            horizontal = if (isCompact) Spacing.xl else Spacing.md,
+                            vertical = if (isCompact) 6.dp else 10.dp
+                        )
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 460.dp)
+                .then(
+                    when {
+                        isDocked -> Modifier
+                        isCompact -> Modifier.widthIn(max = 360.dp)
+                        else -> Modifier.widthIn(max = 460.dp)
+                    }
+                )
                 .testTag("glass_floating_nav_capsule"),
             shape = capsuleShape,
-            color = style.containerColor,
-            border = BorderStroke(style.borderWidth, style.borderColor),
-            shadowElevation = if (isDark) 0.dp else 8.dp
+            color = if (isDocked) Color.Transparent else style.containerColor,
+            border = if (isDocked) BorderStroke(0.dp, Color.Transparent) else BorderStroke(style.borderWidth, style.borderColor),
+            shadowElevation = if (isDark || isDocked) 0.dp else 8.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassSpecularRim(
-                        cornerRadius = GlassTokens.PillCornerRadius,
-                        topColor = style.specularTopColor,
-                        bottomColor = style.specularBottomColor,
-                        strokeWidth = style.borderWidth,
-                        topSheenAlpha = 0.12f
+                    .then(
+                        if (!isDocked) {
+                            Modifier.glassSpecularRim(
+                                cornerRadius = GlassTokens.PillCornerRadius,
+                                topColor = style.specularTopColor,
+                                bottomColor = style.specularBottomColor,
+                                strokeWidth = style.borderWidth,
+                                topSheenAlpha = 0.12f
+                            )
+                        } else {
+                            Modifier.drawBehind {
+                                drawLine(
+                                    color = style.borderColor,
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, 0f),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
+                        }
                     )
-                    .heightIn(min = 62.dp)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .heightIn(min = if (isCompact || labelMode == NavLabelMode.ICONS_ONLY) 52.dp else 62.dp)
+                    .padding(horizontal = if (isCompact) 4.dp else 6.dp, vertical = if (isCompact) 4.dp else 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 destinations.forEach { dest ->
                     val isSelected = matchesRoute(currentRoute, dest.route)
                     val labelText = stringResource(dest.labelRes)
+                    val navShortDur = com.example.ui.theme.rememberScaledDuration(Motion.Short)
                     val pillColor by animateColorAsState(
                         targetValue = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.88f else 0.92f)
                         } else {
                             Color.Transparent
                         },
-                        animationSpec = tween(if (reduceMotion) 0 else Motion.Short),
+                        animationSpec = tween(navShortDur),
                         label = "glass_nav_pill_${dest.route}"
                     )
                     val tintColor = if (isSelected) {
@@ -362,7 +405,7 @@ fun GlassNavigationBar(
                         } else {
                             Color.Transparent
                         },
-                        animationSpec = tween(if (reduceMotion) 0 else Motion.Short),
+                        animationSpec = tween(navShortDur),
                         label = "glass_nav_border_${dest.route}"
                     )
 
@@ -371,46 +414,68 @@ fun GlassNavigationBar(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onNavigateToDestination(dest.route)
                         },
-                        shape = capsuleShape,
+                        shape = itemPillShape,
                         color = pillColor,
                         border = BorderStroke(1.dp, activeBorderColor),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 50.dp)
+                            .heightIn(min = 48.dp)
                             .semantics {
                                 role = Role.Tab
                                 selected = isSelected
                             }
                             .testTag("nav_tab_${dest.route}")
                     ) {
+                        val showLabel = when (labelMode) {
+                            NavLabelMode.ALWAYS -> true
+                            NavLabelMode.ACTIVE_ONLY -> isSelected
+                            NavLabelMode.ICONS_ONLY -> false
+                        }
+                        val iconStyle = LocalNavIconStyle.current
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                .padding(vertical = if (isCompact) 4.dp else 6.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                imageVector = dest.icon,
-                                contentDescription = labelText,
-                                tint = tintColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = labelText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = tintColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (iconStyle == com.example.data.settings.NavIconStyle.MINIMAL) {
+                                Text(
+                                    text = labelText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = tintColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = when (iconStyle) {
+                                        com.example.data.settings.NavIconStyle.OUTLINED -> dest.outlinedIcon
+                                        else -> if (isSelected) dest.icon else dest.outlinedIcon
+                                    },
+                                    contentDescription = labelText,
+                                    tint = tintColor,
+                                    modifier = Modifier.size(if (labelMode == NavLabelMode.ICONS_ONLY) 22.dp else 20.dp)
+                                )
+                                if (showLabel) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = labelText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = tintColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(2.dp))
                             Box(
                                 modifier = Modifier
-                                    .width(if (isSelected) 16.dp else 0.dp)
-                                    .height(2.5.dp)
-                                    .clip(capsuleShape)
+                                    .width(if (isSelected) (if (iconStyle == com.example.data.settings.NavIconStyle.MINIMAL) 6.dp else 16.dp) else 0.dp)
+                                    .height(if (iconStyle == com.example.data.settings.NavIconStyle.MINIMAL) 6.dp else 2.5.dp)
+                                    .clip(itemPillShape)
                                     .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
                             )
                         }

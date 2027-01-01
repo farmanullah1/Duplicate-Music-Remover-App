@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,8 +83,9 @@ fun MonthlyReportCardSheet(
 ) {
     val context = LocalContext.current
     val haptics = rememberSafaiHaptics()
-    val defaultDark = LocalIsDarkTheme.current
-    var darkCard by remember { mutableStateOf(defaultDark) }
+    val appContainer = com.example.di.LocalAppContainer.current
+    val settings by appContainer.settingsRepository.flow.collectAsStateWithLifecycle(initialValue = com.example.data.settings.AppSettings())
+    var darkCard by remember(settings.reportCardTemplate) { mutableStateOf(settings.reportCardTemplate.darkCard) }
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
     val nowMonth = remember { YearMonth.now() }
     val accentArgb = MaterialTheme.colorScheme.primary.toArgb()
@@ -102,14 +104,23 @@ fun MonthlyReportCardSheet(
         )
     }
 
-    val previewBitmap: Bitmap = remember(stats, darkCard, accentArgb) {
+    val activeTemplate = remember(darkCard, settings.reportCardTemplate) {
+        if (darkCard == settings.reportCardTemplate.darkCard) settings.reportCardTemplate
+        else if (darkCard) com.example.data.settings.ReportCardTemplate.HONEY_DARK
+        else com.example.data.settings.ReportCardTemplate.EDITORIAL_CREAM
+    }
+    val previewBitmap: Bitmap = remember(stats, activeTemplate, accentArgb, settings.reportCardDisplayName, settings.reportCardShowStreaks, settings.reportCardShowTopTools) {
         MonthlyReportCardRenderer.renderBitmap(
             stats = stats,
-            darkCard = darkCard,
+            darkCard = activeTemplate.darkCard,
             accentColor = accentArgb,
             reclaimedLabel = reclaimedLbl,
             topToolLabel = topToolLbl,
-            footerLabel = footerLbl
+            footerLabel = footerLbl,
+            template = activeTemplate,
+            displayName = settings.reportCardDisplayName,
+            showStreaks = settings.reportCardShowStreaks,
+            showTopTools = settings.reportCardShowTopTools
         )
     }
 

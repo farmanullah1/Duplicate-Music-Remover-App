@@ -95,6 +95,12 @@ internal fun SwipeableAuditCardStack(
     onPreviewCandidate: (AuditCandidate) -> Unit
 ) {
     val reduce = LocalReduceMotion.current
+    val swipeMapping = com.example.ui.theme.LocalSwipeDirectionMapping.current
+    val swipeUpVault = com.example.ui.theme.LocalSwipeUpVaultEnabled.current
+    val playSound = com.example.ui.theme.rememberSafaiSound()
+    val inverted = swipeMapping == com.example.data.settings.SwipeDirectionMapping.INVERTED
+    val rightDecision = if (inverted) SwipeDecision.TRASH else SwipeDecision.KEEP
+    val leftDecision = if (inverted) SwipeDecision.KEEP else SwipeDecision.TRASH
     val scope = rememberCoroutineScope()
 
     if (next != null) {
@@ -123,13 +129,21 @@ internal fun SwipeableAuditCardStack(
         val triggerSwipe: (SwipeDecision) -> Unit = { decision ->
             scope.launch {
                 if (!reduce) {
+                    val rightX = 900f
+                    val leftX = -900f
                     when (decision) {
-                        SwipeDecision.KEEP -> offsetX.animateTo(900f, tween(200))
-                        SwipeDecision.TRASH -> offsetX.animateTo(-900f, tween(200))
+                        SwipeDecision.KEEP -> offsetX.animateTo(if (inverted) leftX else rightX, tween(200))
+                        SwipeDecision.TRASH -> offsetX.animateTo(if (inverted) rightX else leftX, tween(200))
                         SwipeDecision.VAULT -> offsetY.animateTo(-900f, tween(200))
                     }
                 }
-                if (decision == SwipeDecision.TRASH) haptics.warning() else haptics.confirm()
+                if (decision == SwipeDecision.TRASH) {
+                    haptics.warning()
+                    playSound(false)
+                } else {
+                    haptics.confirm()
+                    playSound(true)
+                }
                 onSwipeDecision(decision)
             }
         }
@@ -140,15 +154,15 @@ internal fun SwipeableAuditCardStack(
                 .fillMaxHeight(0.92f)
                 .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
                 .graphicsLayer { rotationZ = (offsetX.value / 28f).coerceIn(-16f, 16f) }
-                .pointerInput(top.file.path) {
+                .pointerInput(top.file.path, inverted, swipeUpVault) {
                     detectDragGestures(
                         onDragEnd = {
                             val x = offsetX.value
                             val y = offsetY.value
                             when {
-                                x > dragThresholdX -> triggerSwipe(SwipeDecision.KEEP)
-                                x < -dragThresholdX -> triggerSwipe(SwipeDecision.TRASH)
-                                y < dragThresholdY -> triggerSwipe(SwipeDecision.VAULT)
+                                x > dragThresholdX -> triggerSwipe(rightDecision)
+                                x < -dragThresholdX -> triggerSwipe(leftDecision)
+                                swipeUpVault && y < dragThresholdY -> triggerSwipe(SwipeDecision.VAULT)
                                 else -> scope.launch {
                                     offsetX.animateTo(0f, Motion.springBouncy())
                                     offsetY.animateTo(0f, Motion.springBouncy())
@@ -164,9 +178,9 @@ internal fun SwipeableAuditCardStack(
                                 offsetX.snapTo(nx)
                                 offsetY.snapTo(ny)
                                 val candidateSide = when {
-                                    nx > dragThresholdX -> SwipeDecision.KEEP
-                                    nx < -dragThresholdX -> SwipeDecision.TRASH
-                                    ny < dragThresholdY -> SwipeDecision.VAULT
+                                    nx > dragThresholdX -> rightDecision
+                                    nx < -dragThresholdX -> leftDecision
+                                    swipeUpVault && ny < dragThresholdY -> SwipeDecision.VAULT
                                     else -> null
                                 }
                                 if (candidateSide != null && candidateSide != snappedSide) {
@@ -182,25 +196,26 @@ internal fun SwipeableAuditCardStack(
         ) {
             AuditCardView(candidate = top, modifier = Modifier.fillMaxSize())
 
-            val keepAlpha = (offsetX.value / dragThresholdX).coerceIn(0f, 1f)
-            val trashAlpha = (-offsetX.value / dragThresholdX).coerceIn(0f, 1f)
+            val rightAlpha = (offsetX.value / dragThresholdX).coerceIn(0f, 1f)
+            val leftAlpha = (-offsetX.value / dragThresholdX).coerceIn(0f, 1f)
             val vaultAlpha = (-offsetY.value / abs(dragThresholdY)).coerceIn(0f, 1f)
 
-            if (keepAlpha > 0.1f) {
+            val semantic = com.example.ui.theme.LocalSemanticColors.current
+            if (rightAlpha > 0.1f) {
                 SwipeStampBadge(
-                    label = "KEEP",
-                    color = Success,
-                    modifier = Modifier.align(Alignment.TopStart).padding(Spacing.lg).alpha(keepAlpha)
+                    label = if (inverted) "TRASH" else "KEEP",
+                    color = if (inverted) semantic.trash else semantic.keep,
+                    modifier = Modifier.align(Alignment.TopStart).padding(Spacing.lg).alpha(rightAlpha)
                 )
             }
-            if (trashAlpha > 0.1f) {
+            if (leftAlpha > 0.1f) {
                 SwipeStampBadge(
-                    label = "TRASH",
-                    color = Danger,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.lg).alpha(trashAlpha)
+                    label = if (inverted) "KEEP" else "TRASH",
+                    color = if (inverted) semantic.keep else semantic.trash,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.lg).alpha(leftAlpha)
                 )
             }
-            if (vaultAlpha > 0.15f && keepAlpha < 0.4f && trashAlpha < 0.4f) {
+            if (swipeUpVault && vaultAlpha > 0.15f && rightAlpha < 0.4f && leftAlpha < 0.4f) {
                 SwipeStampBadge(
                     label = "PRIVATE VAULT",
                     color = MaterialTheme.colorScheme.primary,
@@ -217,6 +232,7 @@ internal fun AuditCardView(
     candidate: AuditCandidate,
     modifier: Modifier = Modifier
 ) {
+    val semantic = com.example.ui.theme.LocalSemanticColors.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(GlassTokens.CardCornerRadius),
@@ -258,9 +274,9 @@ internal fun AuditCardView(
                                 else -> Icons.Rounded.Verified
                             },
                             tint = when {
-                                isCorrupt -> Danger
-                                isRisk -> Warning
-                                else -> Success
+                                isCorrupt -> semantic.trash
+                                isRisk -> semantic.warning
+                                else -> semantic.keep
                             }
                         )
                         if (candidate.ocrTags.isNotEmpty()) {

@@ -150,7 +150,8 @@ fun PhotoAuditScreen(
     var isOcrSearchFocused by remember { mutableStateOf(false) }
     var showBurstSheet by remember { mutableStateOf(false) }
     var showShortcutsDialog by remember { mutableStateOf(false) }
-    var batchGridMode by rememberSaveable { mutableStateOf(false) }
+    val defaultCleanViewMode = com.example.ui.theme.LocalCleanViewMode.current
+    var batchGridMode by rememberSaveable { mutableStateOf(defaultCleanViewMode == com.example.data.settings.CleanViewMode.GRID) }
     var batchSelectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previewCandidate by remember { mutableStateOf<AuditCandidate?>(null) }
     val isWide = rememberIsWideLayout()

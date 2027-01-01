@@ -108,7 +108,7 @@ internal fun LazyListScope.addHomeToolsAndHistorySecondary(
     if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_QUICK_TOOLS) {
     item {
         SmartTipBanner(
-            visible = "tip_home_sharpest" !in settings.dismissedTips,
+            visible = settings.showHomeTipsBanner && "tip_home_sharpest" !in settings.dismissedTips,
             title = "Pro Tip · Auto-Spot Blurry Shots",
             message = "Tap Keep Sharpest Photo inside Duplicates to score image clarity and remove soft or dark copies safely.",
             actionLabel = "Try",

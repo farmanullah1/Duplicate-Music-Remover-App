@@ -84,7 +84,7 @@ fun GlassCard(
     level: GlassSurfaceLevel = GlassSurfaceLevel.Card,
     tintOverride: Color? = null,
     brush: Brush? = null,
-    contentPadding: PaddingValues = PaddingValues(Spacing.md),
+    contentPadding: PaddingValues? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val style = GlassTokens.resolveStyle(
@@ -92,6 +92,8 @@ fun GlassCard(
         allowBlur = false,
         tintOverride = tintOverride
     )
+    val spacingScale = com.example.ui.theme.LocalSpacingScaleOverride.current
+    val resolvedPadding = contentPadding ?: PaddingValues((Spacing.md.value * spacingScale).coerceIn(8f, 32f).dp)
     val shape = RoundedCornerShape(style.cornerRadius)
     val clickableModifier = if (onClick != null) {
         Modifier
@@ -122,7 +124,7 @@ fun GlassCard(
                         bottomColor = style.specularBottomColor,
                         strokeWidth = style.borderWidth
                     )
-                    .padding(contentPadding),
+                    .padding(resolvedPadding),
                 content = content
             )
         }
@@ -294,7 +296,7 @@ fun GlassSearchBar(
     var isFocused by remember { mutableStateOf(false) }
     val borderColor by animateColorAsState(
         targetValue = if (isFocused || active) MaterialTheme.colorScheme.primary else style.borderColor,
-        animationSpec = tween(if (LocalReduceMotion.current) 0 else Motion.Short),
+        animationSpec = tween(com.example.ui.theme.rememberScaledDuration(Motion.Short)),
         label = "glass_search_border"
     )
     OutlinedTextField(
@@ -417,10 +419,10 @@ fun GlassProgressIndicator(
     metricText: String? = null,
     height: Dp = 8.dp
 ) {
-    val reduceMotion = LocalReduceMotion.current
+    val progDur = com.example.ui.theme.rememberScaledDuration(Motion.Medium)
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = if (reduceMotion) tween(0) else tween(Motion.Medium, easing = Motion.Emphasized),
+        animationSpec = tween(progDur, easing = Motion.Emphasized),
         label = "glass_progress"
     )
     Column(

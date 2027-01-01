@@ -100,19 +100,45 @@ object MonthlyReportCardRenderer {
         accentColor: Int = Color.parseColor("#F1CA62"),
         reclaimedLabel: String = "RECLAIMED THIS MONTH",
         topToolLabel: String = "TOP TOOLS",
-        footerLabel: String = "100% On-Device · Safai"
+        footerLabel: String = "100% On-Device · Safai",
+        template: com.example.data.settings.ReportCardTemplate = if (darkCard) {
+            com.example.data.settings.ReportCardTemplate.HONEY_DARK
+        } else {
+            com.example.data.settings.ReportCardTemplate.EDITORIAL_CREAM
+        },
+        displayName: String = "",
+        showStreaks: Boolean = true,
+        showTopTools: Boolean = true
     ): Bitmap {
         val bmp = Bitmap.createBitmap(CARD_WIDTH, CARD_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val bgTop = if (darkCard) Color.parseColor("#18130B") else Color.parseColor("#FFFDF7")
-        val bgBottom = if (darkCard) Color.parseColor("#0D0A06") else Color.parseColor("#F7F0DE")
-        val cardBg = if (darkCard) Color.parseColor("#241D12") else Color.parseColor("#FFFFFF")
-        val cardBorder = if (darkCard) Color.argb(65, 241, 202, 98) else Color.argb(80, 138, 99, 0)
-        val textPrimary = if (darkCard) Color.parseColor("#FFF9EA") else Color.parseColor("#1E1708")
-        val textMuted = if (darkCard) Color.parseColor("#C4B7A4") else Color.parseColor("#685F52")
-        val trackColor = if (darkCard) Color.argb(55, 255, 255, 255) else Color.argb(30, 30, 23, 8)
-        val accentSolid = if (darkCard) accentColor else Color.parseColor("#8A6300")
+        val (bgTop, bgBottom, cardBg, textPrimary, textMuted) = when (template) {
+            com.example.data.settings.ReportCardTemplate.MIDNIGHT_SLATE -> listOf(
+                Color.parseColor("#0F172A"), Color.parseColor("#020617"),
+                Color.parseColor("#1E293B"), Color.parseColor("#F8FAFC"), Color.parseColor("#94A3B8")
+            )
+            com.example.data.settings.ReportCardTemplate.MINIMAL_OUTLINE -> listOf(
+                Color.parseColor("#FFFFFF"), Color.parseColor("#F8FAFC"),
+                Color.parseColor("#FFFFFF"), Color.parseColor("#0F172A"), Color.parseColor("#475569")
+            )
+            com.example.data.settings.ReportCardTemplate.EDITORIAL_CREAM -> listOf(
+                Color.parseColor("#FFFDF7"), Color.parseColor("#F7F0DE"),
+                Color.parseColor("#FFFFFF"), Color.parseColor("#1E1708"), Color.parseColor("#685F52")
+            )
+            com.example.data.settings.ReportCardTemplate.HONEY_DARK -> listOf(
+                Color.parseColor("#18130B"), Color.parseColor("#0D0A06"),
+                Color.parseColor("#241D12"), Color.parseColor("#FFF9EA"), Color.parseColor("#C4B7A4")
+            )
+        }
+        val effectiveDark = template.darkCard
+        val cardBorder = when {
+            template == com.example.data.settings.ReportCardTemplate.MINIMAL_OUTLINE -> Color.argb(120, 15, 23, 42)
+            effectiveDark -> Color.argb(65, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            else -> Color.argb(80, 138, 99, 0)
+        }
+        val trackColor = if (effectiveDark) Color.argb(55, 255, 255, 255) else Color.argb(30, 30, 23, 8)
+        val accentSolid = if (effectiveDark) accentColor else Color.parseColor("#8A6300")
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(0f, 0f, 0f, CARD_HEIGHT.toFloat(), bgTop, bgBottom, Shader.TileMode.CLAMP)
@@ -132,7 +158,8 @@ object MonthlyReportCardRenderer {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             letterSpacing = 0.08f
         }
-        canvas.drawText("SAFAI", pad, 118f, titlePaint)
+        val headerText = if (displayName.isNotBlank()) "SAFAI · ${displayName.trim().uppercase()}" else "SAFAI"
+        canvas.drawText(headerText, pad, 118f, titlePaint)
 
         val monthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = textMuted
@@ -215,45 +242,50 @@ object MonthlyReportCardRenderer {
         canvas.drawText("HEALTH", arcCx, arcCy + 56f, scoreSubPaint)
 
         // Streak & Best row
-        val chipTop = 668f
-        val chipGap = 28f
-        val chipW = (CARD_WIDTH - pad * 2 - chipGap) / 2f
-        drawStatBox(canvas, RectF(pad, chipTop, pad + chipW, chipTop + 148f), "CURRENT STREAK", "${stats.streakWeeks} wk", cardBg, cardBorder, textMuted, accentSolid)
-        drawStatBox(canvas, RectF(pad + chipW + chipGap, chipTop, CARD_WIDTH - pad, chipTop + 148f), "BEST STREAK", "${stats.bestStreakWeeks} wk", cardBg, cardBorder, textMuted, textPrimary)
+        if (showStreaks) {
+            val chipTop = 668f
+            val chipGap = 28f
+            val chipW = (CARD_WIDTH - pad * 2 - chipGap) / 2f
+            drawStatBox(canvas, RectF(pad, chipTop, pad + chipW, chipTop + 148f), "CURRENT STREAK", "${stats.streakWeeks} wk", cardBg, cardBorder, textMuted, accentSolid)
+            drawStatBox(canvas, RectF(pad + chipW + chipGap, chipTop, CARD_WIDTH - pad, chipTop + 148f), "BEST STREAK", "${stats.bestStreakWeeks} wk", cardBg, cardBorder, textMuted, textPrimary)
+        }
 
         // Top Tools panel
-        val toolsRect = RectF(pad, 864f, CARD_WIDTH - pad, 1212f)
-        canvas.drawRoundRect(toolsRect, 40f, 40f, panelPaint)
-        canvas.drawRoundRect(toolsRect, 40f, 40f, borderPaint)
-        canvas.drawText(topToolLabel, pad + 48f, 928f, kickerPaint)
+        if (showTopTools) {
+            val toolsTop = if (showStreaks) 864f else 680f
+            val toolsRect = RectF(pad, toolsTop, CARD_WIDTH - pad, toolsTop + 348f)
+            canvas.drawRoundRect(toolsRect, 40f, 40f, panelPaint)
+            canvas.drawRoundRect(toolsRect, 40f, 40f, borderPaint)
+            canvas.drawText(topToolLabel, pad + 48f, toolsTop + 64f, kickerPaint)
 
-        val barTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = trackColor }
-        val barFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentSolid }
-        val rowLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textPrimary
-            textSize = 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val rowValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textMuted
-            textSize = 26f
-            textAlign = Paint.Align.RIGHT
-        }
+            val barTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = trackColor }
+            val barFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentSolid }
+            val rowLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textPrimary
+                textSize = 28f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val rowValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textMuted
+                textSize = 26f
+                textAlign = Paint.Align.RIGHT
+            }
 
-        if (stats.topTools.isEmpty()) {
-            canvas.drawText("Run Smart Clean to populate monthly tool insights.", pad + 48f, 1020f, lifePaint)
-        } else {
-            var y = 986f
-            stats.topTools.forEach { tool ->
-                canvas.drawText(tool.toolLabel, pad + 48f, y, rowLabelPaint)
-                canvas.drawText("${Formatters.formatBytes(tool.bytesFreed)} · ${(tool.share * 100).toInt()}%", CARD_WIDTH - pad - 48f, y, rowValuePaint)
-                val bx1 = pad + 48f
-                val bx2 = CARD_WIDTH - pad - 48f
-                val bTop = y + 14f
-                canvas.drawRoundRect(RectF(bx1, bTop, bx2, bTop + 16f), 8f, 8f, barTrack)
-                val fillW = (bx2 - bx1) * tool.share.coerceIn(0.04f, 1f)
-                canvas.drawRoundRect(RectF(bx1, bTop, bx1 + fillW, bTop + 16f), 8f, 8f, barFill)
-                y += 66f
+            if (stats.topTools.isEmpty()) {
+                canvas.drawText("Run Smart Clean to populate monthly tool insights.", pad + 48f, toolsTop + 156f, lifePaint)
+            } else {
+                var y = toolsTop + 122f
+                stats.topTools.forEach { tool ->
+                    canvas.drawText(tool.toolLabel, pad + 48f, y, rowLabelPaint)
+                    canvas.drawText("${Formatters.formatBytes(tool.bytesFreed)} · ${(tool.share * 100).toInt()}%", CARD_WIDTH - pad - 48f, y, rowValuePaint)
+                    val bx1 = pad + 48f
+                    val bx2 = CARD_WIDTH - pad - 48f
+                    val bTop = y + 14f
+                    canvas.drawRoundRect(RectF(bx1, bTop, bx2, bTop + 16f), 8f, 8f, barTrack)
+                    val fillW = (bx2 - bx1) * tool.share.coerceIn(0.04f, 1f)
+                    canvas.drawRoundRect(RectF(bx1, bTop, bx1 + fillW, bTop + 16f), 8f, 8f, barFill)
+                    y += 66f
+                }
             }
         }
 

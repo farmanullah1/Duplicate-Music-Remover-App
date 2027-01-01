@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -44,15 +45,30 @@ fun matchesRoute(currentRoute: String?, targetRoute: String): Boolean {
 data class TopLevelDestination(
     val route: String,
     val labelRes: Int,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val outlinedIcon: ImageVector = icon
 )
 
 val TOP_LEVEL_DESTINATIONS = listOf(
-    TopLevelDestination("home", R.string.tab_home, Icons.Rounded.Home),
-    TopLevelDestination("clean", R.string.tab_clean, Icons.Rounded.CleaningServices),
-    TopLevelDestination("storage", R.string.tab_storage, Icons.Rounded.PieChart),
-    TopLevelDestination("tools", R.string.tab_tools, Icons.Rounded.Widgets)
+    TopLevelDestination("home", R.string.tab_home, Icons.Rounded.Home, Icons.Outlined.Home),
+    TopLevelDestination("clean", R.string.tab_clean, Icons.Rounded.CleaningServices, Icons.Outlined.CleaningServices),
+    TopLevelDestination("storage", R.string.tab_storage, Icons.Rounded.PieChart, Icons.Outlined.PieChart),
+    TopLevelDestination("tools", R.string.tab_tools, Icons.Rounded.Widgets, Icons.Outlined.Widgets)
 )
+
+fun navCatalogDestination(id: String): TopLevelDestination? = when (id) {
+    "home" -> TopLevelDestination(Route.Home.path, R.string.tab_home, Icons.Rounded.Home, Icons.Outlined.Home)
+    "clean" -> TopLevelDestination(Route.Clean.path, R.string.tab_clean, Icons.Rounded.CleaningServices, Icons.Outlined.CleaningServices)
+    "storage" -> TopLevelDestination(Route.Storage.path, R.string.tab_storage, Icons.Rounded.PieChart, Icons.Outlined.PieChart)
+    "tools" -> TopLevelDestination(Route.Tools.path, R.string.tab_tools, Icons.Rounded.Widgets, Icons.Outlined.Widgets)
+    "vault" -> TopLevelDestination(Route.PrivateVault.path, R.string.hc_tab_vault, Icons.Rounded.Lock, Icons.Outlined.Lock)
+    "duplicates" -> TopLevelDestination(Route.Duplicates.path, R.string.hc_tab_duplicates, Icons.Rounded.FileCopy, Icons.Outlined.FileCopy)
+    "screenshots" -> TopLevelDestination(Route.ScreenshotHub.path, R.string.hc_tab_screenshots, Icons.Rounded.Screenshot, Icons.Outlined.Screenshot)
+    "history" -> TopLevelDestination(Route.CleanupHistory.path, R.string.hc_tab_history, Icons.Rounded.History, Icons.Outlined.History)
+    "analyzer" -> TopLevelDestination(Route.MediaAnalyzer.path, R.string.hc_tab_analyzer, Icons.Rounded.Analytics, Icons.Outlined.Analytics)
+    "settings" -> TopLevelDestination(Route.Settings.path, R.string.hc_tab_settings, Icons.Rounded.Settings, Icons.Outlined.Settings)
+    else -> null
+}
 
 @Composable
 fun AdaptiveScaffold(
@@ -63,8 +79,16 @@ fun AdaptiveScaffold(
     content: @Composable (PaddingValues) -> Unit
 ) {
     val widthClass = LocalWindowWidthSizeClass.current
+    val pinnedTabs = com.example.ui.theme.LocalPinnedNavTabs.current
+    val tabOrder = com.example.ui.theme.LocalNavTabOrder.current
+    val orderedDestinations = remember(pinnedTabs, tabOrder) {
+        val defaultSet = com.example.data.settings.HyperCustomizationDefaults.DEFAULT_PINNED_TABS
+        val source = if (pinnedTabs == defaultSet) tabOrder else pinnedTabs
+        val mapped = source.mapNotNull(::navCatalogDestination).distinctBy { it.route }
+        if (mapped.size >= 3) mapped.take(5) else TOP_LEVEL_DESTINATIONS
+    }
 
-    val isTopLevel = currentRoute != null && TOP_LEVEL_DESTINATIONS.any { matchesRoute(currentRoute, it.route) }
+    val isTopLevel = currentRoute != null && orderedDestinations.any { matchesRoute(currentRoute, it.route) }
     val hasCompactBottomBar = widthClass == WindowWidthSizeClass.Compact && isTopLevel
 
     CompositionLocalProvider(LocalHasCompactBottomBar provides hasCompactBottomBar) {
@@ -73,7 +97,7 @@ fun AdaptiveScaffold(
                 PermanentNavigationDrawer(
                     drawerContent = {
                         com.example.ui.components.GlassNavigationDrawerSheet(
-                            destinations = TOP_LEVEL_DESTINATIONS,
+                            destinations = orderedDestinations,
                             currentRoute = currentRoute,
                             onNavigateToDestination = onNavigateToDestination
                         )
@@ -98,7 +122,7 @@ fun AdaptiveScaffold(
             widthClass == WindowWidthSizeClass.Medium -> {
                 Row(modifier = Modifier.fillMaxSize().liquidAmbientBackdrop()) {
                     com.example.ui.components.GlassNavigationRail(
-                        destinations = TOP_LEVEL_DESTINATIONS,
+                        destinations = orderedDestinations,
                         currentRoute = currentRoute,
                         onNavigateToDestination = onNavigateToDestination
                     )
@@ -140,7 +164,7 @@ fun AdaptiveScaffold(
                     bottomBar = {
                         if (isTopLevel) {
                             com.example.ui.components.GlassNavigationBar(
-                                destinations = TOP_LEVEL_DESTINATIONS,
+                                destinations = orderedDestinations,
                                 currentRoute = currentRoute,
                                 onNavigateToDestination = onNavigateToDestination
                             )

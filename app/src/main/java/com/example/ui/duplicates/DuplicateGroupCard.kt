@@ -386,10 +386,11 @@ private fun DuplicateMemberRow(
     var showContextMenu by remember { mutableStateOf(false) }
     var showDetailsDialog by remember { mutableStateOf(false) }
 
+    val semantic = com.example.ui.theme.LocalSemanticColors.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = if (isKeep) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, if (isKeep) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, if (isKeep) semantic.keep.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
@@ -681,17 +682,17 @@ fun KeepRemoveToggle(
     isKeep: Boolean,
     onToggle: () -> Unit
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val semantic = com.example.ui.theme.LocalSemanticColors.current
     val bgColor by animateColorAsState(
-        targetValue = if (isKeep) primaryColor.copy(alpha = 0.16f) else Danger.copy(alpha = 0.18f),
+        targetValue = if (isKeep) semantic.keep.copy(alpha = 0.16f) else semantic.trash.copy(alpha = 0.18f),
         label = "toggle_bg"
     )
     val textColor by animateColorAsState(
-        targetValue = if (isKeep) primaryColor else Danger,
+        targetValue = if (isKeep) semantic.keep else semantic.trash,
         label = "toggle_text"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isKeep) primaryColor.copy(alpha = 0.5f) else Danger.copy(alpha = 0.5f),
+        targetValue = if (isKeep) semantic.keep.copy(alpha = 0.5f) else semantic.trash.copy(alpha = 0.5f),
         label = "toggle_border"
     )
 

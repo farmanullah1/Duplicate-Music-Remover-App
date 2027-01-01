@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -231,8 +234,21 @@ fun HomeScreen(
         }
     }
 
-    val todaySubtitle = remember {
-        SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
+    val todaySubtitle = remember(settings.customGreetingName, settings.showHomeGreeting, settings.showHomeDate, settings.dateFormatPreset) {
+        val dateStr = if (settings.showHomeDate) {
+            when (settings.dateFormatPreset) {
+                com.example.data.settings.DateFormatPreset.ISO -> SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                com.example.data.settings.DateFormatPreset.MDY -> SimpleDateFormat("MM/dd/yyyy", Locale.getDefault()).format(Date())
+                else -> SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
+            }
+        } else ""
+        val name = if (settings.showHomeGreeting) settings.customGreetingName.trim() else ""
+        when {
+            name.isNotEmpty() && dateStr.isNotEmpty() -> "Hi $name · $dateStr"
+            name.isNotEmpty() -> "Hi $name"
+            dateStr.isNotEmpty() -> dateStr
+            else -> null
+        }
     }
 
     SafaiScreenScaffold(
@@ -461,6 +477,26 @@ fun HomeScreen(
                     viewModel.deleteScanPreset(id) {
                         onShowSnackbar(context.getString(R.string.home_scan_preset_deleted, name))
                     }
+                },
+                onHeroDoubleTap = {
+                    when (settings.heroDoubleTapAction) {
+                        com.example.data.settings.HeroDoubleTapAction.NONE -> Unit
+                        com.example.data.settings.HeroDoubleTapAction.SCAN_NOW -> runWithGuard { triggerScan() }
+                        com.example.data.settings.HeroDoubleTapAction.SMART_CLEAN -> runWithGuard { viewModel.prepareSmartPlan() }
+                        com.example.data.settings.HeroDoubleTapAction.SPOTLIGHT -> showSpotlightSheet = true
+                    }
+                },
+                onTriggerQuickAction = { qa ->
+                    when (qa) {
+                        com.example.data.settings.HomeQuickActionId.SMART_CLEAN -> runWithGuard { viewModel.prepareSmartPlan() }
+                        com.example.data.settings.HomeQuickActionId.SPOTLIGHT -> showSpotlightSheet = true
+                        com.example.data.settings.HomeQuickActionId.DUPLICATES -> onNavigateToDuplicates(null)
+                        com.example.data.settings.HomeQuickActionId.SCREENSHOTS -> onNavigateToRoute(Route.ScreenshotHub)
+                        com.example.data.settings.HomeQuickActionId.ANALYZER -> onNavigateToRoute(Route.MediaAnalyzer)
+                        com.example.data.settings.HomeQuickActionId.COMPRESSOR -> onNavigateToCompressor()
+                        com.example.data.settings.HomeQuickActionId.VAULT -> onNavigateToPrivateVault()
+                        com.example.data.settings.HomeQuickActionId.JUNK -> onNavigateToJunk()
+                    }
                 }
             )
         }
@@ -499,7 +535,7 @@ fun HomeScreen(
             )
         }
 
-        val densitySpacing = Spacing.md * LocalListDensityPreset.current.spacingScale
+        val densitySpacing = Spacing.lg * LocalListDensityPreset.current.spacingScale
         val orderedVisibleCards = remember(settings.homeCardOrder, settings.hiddenHomeCards) {
             val normalized = CustomizationDefaults.normalizeHomeCardOrder(settings.homeCardOrder)
             val filtered = normalized.filter { it !in settings.hiddenHomeCards }
@@ -528,40 +564,62 @@ fun HomeScreen(
             orderedVisibleCards.filter { it !in tabletPrimaryCards }
         }
 
-        TwoPaneSplitLayout(
-            modifier = contentModifier,
-            primaryWeight = 0.46f,
-            secondaryWeight = 0.54f,
-            primaryPane = {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(densitySpacing),
-                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
-                ) {
-                    tabletPrimaryCards.forEach { cardId -> emitCardSection(cardId) }
+        val pullToRefreshEnabled = com.example.ui.theme.LocalPullToRefreshEnabled.current
+        var isRefreshing by remember { mutableStateOf(false) }
+        val homeSplitLayout: @Composable () -> Unit = {
+            TwoPaneSplitLayout(
+                modifier = contentModifier,
+                primaryWeight = 0.46f,
+                secondaryWeight = 0.54f,
+                primaryPane = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(densitySpacing),
+                        contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
+                    ) {
+                        tabletPrimaryCards.forEach { cardId -> emitCardSection(cardId) }
+                    }
+                },
+                secondaryPane = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(densitySpacing),
+                        contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
+                    ) {
+                        addSearchAndBanners()
+                        tabletSecondaryCards.forEach { cardId -> emitCardSection(cardId) }
+                    }
+                },
+                compactContent = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(densitySpacing),
+                        contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
+                    ) {
+                        addSearchAndBanners()
+                        orderedVisibleCards.forEach { cardId -> emitCardSection(cardId) }
+                    }
                 }
-            },
-            secondaryPane = {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(densitySpacing),
-                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
-                ) {
-                    addSearchAndBanners()
-                    tabletSecondaryCards.forEach { cardId -> emitCardSection(cardId) }
+            )
+        }
+
+        if (pullToRefreshEnabled) {
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    coroutineScope.launch {
+                        isRefreshing = true
+                        viewModel.refreshStats()
+                        delay(350L)
+                        isRefreshing = false
+                    }
                 }
-            },
-            compactContent = {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(densitySpacing),
-                    contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl)
-                ) {
-                    addSearchAndBanners()
-                    orderedVisibleCards.forEach { cardId -> emitCardSection(cardId) }
-                }
+            ) {
+                homeSplitLayout()
             }
-        )
+        } else {
+            homeSplitLayout()
+        }
     }
 
     HomeOverlaysHost(

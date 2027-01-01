@@ -223,7 +223,69 @@ data class AppSettings(
     val vaultGridView: Boolean = true,
 
     // Wave 23: Persisted Global Spotlight Search recent queries (capped at 6)
-    val recentSpotlightQueries: List<String> = emptyList()
+    val recentSpotlightQueries: List<String> = emptyList(),
+
+    // Wave 24: Ultimate Customization Suite
+    val fontStylePreset: FontStylePreset = FontStylePreset.SIGNATURE,
+    val ambientBackgroundStyle: AmbientBackgroundStyle = AmbientBackgroundStyle.HONEY_GLOW,
+    val glassTintLevel: GlassTintLevel = GlassTintLevel.BALANCED,
+    val cardBorderStyle: CardBorderStyle = CardBorderStyle.HAIRLINE,
+    val navBarStyle: NavBarStyle = NavBarStyle.FLOATING_PILL,
+    val navLabelMode: NavLabelMode = NavLabelMode.ALWAYS,
+    val navTabOrder: List<String> = StudioCustomizationDefaults.DEFAULT_NAV_TAB_ORDER,
+    val homeHeroStyle: HomeHeroStyle = HomeHeroStyle.FULL_GAUGE,
+    val customGreetingName: String = "",
+    val homeQuickActions: List<HomeQuickActionId> = StudioCustomizationDefaults.DEFAULT_QUICK_ACTIONS,
+    val swipeDirectionMapping: SwipeDirectionMapping = SwipeDirectionMapping.STANDARD,
+    val swipeUpVaultEnabled: Boolean = true,
+    val uiSoundStyle: UiSoundStyle = UiSoundStyle.OFF,
+    val heroDoubleTapAction: HeroDoubleTapAction = HeroDoubleTapAction.SMART_CLEAN,
+    val thumbnailSizePreset: ThumbnailSizePreset = ThumbnailSizePreset.STANDARD,
+    val reportCardTemplate: ReportCardTemplate = ReportCardTemplate.HONEY_DARK,
+    val reportCardDisplayName: String = "",
+    val reportCardShowStreaks: Boolean = true,
+    val reportCardShowTopTools: Boolean = true,
+    val widgetThemePreset: WidgetThemePreset = WidgetThemePreset.MATCH_APP,
+    val savedThemeProfiles: List<SavedThemeProfile> = emptyList(),
+
+    // Hyper-Customization Studio: Colors, Sliders, Tabs, Per-Screen Layouts & Formatting
+    val lightThemeOverride: ColorThemeOverride = ColorThemeOverride(),
+    val darkThemeOverride: ColorThemeOverride = ColorThemeOverride(),
+    val semanticStatusColors: SemanticStatusColors = SemanticStatusColors(),
+    val glassOpacityScale: Float = 0.80f,
+    val glassBlurScale: Float = 1.0f,
+    val cornerRadiusOverrideDp: Float = 26f,
+    val spacingScaleOverride: Float = 1.0f,
+    val elevationScale: Float = 1.0f,
+    val animationSpeedScale: Float = 1.0f,
+    val pinnedNavTabs: List<String> = HyperCustomizationDefaults.DEFAULT_PINNED_TABS,
+    val navIconStyle: NavIconStyle = NavIconStyle.FILLED,
+    val fabPosition: FabPosition = FabPosition.END,
+    val showHomeGreeting: Boolean = true,
+    val showHomeDate: Boolean = true,
+    val showHomeStorageBar: Boolean = true,
+    val showHomeStreakChip: Boolean = true,
+    val showHomeTipsBanner: Boolean = true,
+    val showHomeLowSpaceAlert: Boolean = true,
+    val toolsLayoutMode: ToolsLayoutMode = ToolsLayoutMode.GRID_2,
+    val toolsShowCategories: Boolean = true,
+    val toolsCustomOrder: List<String> = emptyList(),
+    val hiddenToolsHubIds: Set<String> = emptySet(),
+    val cleanDefaultViewMode: CleanViewMode = CleanViewMode.DECK,
+    val cleanShowPath: Boolean = true,
+    val cleanShowDimensions: Boolean = true,
+    val cleanShowDate: Boolean = true,
+    val cleanShowBitrate: Boolean = true,
+    val cleanBadgeStyle: CleanBadgeStyle = CleanBadgeStyle.PILL,
+    val storageChartStyle: StorageChartStyle = StorageChartStyle.DONUT,
+    val explorerGridColumns: Int = 3,
+    val explorerShowExtensions: Boolean = true,
+    val explorerShowHidden: Boolean = false,
+    val explorerShowFolderSizes: Boolean = true,
+    val dateFormatPreset: DateFormatPreset = DateFormatPreset.DMY,
+    val byteDecimals: Int = 1,
+    val confirmExitOnBack: Boolean = false,
+    val pullToRefreshEnabled: Boolean = true
 ) {
     val hasPendingRuleDigest: Boolean
         get() = pendingRuleDigestId > 0L && (pendingRuleDigestSafeCount + pendingRuleDigestPermanentCount) > 0
@@ -398,6 +460,65 @@ class SettingsRepository(
         val SMART_CLEAN_REQUIRES_CHARGING = booleanPreferencesKey("smart_clean_requires_charging")
         val VAULT_GRID_VIEW = booleanPreferencesKey("vault_grid_view")
         val RECENT_SPOTLIGHT_QUERIES = stringPreferencesKey("recent_spotlight_queries_json")
+        val FONT_STYLE_PRESET = stringPreferencesKey("font_style_preset")
+        val AMBIENT_BG_STYLE = stringPreferencesKey("ambient_bg_style")
+        val GLASS_TINT_LEVEL = stringPreferencesKey("glass_tint_level")
+        val CARD_BORDER_STYLE = stringPreferencesKey("card_border_style")
+        val NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
+        val NAV_LABEL_MODE = stringPreferencesKey("nav_label_mode")
+        val NAV_TAB_ORDER = stringPreferencesKey("nav_tab_order_json")
+        val HOME_HERO_STYLE = stringPreferencesKey("home_hero_style")
+        val CUSTOM_GREETING_NAME = stringPreferencesKey("custom_greeting_name")
+        val HOME_QUICK_ACTIONS = stringPreferencesKey("home_quick_actions_json")
+        val SWIPE_DIRECTION_MAPPING = stringPreferencesKey("swipe_direction_mapping")
+        val SWIPE_UP_VAULT_ENABLED = booleanPreferencesKey("swipe_up_vault_enabled")
+        val UI_SOUND_STYLE = stringPreferencesKey("ui_sound_style")
+        val HERO_DOUBLE_TAP_ACTION = stringPreferencesKey("hero_double_tap_action")
+        val THUMBNAIL_SIZE_PRESET = stringPreferencesKey("thumbnail_size_preset")
+        val REPORT_CARD_TEMPLATE = stringPreferencesKey("report_card_template")
+        val REPORT_CARD_DISPLAY_NAME = stringPreferencesKey("report_card_display_name")
+        val REPORT_CARD_SHOW_STREAKS = booleanPreferencesKey("report_card_show_streaks")
+        val REPORT_CARD_SHOW_TOP_TOOLS = booleanPreferencesKey("report_card_show_top_tools")
+        val WIDGET_THEME_PRESET = stringPreferencesKey("widget_theme_preset")
+        val SAVED_THEME_PROFILES = stringPreferencesKey("saved_theme_profiles_json")
+
+        val LIGHT_THEME_OVERRIDE = stringPreferencesKey("light_theme_override_json")
+        val DARK_THEME_OVERRIDE = stringPreferencesKey("dark_theme_override_json")
+        val SEMANTIC_STATUS_COLORS = stringPreferencesKey("semantic_status_colors_json")
+        val GLASS_OPACITY_SCALE = androidx.datastore.preferences.core.floatPreferencesKey("glass_opacity_scale")
+        val GLASS_BLUR_SCALE = androidx.datastore.preferences.core.floatPreferencesKey("glass_blur_scale")
+        val CORNER_RADIUS_OVERRIDE_DP = androidx.datastore.preferences.core.floatPreferencesKey("corner_radius_override_dp")
+        val SPACING_SCALE_OVERRIDE = androidx.datastore.preferences.core.floatPreferencesKey("spacing_scale_override")
+        val ELEVATION_SCALE = androidx.datastore.preferences.core.floatPreferencesKey("elevation_scale")
+        val ANIMATION_SPEED_SCALE = androidx.datastore.preferences.core.floatPreferencesKey("animation_speed_scale")
+        val PINNED_NAV_TABS = stringPreferencesKey("pinned_nav_tabs_json")
+        val NAV_ICON_STYLE = stringPreferencesKey("nav_icon_style")
+        val FAB_POSITION = stringPreferencesKey("fab_position")
+        val SHOW_HOME_GREETING = booleanPreferencesKey("show_home_greeting")
+        val SHOW_HOME_DATE = booleanPreferencesKey("show_home_date")
+        val SHOW_HOME_STORAGE_BAR = booleanPreferencesKey("show_home_storage_bar")
+        val SHOW_HOME_STREAK_CHIP = booleanPreferencesKey("show_home_streak_chip")
+        val SHOW_HOME_TIPS_BANNER = booleanPreferencesKey("show_home_tips_banner")
+        val SHOW_HOME_LOW_SPACE_ALERT = booleanPreferencesKey("show_home_low_space_alert")
+        val TOOLS_LAYOUT_MODE = stringPreferencesKey("tools_layout_mode")
+        val TOOLS_SHOW_CATEGORIES = booleanPreferencesKey("tools_show_categories")
+        val TOOLS_CUSTOM_ORDER = stringPreferencesKey("tools_custom_order_json")
+        val HIDDEN_TOOLS_HUB_IDS = stringSetPreferencesKey("hidden_tools_hub_ids")
+        val CLEAN_DEFAULT_VIEW_MODE = stringPreferencesKey("clean_default_view_mode")
+        val CLEAN_SHOW_PATH = booleanPreferencesKey("clean_show_path")
+        val CLEAN_SHOW_DIMENSIONS = booleanPreferencesKey("clean_show_dimensions")
+        val CLEAN_SHOW_DATE = booleanPreferencesKey("clean_show_date")
+        val CLEAN_SHOW_BITRATE = booleanPreferencesKey("clean_show_bitrate")
+        val CLEAN_BADGE_STYLE = stringPreferencesKey("clean_badge_style")
+        val STORAGE_CHART_STYLE = stringPreferencesKey("storage_chart_style")
+        val EXPLORER_GRID_COLUMNS = intPreferencesKey("explorer_grid_columns")
+        val EXPLORER_SHOW_EXTENSIONS = booleanPreferencesKey("explorer_show_extensions")
+        val EXPLORER_SHOW_HIDDEN = booleanPreferencesKey("explorer_show_hidden")
+        val EXPLORER_SHOW_FOLDER_SIZES = booleanPreferencesKey("explorer_show_folder_sizes")
+        val DATE_FORMAT_PRESET = stringPreferencesKey("date_format_preset")
+        val BYTE_DECIMALS = intPreferencesKey("byte_decimals")
+        val CONFIRM_EXIT_ON_BACK = booleanPreferencesKey("confirm_exit_on_back")
+        val PULL_TO_REFRESH_ENABLED = booleanPreferencesKey("pull_to_refresh_enabled")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data
@@ -552,7 +673,115 @@ class SettingsRepository(
             favoriteToolIds = prefs[Keys.FAVORITE_TOOL_IDS].orEmpty(),
             smartCleanRequiresCharging = prefs[Keys.SMART_CLEAN_REQUIRES_CHARGING] ?: true,
             vaultGridView = prefs[Keys.VAULT_GRID_VIEW] ?: true,
-            recentSpotlightQueries = decodeStringList(prefs[Keys.RECENT_SPOTLIGHT_QUERIES])
+            recentSpotlightQueries = decodeStringList(prefs[Keys.RECENT_SPOTLIGHT_QUERIES]),
+            fontStylePreset = runCatching {
+                prefs[Keys.FONT_STYLE_PRESET]?.let(FontStylePreset::valueOf)
+            }.getOrNull() ?: FontStylePreset.SIGNATURE,
+            ambientBackgroundStyle = runCatching {
+                prefs[Keys.AMBIENT_BG_STYLE]?.let(AmbientBackgroundStyle::valueOf)
+            }.getOrNull() ?: AmbientBackgroundStyle.HONEY_GLOW,
+            glassTintLevel = runCatching {
+                prefs[Keys.GLASS_TINT_LEVEL]?.let(GlassTintLevel::valueOf)
+            }.getOrNull() ?: GlassTintLevel.BALANCED,
+            cardBorderStyle = runCatching {
+                prefs[Keys.CARD_BORDER_STYLE]?.let(CardBorderStyle::valueOf)
+            }.getOrNull() ?: CardBorderStyle.HAIRLINE,
+            navBarStyle = runCatching {
+                prefs[Keys.NAV_BAR_STYLE]?.let(NavBarStyle::valueOf)
+            }.getOrNull() ?: NavBarStyle.FLOATING_PILL,
+            navLabelMode = runCatching {
+                prefs[Keys.NAV_LABEL_MODE]?.let(NavLabelMode::valueOf)
+            }.getOrNull() ?: NavLabelMode.ALWAYS,
+            navTabOrder = StudioCustomizationDefaults.normalizeNavTabOrder(
+                decodeStringList(prefs[Keys.NAV_TAB_ORDER])
+            ),
+            homeHeroStyle = runCatching {
+                prefs[Keys.HOME_HERO_STYLE]?.let(HomeHeroStyle::valueOf)
+            }.getOrNull() ?: HomeHeroStyle.FULL_GAUGE,
+            customGreetingName = (prefs[Keys.CUSTOM_GREETING_NAME] ?: "").take(StudioCustomizationDefaults.MAX_GREETING_NAME_LEN),
+            homeQuickActions = StudioCustomizationDefaults.normalizeQuickActions(
+                decodeStringList(prefs[Keys.HOME_QUICK_ACTIONS]).mapNotNull { raw ->
+                    runCatching { HomeQuickActionId.valueOf(raw) }.getOrNull()
+                }
+            ),
+            swipeDirectionMapping = runCatching {
+                prefs[Keys.SWIPE_DIRECTION_MAPPING]?.let(SwipeDirectionMapping::valueOf)
+            }.getOrNull() ?: SwipeDirectionMapping.STANDARD,
+            swipeUpVaultEnabled = prefs[Keys.SWIPE_UP_VAULT_ENABLED] ?: true,
+            uiSoundStyle = runCatching {
+                prefs[Keys.UI_SOUND_STYLE]?.let(UiSoundStyle::valueOf)
+            }.getOrNull() ?: UiSoundStyle.OFF,
+            heroDoubleTapAction = runCatching {
+                prefs[Keys.HERO_DOUBLE_TAP_ACTION]?.let(HeroDoubleTapAction::valueOf)
+            }.getOrNull() ?: HeroDoubleTapAction.SMART_CLEAN,
+            thumbnailSizePreset = runCatching {
+                prefs[Keys.THUMBNAIL_SIZE_PRESET]?.let(ThumbnailSizePreset::valueOf)
+            }.getOrNull() ?: ThumbnailSizePreset.STANDARD,
+            reportCardTemplate = runCatching {
+                prefs[Keys.REPORT_CARD_TEMPLATE]?.let(ReportCardTemplate::valueOf)
+            }.getOrNull() ?: ReportCardTemplate.HONEY_DARK,
+            reportCardDisplayName = (prefs[Keys.REPORT_CARD_DISPLAY_NAME] ?: "").take(StudioCustomizationDefaults.MAX_REPORT_NAME_LEN),
+            reportCardShowStreaks = prefs[Keys.REPORT_CARD_SHOW_STREAKS] ?: true,
+            reportCardShowTopTools = prefs[Keys.REPORT_CARD_SHOW_TOP_TOOLS] ?: true,
+            widgetThemePreset = runCatching {
+                prefs[Keys.WIDGET_THEME_PRESET]?.let(WidgetThemePreset::valueOf)
+            }.getOrNull() ?: WidgetThemePreset.MATCH_APP,
+            savedThemeProfiles = SavedThemeProfile.decodeList(prefs[Keys.SAVED_THEME_PROFILES]),
+            lightThemeOverride = ColorThemeOverride.decode(prefs[Keys.LIGHT_THEME_OVERRIDE]),
+            darkThemeOverride = ColorThemeOverride.decode(prefs[Keys.DARK_THEME_OVERRIDE]),
+            semanticStatusColors = SemanticStatusColors.decode(prefs[Keys.SEMANTIC_STATUS_COLORS]),
+            glassOpacityScale = HyperCustomizationDefaults.clampOpacity(prefs[Keys.GLASS_OPACITY_SCALE] ?: 0.80f),
+            glassBlurScale = HyperCustomizationDefaults.clampBlur(prefs[Keys.GLASS_BLUR_SCALE] ?: 1.0f),
+            cornerRadiusOverrideDp = HyperCustomizationDefaults.clampCornerDp(prefs[Keys.CORNER_RADIUS_OVERRIDE_DP] ?: 26f),
+            spacingScaleOverride = HyperCustomizationDefaults.clampSpacing(prefs[Keys.SPACING_SCALE_OVERRIDE] ?: 1.0f),
+            elevationScale = HyperCustomizationDefaults.clampElevation(prefs[Keys.ELEVATION_SCALE] ?: 1.0f),
+            animationSpeedScale = HyperCustomizationDefaults.clampAnimationSpeed(prefs[Keys.ANIMATION_SPEED_SCALE] ?: 1.0f),
+            pinnedNavTabs = HyperCustomizationDefaults.normalizePinnedTabs(
+                decodeUnboundedStringList(prefs[Keys.PINNED_NAV_TABS]).ifEmpty {
+                    HyperCustomizationDefaults.DEFAULT_PINNED_TABS
+                }
+            ),
+            navIconStyle = runCatching {
+                prefs[Keys.NAV_ICON_STYLE]?.let(NavIconStyle::valueOf)
+            }.getOrNull() ?: NavIconStyle.FILLED,
+            fabPosition = runCatching {
+                prefs[Keys.FAB_POSITION]?.let(FabPosition::valueOf)
+            }.getOrNull() ?: FabPosition.END,
+            showHomeGreeting = prefs[Keys.SHOW_HOME_GREETING] ?: true,
+            showHomeDate = prefs[Keys.SHOW_HOME_DATE] ?: true,
+            showHomeStorageBar = prefs[Keys.SHOW_HOME_STORAGE_BAR] ?: true,
+            showHomeStreakChip = prefs[Keys.SHOW_HOME_STREAK_CHIP] ?: true,
+            showHomeTipsBanner = prefs[Keys.SHOW_HOME_TIPS_BANNER] ?: true,
+            showHomeLowSpaceAlert = prefs[Keys.SHOW_HOME_LOW_SPACE_ALERT] ?: true,
+            toolsLayoutMode = runCatching {
+                prefs[Keys.TOOLS_LAYOUT_MODE]?.let(ToolsLayoutMode::valueOf)
+            }.getOrNull() ?: ToolsLayoutMode.GRID_2,
+            toolsShowCategories = prefs[Keys.TOOLS_SHOW_CATEGORIES] ?: true,
+            toolsCustomOrder = decodeUnboundedStringList(prefs[Keys.TOOLS_CUSTOM_ORDER]),
+            hiddenToolsHubIds = prefs[Keys.HIDDEN_TOOLS_HUB_IDS].orEmpty(),
+            cleanDefaultViewMode = runCatching {
+                prefs[Keys.CLEAN_DEFAULT_VIEW_MODE]?.let(CleanViewMode::valueOf)
+            }.getOrNull() ?: CleanViewMode.DECK,
+            cleanShowPath = prefs[Keys.CLEAN_SHOW_PATH] ?: true,
+            cleanShowDimensions = prefs[Keys.CLEAN_SHOW_DIMENSIONS] ?: true,
+            cleanShowDate = prefs[Keys.CLEAN_SHOW_DATE] ?: true,
+            cleanShowBitrate = prefs[Keys.CLEAN_SHOW_BITRATE] ?: true,
+            cleanBadgeStyle = runCatching {
+                prefs[Keys.CLEAN_BADGE_STYLE]?.let(CleanBadgeStyle::valueOf)
+            }.getOrNull() ?: CleanBadgeStyle.PILL,
+            storageChartStyle = runCatching {
+                prefs[Keys.STORAGE_CHART_STYLE]?.let(StorageChartStyle::valueOf)
+            }.getOrNull() ?: StorageChartStyle.DONUT,
+            explorerGridColumns = HyperCustomizationDefaults.clampExplorerColumns(prefs[Keys.EXPLORER_GRID_COLUMNS] ?: 3),
+            explorerShowExtensions = prefs[Keys.EXPLORER_SHOW_EXTENSIONS] ?: true,
+            explorerShowHidden = prefs[Keys.EXPLORER_SHOW_HIDDEN] ?: false,
+            explorerShowFolderSizes = prefs[Keys.EXPLORER_SHOW_FOLDER_SIZES] ?: true,
+            dateFormatPreset = runCatching {
+                prefs[Keys.DATE_FORMAT_PRESET]?.let(DateFormatPreset::valueOf)
+            }.getOrNull() ?: DateFormatPreset.DMY,
+            byteDecimals = HyperCustomizationDefaults.clampByteDecimals(prefs[Keys.BYTE_DECIMALS] ?: 1),
+            confirmExitOnBack = prefs[Keys.CONFIRM_EXIT_ON_BACK] ?: false,
+            pullToRefreshEnabled = prefs[Keys.PULL_TO_REFRESH_ENABLED] ?: true
         )
 
     suspend fun update(block: (AppSettings) -> AppSettings) {
@@ -693,13 +922,78 @@ class SettingsRepository(
             prefs[Keys.SMART_CLEAN_REQUIRES_CHARGING] = next.smartCleanRequiresCharging
             prefs[Keys.VAULT_GRID_VIEW] = next.vaultGridView
             prefs[Keys.RECENT_SPOTLIGHT_QUERIES] = encodeStringList(next.recentSpotlightQueries.take(6))
+            prefs[Keys.FONT_STYLE_PRESET] = next.fontStylePreset.name
+            prefs[Keys.AMBIENT_BG_STYLE] = next.ambientBackgroundStyle.name
+            prefs[Keys.GLASS_TINT_LEVEL] = next.glassTintLevel.name
+            prefs[Keys.CARD_BORDER_STYLE] = next.cardBorderStyle.name
+            prefs[Keys.NAV_BAR_STYLE] = next.navBarStyle.name
+            prefs[Keys.NAV_LABEL_MODE] = next.navLabelMode.name
+            prefs[Keys.NAV_TAB_ORDER] = encodeStringList(StudioCustomizationDefaults.normalizeNavTabOrder(next.navTabOrder))
+            prefs[Keys.HOME_HERO_STYLE] = next.homeHeroStyle.name
+            prefs[Keys.CUSTOM_GREETING_NAME] = next.customGreetingName.trim().take(StudioCustomizationDefaults.MAX_GREETING_NAME_LEN)
+            prefs[Keys.HOME_QUICK_ACTIONS] = encodeStringList(
+                StudioCustomizationDefaults.normalizeQuickActions(next.homeQuickActions).map { it.name }
+            )
+            prefs[Keys.SWIPE_DIRECTION_MAPPING] = next.swipeDirectionMapping.name
+            prefs[Keys.SWIPE_UP_VAULT_ENABLED] = next.swipeUpVaultEnabled
+            prefs[Keys.UI_SOUND_STYLE] = next.uiSoundStyle.name
+            prefs[Keys.HERO_DOUBLE_TAP_ACTION] = next.heroDoubleTapAction.name
+            prefs[Keys.THUMBNAIL_SIZE_PRESET] = next.thumbnailSizePreset.name
+            prefs[Keys.REPORT_CARD_TEMPLATE] = next.reportCardTemplate.name
+            prefs[Keys.REPORT_CARD_DISPLAY_NAME] = next.reportCardDisplayName.trim().take(StudioCustomizationDefaults.MAX_REPORT_NAME_LEN)
+            prefs[Keys.REPORT_CARD_SHOW_STREAKS] = next.reportCardShowStreaks
+            prefs[Keys.REPORT_CARD_SHOW_TOP_TOOLS] = next.reportCardShowTopTools
+            prefs[Keys.WIDGET_THEME_PRESET] = next.widgetThemePreset.name
+            prefs[Keys.SAVED_THEME_PROFILES] = SavedThemeProfile.encodeList(next.savedThemeProfiles)
+
+            prefs[Keys.LIGHT_THEME_OVERRIDE] = next.lightThemeOverride.encode()
+            prefs[Keys.DARK_THEME_OVERRIDE] = next.darkThemeOverride.encode()
+            prefs[Keys.SEMANTIC_STATUS_COLORS] = next.semanticStatusColors.encode()
+            prefs[Keys.GLASS_OPACITY_SCALE] = HyperCustomizationDefaults.clampOpacity(next.glassOpacityScale)
+            prefs[Keys.GLASS_BLUR_SCALE] = HyperCustomizationDefaults.clampBlur(next.glassBlurScale)
+            prefs[Keys.CORNER_RADIUS_OVERRIDE_DP] = HyperCustomizationDefaults.clampCornerDp(next.cornerRadiusOverrideDp)
+            prefs[Keys.SPACING_SCALE_OVERRIDE] = HyperCustomizationDefaults.clampSpacing(next.spacingScaleOverride)
+            prefs[Keys.ELEVATION_SCALE] = HyperCustomizationDefaults.clampElevation(next.elevationScale)
+            prefs[Keys.ANIMATION_SPEED_SCALE] = HyperCustomizationDefaults.clampAnimationSpeed(next.animationSpeedScale)
+            prefs[Keys.PINNED_NAV_TABS] = encodeUnboundedStringList(HyperCustomizationDefaults.normalizePinnedTabs(next.pinnedNavTabs))
+            prefs[Keys.NAV_ICON_STYLE] = next.navIconStyle.name
+            prefs[Keys.FAB_POSITION] = next.fabPosition.name
+            prefs[Keys.SHOW_HOME_GREETING] = next.showHomeGreeting
+            prefs[Keys.SHOW_HOME_DATE] = next.showHomeDate
+            prefs[Keys.SHOW_HOME_STORAGE_BAR] = next.showHomeStorageBar
+            prefs[Keys.SHOW_HOME_STREAK_CHIP] = next.showHomeStreakChip
+            prefs[Keys.SHOW_HOME_TIPS_BANNER] = next.showHomeTipsBanner
+            prefs[Keys.SHOW_HOME_LOW_SPACE_ALERT] = next.showHomeLowSpaceAlert
+            prefs[Keys.TOOLS_LAYOUT_MODE] = next.toolsLayoutMode.name
+            prefs[Keys.TOOLS_SHOW_CATEGORIES] = next.toolsShowCategories
+            prefs[Keys.TOOLS_CUSTOM_ORDER] = encodeUnboundedStringList(next.toolsCustomOrder)
+            prefs[Keys.HIDDEN_TOOLS_HUB_IDS] = next.hiddenToolsHubIds
+            prefs[Keys.CLEAN_DEFAULT_VIEW_MODE] = next.cleanDefaultViewMode.name
+            prefs[Keys.CLEAN_SHOW_PATH] = next.cleanShowPath
+            prefs[Keys.CLEAN_SHOW_DIMENSIONS] = next.cleanShowDimensions
+            prefs[Keys.CLEAN_SHOW_DATE] = next.cleanShowDate
+            prefs[Keys.CLEAN_SHOW_BITRATE] = next.cleanShowBitrate
+            prefs[Keys.CLEAN_BADGE_STYLE] = next.cleanBadgeStyle.name
+            prefs[Keys.STORAGE_CHART_STYLE] = next.storageChartStyle.name
+            prefs[Keys.EXPLORER_GRID_COLUMNS] = HyperCustomizationDefaults.clampExplorerColumns(next.explorerGridColumns)
+            prefs[Keys.EXPLORER_SHOW_EXTENSIONS] = next.explorerShowExtensions
+            prefs[Keys.EXPLORER_SHOW_HIDDEN] = next.explorerShowHidden
+            prefs[Keys.EXPLORER_SHOW_FOLDER_SIZES] = next.explorerShowFolderSizes
+            prefs[Keys.DATE_FORMAT_PRESET] = next.dateFormatPreset.name
+            prefs[Keys.BYTE_DECIMALS] = HyperCustomizationDefaults.clampByteDecimals(next.byteDecimals)
+            prefs[Keys.CONFIRM_EXIT_ON_BACK] = next.confirmExitOnBack
+            prefs[Keys.PULL_TO_REFRESH_ENABLED] = next.pullToRefreshEnabled
         }
         val current = previous ?: return
         val next = updated ?: return
         val widgetRelevantChanged = current.themeMode != next.themeMode ||
             current.lightSurfaceStyle != next.lightSurfaceStyle ||
             current.accentPalette != next.accentPalette ||
+            current.customAccentHex != next.customAccentHex ||
+            current.lightThemeOverride != next.lightThemeOverride ||
+            current.darkThemeOverride != next.darkThemeOverride ||
             current.amoledBlack != next.amoledBlack ||
+            current.widgetThemePreset != next.widgetThemePreset ||
             current.nightStartHour != next.nightStartHour ||
             current.nightEndHour != next.nightEndHour ||
             current.autoDarkOnBatterySaver != next.autoDarkOnBatterySaver ||
@@ -938,6 +1232,64 @@ class SettingsRepository(
             put("smartCleanRequiresCharging", s.smartCleanRequiresCharging)
             put("vaultGridView", s.vaultGridView)
             put("recentSpotlightQueries", org.json.JSONArray(s.recentSpotlightQueries.take(6)))
+            put("fontStylePreset", s.fontStylePreset.name)
+            put("ambientBackgroundStyle", s.ambientBackgroundStyle.name)
+            put("glassTintLevel", s.glassTintLevel.name)
+            put("cardBorderStyle", s.cardBorderStyle.name)
+            put("navBarStyle", s.navBarStyle.name)
+            put("navLabelMode", s.navLabelMode.name)
+            put("navTabOrder", org.json.JSONArray(StudioCustomizationDefaults.normalizeNavTabOrder(s.navTabOrder)))
+            put("homeHeroStyle", s.homeHeroStyle.name)
+            put("customGreetingName", s.customGreetingName.trim().take(StudioCustomizationDefaults.MAX_GREETING_NAME_LEN))
+            put("homeQuickActions", org.json.JSONArray(StudioCustomizationDefaults.normalizeQuickActions(s.homeQuickActions).map { it.name }))
+            put("swipeDirectionMapping", s.swipeDirectionMapping.name)
+            put("swipeUpVaultEnabled", s.swipeUpVaultEnabled)
+            put("uiSoundStyle", s.uiSoundStyle.name)
+            put("heroDoubleTapAction", s.heroDoubleTapAction.name)
+            put("thumbnailSizePreset", s.thumbnailSizePreset.name)
+            put("reportCardTemplate", s.reportCardTemplate.name)
+            put("reportCardDisplayName", s.reportCardDisplayName.trim().take(StudioCustomizationDefaults.MAX_REPORT_NAME_LEN))
+            put("reportCardShowStreaks", s.reportCardShowStreaks)
+            put("reportCardShowTopTools", s.reportCardShowTopTools)
+            put("widgetThemePreset", s.widgetThemePreset.name)
+            put("savedThemeProfiles", org.json.JSONArray(SavedThemeProfile.encodeList(s.savedThemeProfiles)))
+            if (!s.lightThemeOverride.isEmpty) put("lightThemeOverride", s.lightThemeOverride.toJson())
+            if (!s.darkThemeOverride.isEmpty) put("darkThemeOverride", s.darkThemeOverride.toJson())
+            if (!s.semanticStatusColors.isEmpty) put("semanticStatusColors", s.semanticStatusColors.toJson())
+            put("glassOpacityScale", s.glassOpacityScale.toDouble())
+            put("glassBlurScale", s.glassBlurScale.toDouble())
+            put("cornerRadiusOverrideDp", s.cornerRadiusOverrideDp.toDouble())
+            put("spacingScaleOverride", s.spacingScaleOverride.toDouble())
+            put("elevationScale", s.elevationScale.toDouble())
+            put("animationSpeedScale", s.animationSpeedScale.toDouble())
+            put("pinnedNavTabs", org.json.JSONArray(HyperCustomizationDefaults.normalizePinnedTabs(s.pinnedNavTabs)))
+            put("navIconStyle", s.navIconStyle.name)
+            put("fabPosition", s.fabPosition.name)
+            put("showHomeGreeting", s.showHomeGreeting)
+            put("showHomeDate", s.showHomeDate)
+            put("showHomeStorageBar", s.showHomeStorageBar)
+            put("showHomeStreakChip", s.showHomeStreakChip)
+            put("showHomeTipsBanner", s.showHomeTipsBanner)
+            put("showHomeLowSpaceAlert", s.showHomeLowSpaceAlert)
+            put("toolsLayoutMode", s.toolsLayoutMode.name)
+            put("toolsShowCategories", s.toolsShowCategories)
+            put("toolsCustomOrder", org.json.JSONArray(s.toolsCustomOrder))
+            put("hiddenToolsHubIds", org.json.JSONArray(s.hiddenToolsHubIds.toList()))
+            put("cleanDefaultViewMode", s.cleanDefaultViewMode.name)
+            put("cleanShowPath", s.cleanShowPath)
+            put("cleanShowDimensions", s.cleanShowDimensions)
+            put("cleanShowDate", s.cleanShowDate)
+            put("cleanShowBitrate", s.cleanShowBitrate)
+            put("cleanBadgeStyle", s.cleanBadgeStyle.name)
+            put("storageChartStyle", s.storageChartStyle.name)
+            put("explorerGridColumns", s.explorerGridColumns)
+            put("explorerShowExtensions", s.explorerShowExtensions)
+            put("explorerShowHidden", s.explorerShowHidden)
+            put("explorerShowFolderSizes", s.explorerShowFolderSizes)
+            put("dateFormatPreset", s.dateFormatPreset.name)
+            put("byteDecimals", s.byteDecimals)
+            put("confirmExitOnBack", s.confirmExitOnBack)
+            put("pullToRefreshEnabled", s.pullToRefreshEnabled)
         }.toString()
 
         fun decode(s: String?): AppSettings {
@@ -1070,7 +1422,76 @@ class SettingsRepository(
                     vaultGridView = o.optBoolean("vaultGridView", d.vaultGridView),
                     recentSpotlightQueries = o.optJSONArray("recentSpotlightQueries")?.let { a ->
                         (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf(String::isNotBlank) }.take(6)
-                    } ?: d.recentSpotlightQueries
+                    } ?: d.recentSpotlightQueries,
+                    fontStylePreset = runCatching { FontStylePreset.valueOf(o.optString("fontStylePreset", d.fontStylePreset.name)) }.getOrDefault(d.fontStylePreset),
+                    ambientBackgroundStyle = runCatching { AmbientBackgroundStyle.valueOf(o.optString("ambientBackgroundStyle", d.ambientBackgroundStyle.name)) }.getOrDefault(d.ambientBackgroundStyle),
+                    glassTintLevel = runCatching { GlassTintLevel.valueOf(o.optString("glassTintLevel", d.glassTintLevel.name)) }.getOrDefault(d.glassTintLevel),
+                    cardBorderStyle = runCatching { CardBorderStyle.valueOf(o.optString("cardBorderStyle", d.cardBorderStyle.name)) }.getOrDefault(d.cardBorderStyle),
+                    navBarStyle = runCatching { NavBarStyle.valueOf(o.optString("navBarStyle", d.navBarStyle.name)) }.getOrDefault(d.navBarStyle),
+                    navLabelMode = runCatching { NavLabelMode.valueOf(o.optString("navLabelMode", d.navLabelMode.name)) }.getOrDefault(d.navLabelMode),
+                    navTabOrder = StudioCustomizationDefaults.normalizeNavTabOrder(
+                        o.optJSONArray("navTabOrder")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                    ),
+                    homeHeroStyle = runCatching { HomeHeroStyle.valueOf(o.optString("homeHeroStyle", d.homeHeroStyle.name)) }.getOrDefault(d.homeHeroStyle),
+                    customGreetingName = o.optString("customGreetingName", d.customGreetingName).trim().take(StudioCustomizationDefaults.MAX_GREETING_NAME_LEN),
+                    homeQuickActions = StudioCustomizationDefaults.normalizeQuickActions(
+                        o.optJSONArray("homeQuickActions")?.let { a ->
+                            (0 until a.length()).mapNotNull { i ->
+                                runCatching { HomeQuickActionId.valueOf(a.optString(i)) }.getOrNull()
+                            }
+                        }.orEmpty()
+                    ),
+                    swipeDirectionMapping = runCatching { SwipeDirectionMapping.valueOf(o.optString("swipeDirectionMapping", d.swipeDirectionMapping.name)) }.getOrDefault(d.swipeDirectionMapping),
+                    swipeUpVaultEnabled = o.optBoolean("swipeUpVaultEnabled", d.swipeUpVaultEnabled),
+                    uiSoundStyle = runCatching { UiSoundStyle.valueOf(o.optString("uiSoundStyle", d.uiSoundStyle.name)) }.getOrDefault(d.uiSoundStyle),
+                    heroDoubleTapAction = runCatching { HeroDoubleTapAction.valueOf(o.optString("heroDoubleTapAction", d.heroDoubleTapAction.name)) }.getOrDefault(d.heroDoubleTapAction),
+                    thumbnailSizePreset = runCatching { ThumbnailSizePreset.valueOf(o.optString("thumbnailSizePreset", d.thumbnailSizePreset.name)) }.getOrDefault(d.thumbnailSizePreset),
+                    reportCardTemplate = runCatching { ReportCardTemplate.valueOf(o.optString("reportCardTemplate", d.reportCardTemplate.name)) }.getOrDefault(d.reportCardTemplate),
+                    reportCardDisplayName = o.optString("reportCardDisplayName", d.reportCardDisplayName).trim().take(StudioCustomizationDefaults.MAX_REPORT_NAME_LEN),
+                    reportCardShowStreaks = o.optBoolean("reportCardShowStreaks", d.reportCardShowStreaks),
+                    reportCardShowTopTools = o.optBoolean("reportCardShowTopTools", d.reportCardShowTopTools),
+                    widgetThemePreset = runCatching { WidgetThemePreset.valueOf(o.optString("widgetThemePreset", d.widgetThemePreset.name)) }.getOrDefault(d.widgetThemePreset),
+                    savedThemeProfiles = o.optJSONArray("savedThemeProfiles")?.toString()?.let(SavedThemeProfile::decodeList) ?: d.savedThemeProfiles,
+                    lightThemeOverride = ColorThemeOverride.fromJson(o.optJSONObject("lightThemeOverride")),
+                    darkThemeOverride = ColorThemeOverride.fromJson(o.optJSONObject("darkThemeOverride")),
+                    semanticStatusColors = SemanticStatusColors.fromJson(o.optJSONObject("semanticStatusColors")),
+                    glassOpacityScale = HyperCustomizationDefaults.clampOpacity(o.optDouble("glassOpacityScale", d.glassOpacityScale.toDouble()).toFloat()),
+                    glassBlurScale = HyperCustomizationDefaults.clampBlur(o.optDouble("glassBlurScale", d.glassBlurScale.toDouble()).toFloat()),
+                    cornerRadiusOverrideDp = HyperCustomizationDefaults.clampCornerDp(o.optDouble("cornerRadiusOverrideDp", d.cornerRadiusOverrideDp.toDouble()).toFloat()),
+                    spacingScaleOverride = HyperCustomizationDefaults.clampSpacing(o.optDouble("spacingScaleOverride", d.spacingScaleOverride.toDouble()).toFloat()),
+                    elevationScale = HyperCustomizationDefaults.clampElevation(o.optDouble("elevationScale", d.elevationScale.toDouble()).toFloat()),
+                    animationSpeedScale = HyperCustomizationDefaults.clampAnimationSpeed(o.optDouble("animationSpeedScale", d.animationSpeedScale.toDouble()).toFloat()),
+                    pinnedNavTabs = HyperCustomizationDefaults.normalizePinnedTabs(
+                        o.optJSONArray("pinnedNavTabs")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                            .ifEmpty { d.pinnedNavTabs }
+                    ),
+                    navIconStyle = runCatching { NavIconStyle.valueOf(o.optString("navIconStyle", d.navIconStyle.name)) }.getOrDefault(d.navIconStyle),
+                    fabPosition = runCatching { FabPosition.valueOf(o.optString("fabPosition", d.fabPosition.name)) }.getOrDefault(d.fabPosition),
+                    showHomeGreeting = o.optBoolean("showHomeGreeting", d.showHomeGreeting),
+                    showHomeDate = o.optBoolean("showHomeDate", d.showHomeDate),
+                    showHomeStorageBar = o.optBoolean("showHomeStorageBar", d.showHomeStorageBar),
+                    showHomeStreakChip = o.optBoolean("showHomeStreakChip", d.showHomeStreakChip),
+                    showHomeTipsBanner = o.optBoolean("showHomeTipsBanner", d.showHomeTipsBanner),
+                    showHomeLowSpaceAlert = o.optBoolean("showHomeLowSpaceAlert", d.showHomeLowSpaceAlert),
+                    toolsLayoutMode = runCatching { ToolsLayoutMode.valueOf(o.optString("toolsLayoutMode", d.toolsLayoutMode.name)) }.getOrDefault(d.toolsLayoutMode),
+                    toolsShowCategories = o.optBoolean("toolsShowCategories", d.toolsShowCategories),
+                    toolsCustomOrder = o.optJSONArray("toolsCustomOrder")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf(String::isNotBlank) }.distinct() } ?: d.toolsCustomOrder,
+                    hiddenToolsHubIds = set("hiddenToolsHubIds", d.hiddenToolsHubIds),
+                    cleanDefaultViewMode = runCatching { CleanViewMode.valueOf(o.optString("cleanDefaultViewMode", d.cleanDefaultViewMode.name)) }.getOrDefault(d.cleanDefaultViewMode),
+                    cleanShowPath = o.optBoolean("cleanShowPath", d.cleanShowPath),
+                    cleanShowDimensions = o.optBoolean("cleanShowDimensions", d.cleanShowDimensions),
+                    cleanShowDate = o.optBoolean("cleanShowDate", d.cleanShowDate),
+                    cleanShowBitrate = o.optBoolean("cleanShowBitrate", d.cleanShowBitrate),
+                    cleanBadgeStyle = runCatching { CleanBadgeStyle.valueOf(o.optString("cleanBadgeStyle", d.cleanBadgeStyle.name)) }.getOrDefault(d.cleanBadgeStyle),
+                    storageChartStyle = runCatching { StorageChartStyle.valueOf(o.optString("storageChartStyle", d.storageChartStyle.name)) }.getOrDefault(d.storageChartStyle),
+                    explorerGridColumns = HyperCustomizationDefaults.clampExplorerColumns(o.optInt("explorerGridColumns", d.explorerGridColumns)),
+                    explorerShowExtensions = o.optBoolean("explorerShowExtensions", d.explorerShowExtensions),
+                    explorerShowHidden = o.optBoolean("explorerShowHidden", d.explorerShowHidden),
+                    explorerShowFolderSizes = o.optBoolean("explorerShowFolderSizes", d.explorerShowFolderSizes),
+                    dateFormatPreset = runCatching { DateFormatPreset.valueOf(o.optString("dateFormatPreset", d.dateFormatPreset.name)) }.getOrDefault(d.dateFormatPreset),
+                    byteDecimals = HyperCustomizationDefaults.clampByteDecimals(o.optInt("byteDecimals", d.byteDecimals)),
+                    confirmExitOnBack = o.optBoolean("confirmExitOnBack", d.confirmExitOnBack),
+                    pullToRefreshEnabled = o.optBoolean("pullToRefreshEnabled", d.pullToRefreshEnabled)
                 )
             }.getOrDefault(d)
         }
@@ -1084,6 +1505,18 @@ class SettingsRepository(
             return runCatching {
                 val arr = org.json.JSONArray(raw)
                 (0 until arr.length()).mapNotNull { i -> arr.optString(i).trim().takeIf(String::isNotEmpty) }.distinct().take(6)
+            }.getOrDefault(emptyList())
+        }
+
+        fun encodeUnboundedStringList(items: List<String>): String = org.json.JSONArray().apply {
+            items.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(32).forEach { put(it) }
+        }.toString()
+
+        fun decodeUnboundedStringList(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return runCatching {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i -> arr.optString(i).trim().takeIf(String::isNotEmpty) }.distinct().take(32)
             }.getOrDefault(emptyList())
         }
 

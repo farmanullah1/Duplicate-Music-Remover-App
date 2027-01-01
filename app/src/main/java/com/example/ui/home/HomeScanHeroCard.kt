@@ -149,9 +149,12 @@ internal fun HomeScanHeroCard(
     scanPresets: List<com.example.data.settings.ScanPreset> = emptyList(),
     onRunScanPreset: (com.example.data.settings.ScanPreset) -> Unit = {},
     onSaveScanPreset: (com.example.data.settings.ScanPreset) -> Unit = {},
-    onDeleteScanPreset: (String) -> Unit = {}
+    onDeleteScanPreset: (String) -> Unit = {},
+    showStorageBar: Boolean = true
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val medDur = com.example.ui.theme.rememberScaledDuration(Motion.Medium)
+    val shortDur = com.example.ui.theme.rememberScaledDuration(Motion.Short)
     val showCreatePresetDialogState = remember { mutableStateOf(false) }
     var optionsExpanded by rememberSaveable { mutableStateOf(false) }
     SafaiCard(
@@ -161,8 +164,7 @@ internal fun HomeScanHeroCard(
         AnimatedContent(
             targetState = scanState,
             transitionSpec = {
-                val dur = if (reduceMotion) 0 else Motion.Medium
-                fadeIn(tween(dur)) togetherWith fadeOut(tween(dur))
+                fadeIn(tween(medDur)) togetherWith fadeOut(tween(medDur))
             },
             label = "scan_hero_morph"
         ) { targetState ->
@@ -289,7 +291,7 @@ internal fun HomeScanHeroCard(
                                 }
                             }
 
-                            if (totalBytes > 0L) {
+                            if (showStorageBar && totalBytes > 0L) {
                                 val categorySegments = remember(stats, totalBytes, usedBytes) {
                                     val catTotals = stats?.categoryTotals.orEmpty()
                                     val raw = listOf(
@@ -505,8 +507,8 @@ internal fun HomeScanHeroCard(
 
                             AnimatedVisibility(
                                 visible = optionsExpanded,
-                                enter = fadeIn(tween(if (reduceMotion) 0 else Motion.Short)) + expandVertically(),
-                                exit = fadeOut(tween(if (reduceMotion) 0 else Motion.Short)) + shrinkVertically()
+                                enter = fadeIn(tween(shortDur)) + expandVertically(),
+                                exit = fadeOut(tween(shortDur)) + shrinkVertically()
                             ) {
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(Spacing.xs),

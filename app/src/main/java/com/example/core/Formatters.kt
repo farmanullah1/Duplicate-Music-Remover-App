@@ -1,18 +1,28 @@
 package com.example.core
 
+import com.example.data.settings.DateFormatPreset
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 object Formatters {
     /**
-     * Global display preference synced from [com.example.data.settings.AppSettings.useBinaryByteUnits].
-     * Kept as a volatile flag so existing call sites update instantaneously when the user toggles units.
+     * Global display preferences synced from [com.example.data.settings.AppSettings].
      */
     @Volatile
     var useBinaryUnits: Boolean = false
 
-    fun formatBytes(b: Long, binary: Boolean = useBinaryUnits): String {
+    @Volatile
+    var byteDecimals: Int? = null
+
+    @Volatile
+    var dateFormatPreset: DateFormatPreset = DateFormatPreset.DMY
+
+    fun formatBytes(
+        b: Long,
+        binary: Boolean = useBinaryUnits,
+        decimals: Int? = byteDecimals
+    ): String {
         val step = if (binary) 1024.0 else 1000.0
         val units = if (binary) arrayOf("KiB", "MiB", "GiB", "TiB") else arrayOf("KB", "MB", "GB", "TB")
         if (b < step.toLong()) return "$b B"
@@ -22,7 +32,12 @@ object Formatters {
             v /= step
             i++
         } while (v >= step && i < units.lastIndex)
-        val pattern = if (v >= 100) "%.0f %s" else if (v >= 10) "%.1f %s" else "%.2f %s"
+        val pattern = when (decimals?.coerceIn(0, 2)) {
+            0 -> "%.0f %s"
+            1 -> "%.1f %s"
+            2 -> "%.2f %s"
+            else -> if (v >= 100) "%.0f %s" else if (v >= 10) "%.1f %s" else "%.2f %s"
+        }
         return String.format(Locale.US, pattern, v, units[i])
     }
 
@@ -38,9 +53,27 @@ object Formatters {
         }
     }
 
-    fun formatDate(timeMs: Long): String {
+    fun formatDate(
+        timeMs: Long,
+        preset: DateFormatPreset = dateFormatPreset,
+        nowMs: Long = System.currentTimeMillis()
+    ): String {
         if (timeMs <= 0) return "Unknown date"
-        val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+        if (preset == DateFormatPreset.RELATIVE) {
+            val diffMs = (nowMs - timeMs).coerceAtLeast(0L)
+            val mins = diffMs / 60_000L
+            val hours = diffMs / 3_600_000L
+            val days = diffMs / 86_400_000L
+            return when {
+                mins < 1 -> "Just now"
+                mins < 60 -> "${mins}m ago"
+                hours < 24 -> "${hours}h ago"
+                days == 1L -> "Yesterday"
+                days < 30 -> "${days}d ago"
+                else -> SimpleDateFormat(preset.pattern, Locale.getDefault()).format(Date(timeMs))
+            }
+        }
+        val sdf = SimpleDateFormat(preset.pattern, Locale.getDefault())
         return sdf.format(Date(timeMs))
     }
 

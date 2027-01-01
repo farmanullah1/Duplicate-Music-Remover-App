@@ -110,13 +110,16 @@ fun SafaiNavHost(
     }
 
     val reduceMotion = LocalReduceMotion.current
+    val enterDur = com.example.ui.theme.rememberScaledDuration(Motion.Medium)
+    val shortDur = com.example.ui.theme.rememberScaledDuration(Motion.Short)
+    val popEnterDur = com.example.ui.theme.rememberScaledDuration(240)
 
     NavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
             if (reduceMotion) EnterTransition.None
-            else fadeIn(tween(Motion.Medium)) + slideInHorizontally(
+            else fadeIn(tween(enterDur)) + slideInHorizontally(
                 animationSpec = spring(
                     dampingRatio = 0.86f,
                     stiffness = Spring.StiffnessMediumLow,
@@ -126,15 +129,15 @@ fun SafaiNavHost(
         },
         exitTransition = {
             if (reduceMotion) ExitTransition.None
-            else fadeOut(tween(Motion.Short))
+            else fadeOut(tween(shortDur))
         },
         popEnterTransition = {
             if (reduceMotion) EnterTransition.None
-            else fadeIn(tween(240)) + scaleIn(initialScale = 0.97f, animationSpec = tween(240))
+            else fadeIn(tween(popEnterDur)) + scaleIn(initialScale = 0.97f, animationSpec = tween(popEnterDur))
         },
         popExitTransition = {
             if (reduceMotion) ExitTransition.None
-            else fadeOut(tween(Motion.Short)) + scaleOut(targetScale = 0.95f, animationSpec = tween(Motion.Short)) + slideOutHorizontally(
+            else fadeOut(tween(shortDur)) + scaleOut(targetScale = 0.95f, animationSpec = tween(shortDur)) + slideOutHorizontally(
                 animationSpec = spring(
                     dampingRatio = 0.88f,
                     stiffness = Spring.StiffnessMedium,

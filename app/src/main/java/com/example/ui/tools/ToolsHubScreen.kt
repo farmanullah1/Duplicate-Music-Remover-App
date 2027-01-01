@@ -351,13 +351,21 @@ fun ToolsHubContent(
         )
     }
 
-    val filteredItems = remember(utilities, searchQuery, selectedCategory) {
-        filterToolsHubItems(utilities, searchQuery, selectedCategory)
+    val toolsLayoutMode = LocalToolsLayoutMode.current
+    val toolsHidden = settings.hiddenToolsHubIds
+    val toolsOrder = settings.toolsCustomOrder
+    val filteredItems = remember(utilities, searchQuery, selectedCategory, toolsHidden, toolsOrder) {
+        val visible = utilities.filter { it.id !in toolsHidden }
+        val filtered = filterToolsHubItems(visible, searchQuery, selectedCategory)
+        if (toolsOrder.isEmpty()) filtered else {
+            val rank = toolsOrder.withIndex().associate { it.value to it.index }
+            filtered.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+        }
     }
     val favoriteItems = remember(filteredItems, favoriteIds) {
         filteredItems.filter { it.id in favoriteIds }
     }
-    val groupedMode = selectedCategory == ToolsHubCategory.ALL && searchQuery.isBlank()
+    val groupedMode = settings.toolsShowCategories && selectedCategory == ToolsHubCategory.ALL && searchQuery.isBlank()
 
     SafaiScreenScaffold(
         title = stringResource(R.string.tab_tools),
@@ -386,7 +394,11 @@ fun ToolsHubContent(
             contentAlignment = Alignment.TopCenter
         ) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 300.dp),
+                columns = when (toolsLayoutMode) {
+                    com.example.data.settings.ToolsLayoutMode.LIST -> GridCells.Fixed(1)
+                    com.example.data.settings.ToolsLayoutMode.GRID_2 -> GridCells.Fixed(2)
+                    com.example.data.settings.ToolsLayoutMode.GRID_3 -> GridCells.Fixed(3)
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = Sizes.maxContent)

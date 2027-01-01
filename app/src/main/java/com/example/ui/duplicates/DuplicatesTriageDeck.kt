@@ -106,10 +106,16 @@ fun DuplicatesTriageDeck(
     onCompareGroup: (Long) -> Unit,
     onResetDeck: () -> Unit,
     onSwitchToList: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPath: Boolean = true,
+    showDimensions: Boolean = true,
+    showDate: Boolean = true,
+    showBitrate: Boolean = true
 ) {
     val haptics = rememberSafaiHaptics()
     val reduceMotion = LocalReduceMotion.current
+    val semantic = com.example.ui.theme.LocalSemanticColors.current
+    val badgeStyle = com.example.ui.theme.LocalCleanBadgeStyle.current
     val scope = rememberCoroutineScope()
     val top = groups.firstOrNull()
     val next = groups.getOrNull(1)
@@ -128,6 +134,9 @@ fun DuplicatesTriageDeck(
         return
     }
 
+    val swipeMapping = com.example.ui.theme.LocalSwipeDirectionMapping.current
+    val playSound = com.example.ui.theme.rememberSafaiSound()
+    val inverted = swipeMapping == com.example.data.settings.SwipeDirectionMapping.INVERTED
     val offsetX = remember(top.id) { Animatable(0f) }
     val swipeThreshold = 220f
     LaunchedEffect(top.id) {
@@ -137,17 +146,26 @@ fun DuplicatesTriageDeck(
     fun triggerSwipe(decision: DuplicateDeckDecision) {
         scope.launch {
             val targetX = when (decision) {
-                DuplicateDeckDecision.STAGE_EXTRAS -> -900f
-                DuplicateDeckDecision.SKIP_KEEP_ALL -> 900f
+                DuplicateDeckDecision.STAGE_EXTRAS -> if (inverted) 900f else -900f
+                DuplicateDeckDecision.SKIP_KEEP_ALL -> if (inverted) -900f else 900f
                 DuplicateDeckDecision.NOT_DUPLICATE -> 0f
             }
             if (!reduceMotion && targetX != 0f) {
                 offsetX.animateTo(targetX, spring(stiffness = Spring.StiffnessMediumLow))
             }
             when (decision) {
-                DuplicateDeckDecision.STAGE_EXTRAS -> haptics.warning()
-                DuplicateDeckDecision.SKIP_KEEP_ALL -> haptics.confirm()
-                DuplicateDeckDecision.NOT_DUPLICATE -> haptics.tap()
+                DuplicateDeckDecision.STAGE_EXTRAS -> {
+                    haptics.warning()
+                    playSound(false)
+                }
+                DuplicateDeckDecision.SKIP_KEEP_ALL -> {
+                    haptics.confirm()
+                    playSound(true)
+                }
+                DuplicateDeckDecision.NOT_DUPLICATE -> {
+                    haptics.tap()
+                    playSound(false)
+                }
             }
             onDecision(top, decision)
         }
@@ -202,6 +220,11 @@ fun DuplicatesTriageDeck(
                     group = next,
                     fileKeepOverrides = fileKeepOverrides,
                     onCompare = {},
+                    showPath = showPath,
+                    showDimensions = showDimensions,
+                    showDate = showDate,
+                    showBitrate = showBitrate,
+                    badgeStyle = badgeStyle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
@@ -221,13 +244,17 @@ fun DuplicatesTriageDeck(
                     .graphicsLayer {
                         rotationZ = (offsetX.value / 42f).coerceIn(-12f, 12f)
                     }
-                    .pointerInput(top.id) {
+                    .pointerInput(top.id, inverted) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 scope.launch {
                                     when {
-                                        offsetX.value <= -swipeThreshold -> triggerSwipe(DuplicateDeckDecision.STAGE_EXTRAS)
-                                        offsetX.value >= swipeThreshold -> triggerSwipe(DuplicateDeckDecision.SKIP_KEEP_ALL)
+                                        offsetX.value <= -swipeThreshold -> triggerSwipe(
+                                            if (inverted) DuplicateDeckDecision.SKIP_KEEP_ALL else DuplicateDeckDecision.STAGE_EXTRAS
+                                        )
+                                        offsetX.value >= swipeThreshold -> triggerSwipe(
+                                            if (inverted) DuplicateDeckDecision.STAGE_EXTRAS else DuplicateDeckDecision.SKIP_KEEP_ALL
+                                        )
                                         else -> offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
                                     }
                                 }
@@ -247,6 +274,11 @@ fun DuplicatesTriageDeck(
                     group = top,
                     fileKeepOverrides = fileKeepOverrides,
                     onCompare = { onCompareGroup(top.id) },
+                    showPath = showPath,
+                    showDimensions = showDimensions,
+                    showDate = showDate,
+                    showBitrate = showBitrate,
+                    badgeStyle = badgeStyle,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -255,7 +287,7 @@ fun DuplicatesTriageDeck(
                     val isTrash = offsetX.value < 0f
                     Surface(
                         shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                        color = (if (isTrash) Danger else Success).copy(alpha = 0.92f),
+                        color = (if (isTrash) semantic.trash else semantic.keep).copy(alpha = 0.92f),
                         modifier = Modifier
                             .align(if (isTrash) Alignment.TopEnd else Alignment.TopStart)
                             .padding(Spacing.md)
@@ -290,7 +322,7 @@ fun DuplicatesTriageDeck(
         ) {
             Button(
                 onClick = { triggerSwipe(DuplicateDeckDecision.STAGE_EXTRAS) },
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = semantic.trash, contentColor = Color.White),
                 shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
                 modifier = Modifier
                     .weight(1f)
@@ -338,8 +370,14 @@ private fun DuplicateTriageCard(
     group: DuplicateGroupUi,
     fileKeepOverrides: Map<String, Boolean>,
     onCompare: () -> Unit,
+    showPath: Boolean = true,
+    showDimensions: Boolean = true,
+    showDate: Boolean = true,
+    showBitrate: Boolean = true,
+    badgeStyle: com.example.data.settings.CleanBadgeStyle = com.example.data.settings.CleanBadgeStyle.PILL,
     modifier: Modifier = Modifier
 ) {
+    val semantic = com.example.ui.theme.LocalSemanticColors.current
     val keeper = group.files.firstOrNull { fileKeepOverrides[it.file.path] ?: it.recommendedKeep }
         ?: group.files.first()
     val extras = group.files.filter { it.file.path != keeper.file.path }
@@ -377,14 +415,24 @@ private fun DuplicateTriageCard(
                 TriageMemberTile(
                     label = stringResource(R.string.dup_deck_keeper_badge),
                     member = keeper,
-                    accent = Success,
+                    accent = semantic.keep,
+                    badgeStyle = badgeStyle,
+                    showPath = showPath,
+                    showDimensions = showDimensions,
+                    showDate = showDate,
+                    showBitrate = showBitrate,
                     modifier = Modifier.weight(1f)
                 )
                 if (primaryExtra != null) {
                     TriageMemberTile(
                         label = stringResource(R.string.dup_deck_copy_badge, extras.size),
                         member = primaryExtra,
-                        accent = Danger,
+                        accent = semantic.trash,
+                        badgeStyle = badgeStyle,
+                        showPath = showPath,
+                        showDimensions = showDimensions,
+                        showDate = showDate,
+                        showBitrate = showBitrate,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -453,8 +501,29 @@ private fun TriageMemberTile(
     label: String,
     member: MemberUi,
     accent: Color,
+    badgeStyle: com.example.data.settings.CleanBadgeStyle = com.example.data.settings.CleanBadgeStyle.PILL,
+    showPath: Boolean = true,
+    showDimensions: Boolean = true,
+    showDate: Boolean = true,
+    showBitrate: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val metaLine = buildString {
+        append(Formatters.formatBytes(member.file.sizeBytes))
+        if (showPath) {
+            append(" · ")
+            append(File(member.file.folder).name.ifBlank { "Root" })
+        }
+        if (showDimensions && member.file.width != null && member.file.height != null) {
+            append(" · ${member.file.width}×${member.file.height}")
+        }
+        if (showBitrate && member.file.bitrateKbps != null && member.file.bitrateKbps > 0) {
+            append(" · ${member.file.bitrateKbps} kbps")
+        }
+        if (showDate && member.file.modifiedMs > 0L) {
+            append(" · ${Formatters.formatDate(member.file.modifiedMs)}")
+        }
+    }
     Surface(
         shape = RoundedCornerShape(GlassTokens.RecessedCornerRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -471,21 +540,54 @@ private fun TriageMemberTile(
                     size = 128.dp,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Surface(
-                    shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
-                    color = accent.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                ) {
-                    Text(
-                        text = label,
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
+                when (badgeStyle) {
+                    com.example.data.settings.CleanBadgeStyle.PILL -> {
+                        Surface(
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            color = accent.copy(alpha = 0.92f),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    com.example.data.settings.CleanBadgeStyle.OUTLINE -> {
+                        Surface(
+                            shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, accent),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    com.example.data.settings.CleanBadgeStyle.DOT -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(8.dp)
+                                .size(12.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(accent)
+                        )
+                    }
                 }
             }
             Text(
@@ -496,10 +598,10 @@ private fun TriageMemberTile(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${Formatters.formatBytes(member.file.sizeBytes)} · ${File(member.file.folder).name.ifBlank { "Root" }}",
+                text = metaLine,
                 style = MonoMetricStyle.copy(fontSize = 10.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (member.recommendedKeep) {

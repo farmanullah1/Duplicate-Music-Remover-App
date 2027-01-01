@@ -59,6 +59,7 @@ import com.example.data.settings.AppSettings
 import com.example.data.settings.CustomizationDefaults
 import com.example.domain.usecase.BloatAnomaly
 import com.example.domain.usecase.StorageGrowthDiff
+import com.example.ui.components.CleanupGoalPresetsRow
 import com.example.ui.components.HealthScoreCard
 import com.example.ui.components.IconBadge
 import com.example.ui.components.PermissionCard
@@ -117,42 +118,63 @@ internal fun LazyListScope.addHomeOverviewPrimary(
     sectionFilter: String? = null,
     onRunScanPreset: (com.example.data.settings.ScanPreset) -> Unit = {},
     onSaveScanPreset: (com.example.data.settings.ScanPreset) -> Unit = {},
-    onDeleteScanPreset: (String) -> Unit = {}
+    onDeleteScanPreset: (String) -> Unit = {},
+    onHeroDoubleTap: () -> Unit = {},
+    onTriggerQuickAction: (com.example.data.settings.HomeQuickActionId) -> Unit = {}
 ) {
     val totalDeviceBytes = stats?.totalBytes ?: 0L
     val freeBytes = stats?.freeBytes ?: Long.MAX_VALUE
     val freeRatio = if (totalDeviceBytes > 0L) freeBytes.toFloat() / totalDeviceBytes.toFloat() else 1f
     val thresholdRatio = settings.lowSpaceAlertThresholdPercent.coerceIn(3, 35) / 100f
     val isAlertDismissed = System.currentTimeMillis() < settings.lowSpaceAlertDismissedUntilMs
-    val showLowSpace = !isAlertDismissed && (freeBytes < 1_000_000_000L || (totalDeviceBytes > 0L && freeRatio < thresholdRatio))
+    val showLowSpace = settings.showHomeLowSpaceAlert && !isAlertDismissed && (freeBytes < 1_000_000_000L || (totalDeviceBytes > 0L && freeRatio < thresholdRatio))
     val checkpoint = activeCheckpoint
     val isPartialAccess = StorageAccess.isPartialMediaAccess(context)
 
     // Hero Scan card block
     if (sectionFilter == null || sectionFilter == CustomizationDefaults.CARD_HERO) {
     item {
-        HomeScanHeroCard(
-            context = context,
-            stats = stats,
-            scanState = scanState,
-            scannedFolder = scannedFolder,
-            selectedScanProfile = selectedScanProfile,
-            showScanMenu = showScanMenu,
-            isDark = isDark,
-            palette = palette,
-            onSetShowScanMenu = onSetShowScanMenu,
-            onSelectScanProfile = onSelectScanProfile,
-            onShowFolderDialog = onShowFolderDialog,
-            onShowUnreadableDialog = onShowUnreadableDialog,
-            onRequestScan = onRequestScan,
-            onForceFullScan = onForceFullScan,
-            onTriggerScanWithNotifCheck = onTriggerScanWithNotifCheck,
-            onCancelScan = onCancelScan,
-            onNavigateToDuplicates = onNavigateToDuplicates,
-            scanPresets = settings.scanPresets,
-            onRunScanPreset = onRunScanPreset,
-            onSaveScanPreset = onSaveScanPreset,
-            onDeleteScanPreset = onDeleteScanPreset
+        if (settings.homeHeroStyle == com.example.data.settings.HomeHeroStyle.FULL_GAUGE) {
+            HomeScanHeroCard(
+                context = context,
+                stats = stats,
+                scanState = scanState,
+                scannedFolder = scannedFolder,
+                selectedScanProfile = selectedScanProfile,
+                showScanMenu = showScanMenu,
+                isDark = isDark,
+                palette = palette,
+                onSetShowScanMenu = onSetShowScanMenu,
+                onSelectScanProfile = onSelectScanProfile,
+                onShowFolderDialog = onShowFolderDialog,
+                onShowUnreadableDialog = onShowUnreadableDialog,
+                onRequestScan = onRequestScan,
+                onForceFullScan = onForceFullScan,
+                onTriggerScanWithNotifCheck = onTriggerScanWithNotifCheck,
+                onCancelScan = onCancelScan,
+                onNavigateToDuplicates = onNavigateToDuplicates,
+                scanPresets = settings.scanPresets,
+                onRunScanPreset = onRunScanPreset,
+                onSaveScanPreset = onSaveScanPreset,
+                onDeleteScanPreset = onDeleteScanPreset,
+                showStorageBar = settings.showHomeStorageBar
+            )
+        } else {
+            CompactHomeHeroVariant(
+                style = settings.homeHeroStyle,
+                stats = stats,
+                scanState = scanState,
+                onScanNow = onTriggerScanWithNotifCheck,
+                onDoubleTap = onHeroDoubleTap,
+                showStorageBar = settings.showHomeStorageBar
+            )
+        }
+    }
+
+    item(key = "home_quick_action_dock_item") {
+        HomeQuickActionDock(
+            actions = settings.homeQuickActions,
+            onTrigger = onTriggerQuickAction
         )
     }
 
@@ -278,6 +300,15 @@ internal fun LazyListScope.addHomeOverviewPrimary(
                 }
             }
         }
+    }
+
+    item(key = "home_goal_presets_item") {
+        CleanupGoalPresetsRow(
+            onFreeSpaceFast = onPrepareSmartPlan,
+            onCleanGallery = { onNavigateToRoute(Route.PhotoAudit) },
+            onSocialSlim = { onNavigateToRoute(Route.SocialCleaner) },
+            onSafeTidy = { onNavigateToDuplicates(null) }
+        )
     }
     }
 

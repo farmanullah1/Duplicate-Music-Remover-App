@@ -106,7 +106,7 @@ fun WeeklySavingsGoalCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (settings.cleanupStreakWeeks > 0 || settings.bestStreakWeeks > 0) {
+                    if (settings.showHomeStreakChip && (settings.cleanupStreakWeeks > 0 || settings.bestStreakWeeks > 0)) {
                         val best = maxOf(settings.bestStreakWeeks, settings.cleanupStreakWeeks)
                         Surface(
                             shape = RoundedCornerShape(GlassTokens.PillCornerRadius),
@@ -270,12 +270,11 @@ fun AiCleanupAdvisorCard(
                 }
             }
 
-            val reduceMotion = LocalReduceMotion.current
+            val medDur = com.example.ui.theme.rememberScaledDuration(Motion.Medium)
             AnimatedContent(
                 targetState = state,
                 transitionSpec = {
-                    val dur = if (reduceMotion) 0 else Motion.Medium
-                    fadeIn(tween(dur)) togetherWith fadeOut(tween(dur))
+                    fadeIn(tween(medDur)) togetherWith fadeOut(tween(medDur))
                 },
                 label = "ai_advisor_state"
             ) { current ->

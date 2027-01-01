@@ -182,7 +182,7 @@ fun CleanHubContent(
                     .padding(horizontal = Spacing.md)
                     .testTag("clean_hub_grid"),
                 contentPadding = PaddingValues(top = Spacing.sm, bottom = Spacing.xxl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -321,6 +321,15 @@ fun CleanHubContent(
                             }
                         }
                     }
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    CleanupGoalPresetsRow(
+                        onFreeSpaceFast = onSmartClean,
+                        onCleanGallery = onNavigateToPhotoAudit,
+                        onSocialSlim = onNavigateToSocialCleaner,
+                        onSafeTidy = { onNavigateToDuplicates(null) }
+                    )
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {

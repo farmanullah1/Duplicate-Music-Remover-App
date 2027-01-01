@@ -2,11 +2,25 @@ package com.example.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,13 +31,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.settings.CustomizationDefaults
 import com.example.data.settings.SettingsBackupJsonCodec
 import com.example.data.settings.SettingsBackupParseResult
+import com.example.data.settings.SettingsCategory
+import com.example.ui.components.safaiFilterChipBorder
+import com.example.ui.components.safaiFilterChipColors
 import com.example.ui.theme.CustomAccentColorMath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,7 +105,19 @@ fun SettingsScreen(
     var layoutExpanded by rememberSaveable { mutableStateOf(true) }
     var quietHoursExpanded by rememberSaveable { mutableStateOf(false) }
     var unitsBackupExpanded by rememberSaveable { mutableStateOf(false) }
+    var visualStudioExpanded by rememberSaveable { mutableStateOf(true) }
+    var navHeroExpanded by rememberSaveable { mutableStateOf(false) }
+    var gesturesSoundExpanded by rememberSaveable { mutableStateOf(false) }
+    var reportWidgetsExpanded by rememberSaveable { mutableStateOf(false) }
+    var colorMixerExpanded by rememberSaveable { mutableStateOf(true) }
+    var surfaceSlidersExpanded by rememberSaveable { mutableStateOf(false) }
+    var tabPinsExpanded by rememberSaveable { mutableStateOf(false) }
+    var screenLayoutsExpanded by rememberSaveable { mutableStateOf(false) }
+    var formatShareExpanded by rememberSaveable { mutableStateOf(false) }
+    var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     var showCustomAccentDialog by rememberSaveable { mutableStateOf(false) }
+    var showQuickSetupWizard by rememberSaveable { mutableStateOf(false) }
     var pendingBackupImport by remember { mutableStateOf<SettingsBackupParseResult.Valid?>(null) }
     var safGrants by remember { mutableStateOf<List<PersistedSafGrant>>(emptyList()) }
     val coroutineScope = rememberCoroutineScope()
@@ -359,6 +390,97 @@ fun SettingsScreen(
             )
         }
 
+        val quickSetupCard: @Composable () -> Unit = {
+            QuickSetupEntryCard(
+                onStartWizard = { showQuickSetupWizard = true }
+            )
+        }
+
+        val studioHubCard: @Composable () -> Unit = {
+            SettingsCustomizationStudioCard(
+                settings = settings,
+                onApplyProfile = { profile ->
+                    viewModel.updateSettings { s -> profile.applyTo(s) }
+                    onShowSnackbar(context.getString(R.string.w24_snack_profile_applied, profile.name))
+                },
+                onSaveProfile = { name ->
+                    val newProfile = com.example.data.settings.SavedThemeProfile.fromSettings(name, settings)
+                    viewModel.updateSettings { s ->
+                        val next = (listOf(newProfile) + s.savedThemeProfiles.filterNot { it.name.equals(name, ignoreCase = true) })
+                            .take(com.example.data.settings.SavedThemeProfile.MAX_SAVED_PROFILES)
+                        s.copy(savedThemeProfiles = next)
+                    }
+                    onShowSnackbar(context.getString(R.string.w24_snack_profile_saved, name))
+                },
+                onDeleteProfile = { id ->
+                    viewModel.updateSettings { s ->
+                        s.copy(savedThemeProfiles = s.savedThemeProfiles.filterNot { it.id == id })
+                    }
+                    onShowSnackbar(context.getString(R.string.w24_snack_profile_deleted))
+                },
+                onResetStudio = {
+                    viewModel.updateSettings { s ->
+                        com.example.data.settings.StudioCustomizationDefaults.BUILT_IN_THEME_PACKS.first().applyTo(s).copy(
+                            customGreetingName = "",
+                            homeQuickActions = com.example.data.settings.StudioCustomizationDefaults.DEFAULT_QUICK_ACTIONS,
+                            navTabOrder = com.example.data.settings.StudioCustomizationDefaults.DEFAULT_NAV_TAB_ORDER,
+                            swipeDirectionMapping = com.example.data.settings.SwipeDirectionMapping.STANDARD,
+                            swipeUpVaultEnabled = true,
+                            uiSoundStyle = com.example.data.settings.UiSoundStyle.OFF,
+                            heroDoubleTapAction = com.example.data.settings.HeroDoubleTapAction.SMART_CLEAN,
+                            thumbnailSizePreset = com.example.data.settings.ThumbnailSizePreset.STANDARD,
+                            reportCardDisplayName = "",
+                            reportCardShowStreaks = true,
+                            reportCardShowTopTools = true
+                        )
+                    }
+                    onShowSnackbar(context.getString(R.string.w24_snack_studio_reset))
+                }
+            )
+        }
+
+        val visualStyleCard: @Composable () -> Unit = {
+            SettingsVisualStyleCard(
+                settings = settings,
+                expanded = visualStudioExpanded,
+                onToggleExpanded = { visualStudioExpanded = !visualStudioExpanded },
+                onUpdateSettings = viewModel::updateSettings
+            )
+        }
+
+        val navHeroCard: @Composable () -> Unit = {
+            SettingsNavAndHeroCard(
+                settings = settings,
+                expanded = navHeroExpanded,
+                onToggleExpanded = { navHeroExpanded = !navHeroExpanded },
+                onUpdateSettings = viewModel::updateSettings
+            )
+        }
+
+        val gesturesSoundCard: @Composable () -> Unit = {
+            SettingsGesturesAndSoundCard(
+                settings = settings,
+                expanded = gesturesSoundExpanded,
+                onToggleExpanded = { gesturesSoundExpanded = !gesturesSoundExpanded },
+                onUpdateSettings = viewModel::updateSettings
+            )
+        }
+
+        val reportWidgetsCard: @Composable () -> Unit = {
+            SettingsReportAndWidgetsCard(
+                settings = settings,
+                expanded = reportWidgetsExpanded,
+                onToggleExpanded = { reportWidgetsExpanded = !reportWidgetsExpanded },
+                onUpdateSettings = viewModel::updateSettings,
+                onRefreshWidgets = {
+                    coroutineScope.launch {
+                        runCatching { com.example.widget.WidgetUpdater.updateAll(context) }
+                        onShowSnackbar(context.getString(R.string.w24_snack_widgets_refreshed))
+                    }
+                }
+            )
+        }
+
         val appearanceCard: @Composable () -> Unit = {
             SettingsAppearanceCard(
                 settings = settings,
@@ -408,69 +530,198 @@ fun SettingsScreen(
             )
         }
 
-        TwoPaneSplitLayout(
-            modifier = contentModifier.padding(horizontal = Spacing.md),
-            primaryWeight = 0.48f,
-            secondaryWeight = 0.52f,
-            primaryPane = {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+        val colorMixerCard: @Composable () -> Unit = {
+            SettingsColorMixerCard(
+                settings = settings,
+                expanded = colorMixerExpanded || settingsSearchQuery.isNotBlank() || selectedCategory == SettingsCategory.THEMES,
+                onToggleExpanded = { colorMixerExpanded = !colorMixerExpanded },
+                onUpdateSettings = viewModel::updateSettings
+            )
+        }
+
+        val surfaceSlidersCard: @Composable () -> Unit = {
+            SettingsSurfaceSlidersCard(
+                settings = settings,
+                expanded = surfaceSlidersExpanded || settingsSearchQuery.isNotBlank() || selectedCategory == SettingsCategory.THEMES,
+                onToggleExpanded = { surfaceSlidersExpanded = !surfaceSlidersExpanded },
+                onUpdateSettings = viewModel::updateSettings
+            )
+        }
+
+        val tabPinsCard: @Composable () -> Unit = {
+            SettingsTabPinCustomizerCard(
+                settings = settings,
+                expanded = tabPinsExpanded || settingsSearchQuery.isNotBlank() || selectedCategory == SettingsCategory.NAV,
+                onToggleExpanded = { tabPinsExpanded = !tabPinsExpanded },
+                onUpdateSettings = viewModel::updateSettings,
+                onShowSnackbar = onShowSnackbar
+            )
+        }
+
+        val screenLayoutsCard: @Composable () -> Unit = {
+            SettingsScreenLayoutsCard(
+                settings = settings,
+                expanded = screenLayoutsExpanded || settingsSearchQuery.isNotBlank() || selectedCategory == SettingsCategory.SCREENS,
+                onToggleExpanded = { screenLayoutsExpanded = !screenLayoutsExpanded },
+                onUpdateSettings = viewModel::updateSettings
+            )
+        }
+
+        val formatShareCard: @Composable () -> Unit = {
+            SettingsFormatAndShareCard(
+                settings = settings,
+                expanded = formatShareExpanded || settingsSearchQuery.isNotBlank() || selectedCategory == SettingsCategory.FORMAT || selectedCategory == SettingsCategory.PRESETS,
+                onToggleExpanded = { formatShareExpanded = !formatShareExpanded },
+                onUpdateSettings = viewModel::updateSettings,
+                onShowSnackbar = onShowSnackbar
+            )
+        }
+
+        val q = settingsSearchQuery.trim().lowercase()
+        fun matchesCard(cat: SettingsCategory, keywords: String): Boolean {
+            val catOk = selectedCategory == SettingsCategory.ALL || selectedCategory == cat
+            val qOk = q.isEmpty() || keywords.contains(q)
+            return catOk && qOk
+        }
+
+        val filterHeader: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = settingsSearchQuery,
+                    onValueChange = { settingsSearchQuery = it },
+                    placeholder = { Text(stringResource(R.string.hc_settings_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (settingsSearchQuery.isNotEmpty()) {
+                            IconButton(onClick = { settingsSearchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("settings_search_input")
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item { permissionsCard() }
-                    item { privacyCenterCard() }
-                    item { privacyHealthCard() }
-                    item { scanningCard() }
-                    item { cleaningCard() }
-                    item { autoCleanCard() }
-                    item { savingsGoalCard() }
-                }
-            },
-            secondaryPane = {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
-                ) {
-                    item { vaultDisguiseCard() }
-                    item { quietHoursCard() }
-                    item { layoutCard() }
-                    item { quickTileCard() }
-                    item { appearanceCard() }
-                    item { unitsBackupCard() }
-                    item { historyCard() }
-                    item { matchingCard() }
-                    item { diagnosticsCard() }
-                    item { aboutCard() }
-                }
-            },
-            compactContent = {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
-                ) {
-                    item { permissionsCard() }
-                    item { privacyCenterCard() }
-                    item { privacyHealthCard() }
-                    item { scanningCard() }
-                    item { cleaningCard() }
-                    item { autoCleanCard() }
-                    item { savingsGoalCard() }
-                    item { vaultDisguiseCard() }
-                    item { quietHoursCard() }
-                    item { layoutCard() }
-                    item { quickTileCard() }
-                    item { appearanceCard() }
-                    item { unitsBackupCard() }
-                    item { historyCard() }
-                    item { matchingCard() }
-                    item { diagnosticsCard() }
-                    item { aboutCard() }
+                    SettingsCategory.entries.forEach { cat ->
+                        val selected = selectedCategory == cat
+                        val label = when (cat) {
+                            SettingsCategory.ALL -> stringResource(R.string.hc_cat_all)
+                            SettingsCategory.THEMES -> stringResource(R.string.hc_cat_themes)
+                            SettingsCategory.NAV -> stringResource(R.string.hc_cat_nav)
+                            SettingsCategory.SCREENS -> stringResource(R.string.hc_cat_screens)
+                            SettingsCategory.FORMAT -> stringResource(R.string.hc_cat_format)
+                            SettingsCategory.PRESETS -> stringResource(R.string.hc_cat_presets)
+                            SettingsCategory.CORE -> stringResource(R.string.hc_cat_core)
+                        }
+                        FilterChip(
+                            selected = selected,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(label) },
+                            colors = safaiFilterChipColors(),
+                            border = safaiFilterChipBorder(selected),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("settings_cat_${cat.id}")
+                        )
+                    }
                 }
             }
-        )
+        }
+
+        Column(modifier = contentModifier) {
+            filterHeader()
+            TwoPaneSplitLayout(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.md),
+                primaryWeight = 0.48f,
+                secondaryWeight = 0.52f,
+                primaryPane = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(end = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+                    ) {
+                        if (matchesCard(SettingsCategory.PRESETS, "wizard quick setup starter profile balanced minimal gallery power")) item { quickSetupCard() }
+                        if (matchesCard(SettingsCategory.PRESETS, "studio preset pack preview profile theme reset")) item { studioHubCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "color mixer hex primary secondary surface contrast wcag light dark semantic status keep trash warning")) item { colorMixerCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "slider opacity blur corner radius spacing elevation motion speed glass")) item { surfaceSlidersCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "visual font backdrop grid aurora grain tint border theme")) item { visualStyleCard() }
+                        if (matchesCard(SettingsCategory.CORE, "permission storage access mode")) item { permissionsCard() }
+                        if (matchesCard(SettingsCategory.CORE, "privacy center offline zero telemetry")) item { privacyCenterCard() }
+                        if (matchesCard(SettingsCategory.CORE, "privacy health audit")) item { privacyHealthCard() }
+                        if (matchesCard(SettingsCategory.CORE, "scan scanning delta audio video image apk")) item { scanningCard() }
+                        if (matchesCard(SettingsCategory.CORE, "clean cleaning trash retention confirm duplicate")) item { cleaningCard() }
+                        if (matchesCard(SettingsCategory.CORE, "auto clean schedule weekly digest")) item { autoCleanCard() }
+                        if (matchesCard(SettingsCategory.CORE, "goal savings streak target")) item { savingsGoalCard() }
+                    }
+                },
+                secondaryPane = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+                    ) {
+                        if (matchesCard(SettingsCategory.NAV, "tab pin bottom bar nav icon style fab position start screen")) item { tabPinsCard() }
+                        if (matchesCard(SettingsCategory.NAV, "navigation bar style labels hero greeting quick actions")) item { navHeroCard() }
+                        if (matchesCard(SettingsCategory.SCREENS, "screen layout home tools grid columns clean deck list storage chart explorer hidden extensions")) item { screenLayoutsCard() }
+                        if (matchesCard(SettingsCategory.FORMAT, "gesture swipe sound chime double tap thumbnail")) item { gesturesSoundCard() }
+                        if (matchesCard(SettingsCategory.FORMAT, "date format byte decimal precision pull refresh exit confirm share code export import theme")) item { formatShareCard() }
+                        if (matchesCard(SettingsCategory.PRESETS, "report card template widget theme preset refresh")) item { reportWidgetsCard() }
+                        if (matchesCard(SettingsCategory.CORE, "vault pin disguise decoy backup lock")) item { vaultDisguiseCard() }
+                        if (matchesCard(SettingsCategory.CORE, "quiet hours notification alert low space bloat")) item { quietHoursCard() }
+                        if (matchesCard(SettingsCategory.SCREENS, "home card order hidden cards")) item { layoutCard() }
+                        if (matchesCard(SettingsCategory.NAV, "quick settings tile")) item { quickTileCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "appearance dark light amoled dynamic color accent font scale contrast")) item { appearanceCard() }
+                        if (matchesCard(SettingsCategory.FORMAT, "units binary si backup json export import")) item { unitsBackupCard() }
+                        if (matchesCard(SettingsCategory.CORE, "history csv export")) item { historyCard() }
+                        if (matchesCard(SettingsCategory.CORE, "matching how duplicate works")) item { matchingCard() }
+                        if (matchesCard(SettingsCategory.CORE, "diagnostics log debug")) item { diagnosticsCard() }
+                        if (matchesCard(SettingsCategory.CORE, "about version crash")) item { aboutCard() }
+                    }
+                },
+                compactContent = {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                        contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)
+                    ) {
+                        if (matchesCard(SettingsCategory.PRESETS, "wizard quick setup starter profile balanced minimal gallery power")) item { quickSetupCard() }
+                        if (matchesCard(SettingsCategory.PRESETS, "studio preset pack preview profile theme reset")) item { studioHubCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "color mixer hex primary secondary surface contrast wcag light dark semantic status keep trash warning")) item { colorMixerCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "slider opacity blur corner radius spacing elevation motion speed glass")) item { surfaceSlidersCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "visual font backdrop grid aurora grain tint border theme")) item { visualStyleCard() }
+                        if (matchesCard(SettingsCategory.NAV, "tab pin bottom bar nav icon style fab position start screen")) item { tabPinsCard() }
+                        if (matchesCard(SettingsCategory.NAV, "navigation bar style labels hero greeting quick actions")) item { navHeroCard() }
+                        if (matchesCard(SettingsCategory.SCREENS, "screen layout home tools grid columns clean deck list storage chart explorer hidden extensions")) item { screenLayoutsCard() }
+                        if (matchesCard(SettingsCategory.FORMAT, "date format byte decimal precision pull refresh exit confirm share code export import theme")) item { formatShareCard() }
+                        if (matchesCard(SettingsCategory.FORMAT, "gesture swipe sound chime double tap thumbnail")) item { gesturesSoundCard() }
+                        if (matchesCard(SettingsCategory.PRESETS, "report card template widget theme preset refresh")) item { reportWidgetsCard() }
+                        if (matchesCard(SettingsCategory.THEMES, "appearance dark light amoled dynamic color accent font scale contrast")) item { appearanceCard() }
+                        if (matchesCard(SettingsCategory.SCREENS, "home card order hidden cards")) item { layoutCard() }
+                        if (matchesCard(SettingsCategory.FORMAT, "units binary si backup json export import")) item { unitsBackupCard() }
+                        if (matchesCard(SettingsCategory.CORE, "permission storage access mode")) item { permissionsCard() }
+                        if (matchesCard(SettingsCategory.CORE, "privacy center offline zero telemetry")) item { privacyCenterCard() }
+                        if (matchesCard(SettingsCategory.CORE, "privacy health audit")) item { privacyHealthCard() }
+                        if (matchesCard(SettingsCategory.CORE, "scan scanning delta audio video image apk")) item { scanningCard() }
+                        if (matchesCard(SettingsCategory.CORE, "clean cleaning trash retention confirm duplicate")) item { cleaningCard() }
+                        if (matchesCard(SettingsCategory.CORE, "auto clean schedule weekly digest")) item { autoCleanCard() }
+                        if (matchesCard(SettingsCategory.CORE, "goal savings streak target")) item { savingsGoalCard() }
+                        if (matchesCard(SettingsCategory.CORE, "vault pin disguise decoy backup lock")) item { vaultDisguiseCard() }
+                        if (matchesCard(SettingsCategory.CORE, "quiet hours notification alert low space bloat")) item { quietHoursCard() }
+                        if (matchesCard(SettingsCategory.NAV, "quick settings tile")) item { quickTileCard() }
+                        if (matchesCard(SettingsCategory.CORE, "history csv export")) item { historyCard() }
+                        if (matchesCard(SettingsCategory.CORE, "matching how duplicate works")) item { matchingCard() }
+                        if (matchesCard(SettingsCategory.CORE, "diagnostics log debug")) item { diagnosticsCard() }
+                        if (matchesCard(SettingsCategory.CORE, "about version crash")) item { aboutCard() }
+                    }
+                }
+            )
+        }
     }
 
     if (showFolderDialog != null) {
@@ -588,6 +839,20 @@ fun SettingsScreen(
                 }
             },
             onDismiss = { pendingBackupImport = null }
+        )
+    }
+
+    if (showQuickSetupWizard) {
+        QuickSetupWizardDialog(
+            initialSettings = settings,
+            onApply = { updated, profile ->
+                showQuickSetupWizard = false
+                viewModel.updateSettings { updated }
+                onShowSnackbar(
+                    context.getString(R.string.qs_applied_snack, context.getString(profile.titleRes))
+                )
+            },
+            onDismiss = { showQuickSetupWizard = false }
         )
     }
 

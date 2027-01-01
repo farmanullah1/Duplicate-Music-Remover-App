@@ -83,22 +83,72 @@ suspend fun resolveWidgetColors(context: Context): WidgetPaletteColors {
         highContrast = settings.highContrastMode
     )
 
+    val preset = settings.widgetThemePreset
+    val effectiveLight = when (preset) {
+        com.example.data.settings.WidgetThemePreset.HONEY_GLASS -> buildLightScheme(
+            com.example.data.settings.AccentPalette.HONEY,
+            highContrast = false,
+            lightSurfaceStyle = com.example.data.settings.LightSurfaceStyle.WARM_PAPER
+        )
+        com.example.data.settings.WidgetThemePreset.MIDNIGHT_DARK -> buildDarkScheme(
+            pal,
+            amoledBlack = true,
+            highContrast = false
+        )
+        com.example.data.settings.WidgetThemePreset.CRISP_LIGHT -> buildLightScheme(
+            pal,
+            highContrast = false,
+            lightSurfaceStyle = com.example.data.settings.LightSurfaceStyle.CRISP_WHITE
+        )
+        else -> lightScheme
+    }
+    val effectiveDark = when (preset) {
+        com.example.data.settings.WidgetThemePreset.HONEY_GLASS -> buildDarkScheme(
+            com.example.data.settings.AccentPalette.HONEY,
+            amoledBlack = false,
+            highContrast = false
+        )
+        com.example.data.settings.WidgetThemePreset.MIDNIGHT_DARK -> buildDarkScheme(
+            pal,
+            amoledBlack = true,
+            highContrast = false
+        )
+        com.example.data.settings.WidgetThemePreset.CRISP_LIGHT -> buildLightScheme(
+            pal,
+            highContrast = false,
+            lightSurfaceStyle = com.example.data.settings.LightSurfaceStyle.CRISP_WHITE
+        )
+        else -> darkScheme
+    }
+    val surfaceLight = when (preset) {
+        com.example.data.settings.WidgetThemePreset.TRANSPARENT -> effectiveLight.surface.copy(alpha = 0.42f)
+        com.example.data.settings.WidgetThemePreset.HONEY_GLASS -> effectiveLight.surface.copy(alpha = 0.90f)
+        else -> effectiveLight.surface
+    }
+    val surfaceDark = when (preset) {
+        com.example.data.settings.WidgetThemePreset.TRANSPARENT -> effectiveDark.background.copy(alpha = 0.36f)
+        com.example.data.settings.WidgetThemePreset.MIDNIGHT_DARK -> androidx.compose.ui.graphics.Color(0xFF050507)
+        else -> effectiveDark.background
+    }
+
     val goalTarget = settings.storageSavingsGoalBytes.coerceAtLeast(1L)
     val goalPct = ((settings.weeklyGoalProgressBytes * 100L) / goalTarget).coerceIn(0L, 100L).toInt()
     val goalLabel = "${Formatters.formatBytes(settings.weeklyGoalProgressBytes)} / ${Formatters.formatBytes(goalTarget)}"
 
     return WidgetPaletteColors(
-        isDark = systemDark,
-        primary = DayNightColorProvider(day = lightScheme.primary, night = darkScheme.primary),
-        onPrimary = DayNightColorProvider(day = lightScheme.onPrimary, night = darkScheme.onPrimary),
-        secondaryContainer = DayNightColorProvider(day = lightScheme.secondaryContainer, night = darkScheme.secondaryContainer),
-        onSecondaryContainer = DayNightColorProvider(day = lightScheme.onSecondaryContainer, night = darkScheme.onSecondaryContainer),
-        surface = DayNightColorProvider(day = lightScheme.surface, night = darkScheme.background),
-        surfaceAlt = DayNightColorProvider(day = lightScheme.surfaceContainerHigh, night = darkScheme.surfaceContainerHigh),
-        onSurface = DayNightColorProvider(day = lightScheme.onSurface, night = darkScheme.onSurface),
-        onSurfaceVariant = DayNightColorProvider(day = lightScheme.onSurfaceVariant, night = darkScheme.onSurfaceVariant),
+        isDark = if (preset == com.example.data.settings.WidgetThemePreset.MIDNIGHT_DARK) true
+        else if (preset == com.example.data.settings.WidgetThemePreset.CRISP_LIGHT) false
+        else systemDark,
+        primary = DayNightColorProvider(day = effectiveLight.primary, night = effectiveDark.primary),
+        onPrimary = DayNightColorProvider(day = effectiveLight.onPrimary, night = effectiveDark.onPrimary),
+        secondaryContainer = DayNightColorProvider(day = effectiveLight.secondaryContainer, night = effectiveDark.secondaryContainer),
+        onSecondaryContainer = DayNightColorProvider(day = effectiveLight.onSecondaryContainer, night = effectiveDark.onSecondaryContainer),
+        surface = DayNightColorProvider(day = surfaceLight, night = surfaceDark),
+        surfaceAlt = DayNightColorProvider(day = effectiveLight.surfaceContainerHigh, night = effectiveDark.surfaceContainerHigh),
+        onSurface = DayNightColorProvider(day = effectiveLight.onSurface, night = effectiveDark.onSurface),
+        onSurfaceVariant = DayNightColorProvider(day = effectiveLight.onSurfaceVariant, night = effectiveDark.onSurfaceVariant),
         highlight = DayNightColorProvider(day = HoneyOchre, night = HoneySoft),
-        track = DayNightColorProvider(day = lightScheme.surfaceContainerHighest, night = darkScheme.surfaceContainerHighest),
+        track = DayNightColorProvider(day = effectiveLight.surfaceContainerHighest, night = effectiveDark.surfaceContainerHighest),
         goalPercent = goalPct,
         goalProgressLabel = goalLabel,
         streakWeeks = settings.cleanupStreakWeeks
